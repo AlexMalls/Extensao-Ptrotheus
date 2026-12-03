@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '5.15.7';
+  const EXTENSION_VERSION = '5.20.12';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -324,15 +324,39 @@
   }
 
 
-  function markIssTrustedTarget(element, protectInput) {
+  function markIssTrustedTarget(element, protectInput, options) {
     const native = api.getNativeActionTarget(element);
     if (!native || !native.isConnected || typeof native.getRootNode !== 'function') throw new Error('ISS: alvo desconectado.');
-    const host = native.getRootNode().host;
+    // A lupa do menu principal é um <button> no light DOM de cGet.
+    // Para esse único caso, proteger o filho direto do wa-text-input.
+    const monthlyLightLookup = String(native.tagName || '').toUpperCase() === 'BUTTON'
+      && String(native.getAttribute('class') || '').split(/\s+/).includes('button-image')
+      && /fwskin_icon_lookup/i.test(String(native.getAttribute('style') || ''))
+      && String(native.parentElement?.tagName || '').toUpperCase() === 'WA-TEXT-INPUT'
+      && native.parentElement?.getAttribute('name') === 'cGet'
+      && String(native.parentElement?.shadowRoot?.querySelector('input')?.value || '').trim() === 'Extrato Bancario';
+    const host = monthlyLightLookup ? native.parentElement : native.getRootNode().host;
     if (!host) throw new Error('ISS: controle nativo sem host identificado.');
     const attr = 'data-pos-protheus-target';
     const previous = native.getAttribute(attr);
     const token = 'iss-' + crypto.randomUUID();
-    const events = protectInput ? api.armIssInputEventGuard(element) : null;
+    const gridNavigation = options?.gridNavigation === true;
+    if (gridNavigation && (!protectInput || !options.settlementGridRow ||
+        String(host.tagName).toUpperCase() !== 'WA-TGRID' ||
+        !native.matches('.horizontal-scroll[tabindex]')))
+      throw new Error('Santander ADM: alvo de navegação inválido.');
+    let events = null;
+    if (gridNavigation) {
+      let blocked = false;
+      const capture = event => {
+        if (event.composedPath()[0] === native && native.isConnected &&
+            native.getRootNode().activeElement === native && ['ArrowUp','ArrowDown'].includes(event.key)) return;
+        blocked = true;
+        event.preventDefault(); event.stopImmediatePropagation();
+      };
+      native.ownerDocument.addEventListener('keydown', capture, true);
+      events = { blocked: () => blocked, release: () => native.ownerDocument.removeEventListener('keydown', capture, true) };
+    } else if (protectInput) events = api.armIssInputEventGuard(element);
     native.setAttribute(attr, token);
     return {
       blocked: () => !!events && events.blocked(),
@@ -346,7 +370,10 @@
         value: String(native.value),
         selectionStart: native.selectionStart,
         selectionEnd: native.selectionEnd,
-        ensureVisible: true
+        ensureVisible: !(options && options.noScroll),
+        monthlyLightLookup: monthlyLightLookup,
+        settlementGridRow: options?.settlementGridRow || null,
+        gridNavigation
       },
       release() {
         if (events) events.release();
@@ -366,7 +393,7 @@
       const anchor = options && options.issGuard ? api.getIssTrustedClickAnchor(element) : nativeTarget;
       if (!anchor || typeof anchor.getBoundingClientRect !== 'function') return false;
       try {
-        if (typeof anchor.scrollIntoView === 'function') anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (!(options && options.noScroll) && typeof anchor.scrollIntoView === 'function') anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       } catch (_) {}
       try {
         if (!(options && options.issGuard) && typeof nativeTarget.focus === 'function') {
@@ -377,7 +404,7 @@
       const x = Number(rect && rect.left) + (Number(rect && rect.width) / 2);
       const y = Number(rect && rect.top) + (Number(rect && rect.height) / 2);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-      if (options && options.issGuard) guard = markIssTrustedTarget(element);
+      if (options && options.issGuard) guard = markIssTrustedTarget(element, false, options);
 
       const response = await new Promise((resolve) => {
         chrome.runtime.sendMessage({ type: 'pos-protheus-trusted-click', x, y, expectedTarget: guard && guard.expectedTarget }, (result) => {
@@ -459,10 +486,10 @@
     }
   }
 
-  async function sendTrustedKey(key, expectedControl) {
+  async function sendTrustedKey(key, expectedControl, options) {
     let guard = null;
     try {
-      if (expectedControl) guard = markIssTrustedTarget(expectedControl, true);
+      if (expectedControl) guard = markIssTrustedTarget(expectedControl, true, options);
       const response = await new Promise((resolve) => {
         chrome.runtime.sendMessage({ type: 'pos-protheus-trusted-key', key: String(key || ''), expectedTarget: guard && guard.expectedTarget }, (result) => {
           const runtimeError = chrome.runtime && chrome.runtime.lastError;
@@ -540,7 +567,7 @@
       return;
     }
     if (current.permission === 'granted' && current.directoryVerified) {
-      debugLogStatus.textContent = 'Logs: autorizado' + (current.runId ? ' · RUN ' + current.runId : '') + (current.pendingLines ? ' · fila ' + current.pendingLines : '');
+      debugLogStatus.textContent = 'Logs: autorizado' + (current.runId ? ' · RUN ' + current.runId : '') + (current.pendingLines ? ' · fila ' + current.pendingLines : '') + (current.clipboardStatus ? ' · ' + current.clipboardStatus : '') + (current.retentionError ? ' · limpeza pendente' : '');
       debugLogAuthorize.textContent = 'Trocar pasta';
       debugLogAuthorize.style.display = 'inline-block';
       debugLogAuthorize.disabled = false;
@@ -557,7 +584,15 @@
   const diagnosticLogger = diagnosticApi.createDiagnosticLogger({
     window,
     indexedDB: window.indexedDB,
-    onStateChange: renderLoggerState
+    onStateChange: renderLoggerState,
+    onCopyErrorLog: (fileName) => new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({type:'pos-protheus-copy-error-log',fileName},(result)=>{
+          const error=chrome.runtime.lastError;
+          resolve(error?{ok:false,error:error.message}:result||{ok:false});
+        });
+      } catch(error){resolve({ok:false,error:String(error)});}
+    })
   });
 
   function runtimeState() {
@@ -1359,7 +1394,7 @@
   });
 
   const debugTitle = document.createElement('div');
-  debugTitle.textContent = 'Automação Protheus · Debug';
+  debugTitle.textContent = 'Automação Protheus · ' + EXTENSION_VERSION;
   Object.assign(debugTitle.style, { fontWeight: '700', color: '#0079b8' });
 
   const debugCancel = document.createElement('button');
@@ -2045,6 +2080,36 @@
     });
   }
 
+  async function readSantanderCorPayments(referenceDate) {
+    return await new Promise((resolve, reject) => {
+      try {
+        chrome.runtime.sendMessage({ type: 'pos-protheus-santander-cor-read', date: referenceDate }, (response) => {
+          const lastError = chrome.runtime && chrome.runtime.lastError;
+          if (lastError) {
+            reject(new Error(lastError.message || 'Falha na comunicação com o leitor Santander COR.'));
+            return;
+          }
+          if (!response || response.ok !== true) {
+            reject(new Error((response && response.error) || 'Falha na leitura do Excel Santander COR.'));
+            return;
+          }
+          resolve(response);
+        });
+      } catch (error) { reject(error); }
+    });
+  }
+
+  async function readSantanderAdmPayments(referenceDate) {
+    return await new Promise((resolve,reject)=>{
+      chrome.runtime.sendMessage({type:'pos-protheus-santander-adm-payments-read',date:referenceDate},response=>{
+        const lastError=chrome.runtime&&chrome.runtime.lastError;
+        if(lastError){reject(new Error(lastError.message||'Falha na comunicação com o leitor Santander ADM.'));return;}
+        if(!response||response.ok!==true){reject(new Error(response?.error||'Falha na leitura dos Pagamentos ADM.'));return;}
+        resolve(response);
+      });
+    });
+  }
+
   const SOOMAR_STEP_DELAY_STORAGE_KEY = 'soomarStepDelayMs';
 
   function loadSoomarStepDelayPreference() {
@@ -2670,6 +2735,2415 @@
     }
   }
 
+  const SANTANDER_BANK_MODELS_KEY = 'santanderCorBankMovementModelsV1';
+  const SANTANDER_ADM_BANK_MODELS_KEY = 'santanderAdmBankMovementModelsV1';
+
+  function loadSantanderBankModels(isAdmin=false) {
+    const storageKey=isAdmin?SANTANDER_ADM_BANK_MODELS_KEY:SANTANDER_BANK_MODELS_KEY;
+    return new Promise((resolve, reject) => {
+      try {
+        chrome.storage.local.get([storageKey], (values) => {
+          const err = chrome.runtime.lastError;
+          if (err) { reject(new Error(err.message)); return; }
+          try {
+            const saved = values && values[storageKey];
+            resolve(api.validateSantanderBankModels(saved === undefined ? (isAdmin?api.getSantanderAdmDefaultModels():api.getSantanderBankDefaultModels()) : saved));
+          } catch (error) { reject(error); }
+        });
+      } catch (error) { reject(error); }
+    });
+  }
+
+  function saveSantanderBankModels(models,isAdmin=false) {
+    const storageKey=isAdmin?SANTANDER_ADM_BANK_MODELS_KEY:SANTANDER_BANK_MODELS_KEY;
+    const checked = api.validateSantanderBankModels(models);
+    return new Promise((resolve, reject) => {
+      try {
+        chrome.storage.local.set({ [storageKey]: checked }, () => {
+          const err = chrome.runtime.lastError;
+          if (err) reject(new Error(err.message)); else resolve();
+        });
+      } catch (error) { reject(error); }
+    });
+  }
+
+  const SANTANDER_RECEIVABLES_MUTUO_MODEL_KEY='santanderCorReceivablesMutuoModelV1';
+  function loadSantanderReceivablesMutuoModel() {
+    return new Promise((resolve,reject)=>{
+      try { chrome.storage.local.get([SANTANDER_RECEIVABLES_MUTUO_MODEL_KEY],(data)=>{
+        const error=chrome.runtime.lastError;
+        if(error){reject(new Error(error.message));return;}
+        try{resolve(api.validateSantanderReceivablesMutuoModel(
+          data&&data[SANTANDER_RECEIVABLES_MUTUO_MODEL_KEY]!==undefined
+            ?data[SANTANDER_RECEIVABLES_MUTUO_MODEL_KEY]
+            :api.getSantanderReceivablesMutuoDefaultModel()));}
+        catch(err){reject(err);}
+      });}catch(err){reject(err);}
+    });
+  }
+  function saveSantanderReceivablesMutuoModel(model) {
+    const value=api.validateSantanderReceivablesMutuoModel(model);
+    return new Promise((resolve,reject)=>{
+      chrome.storage.local.set({[SANTANDER_RECEIVABLES_MUTUO_MODEL_KEY]:value},()=>{
+        const error=chrome.runtime.lastError;
+        if(error)reject(new Error(error.message));else resolve(value);
+      });
+    });
+  }
+
+  // Cadastro persistente: a planilha antiga é apenas referência inicial.
+  async function showSantanderBankModels(isAdmin=false) {
+    let models,receivableModel;
+    try { [models,receivableModel] = await Promise.all([
+      loadSantanderBankModels(isAdmin),isAdmin?Promise.resolve(null):loadSantanderReceivablesMutuoModel()]); }
+    catch (error) { setDebugStatus('Modelos: ' + error.message); return; }
+    document.getElementById('positiva-santander-bank-models-modal')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'positiva-santander-bank-models-modal';
+    Object.assign(overlay.style, { position:'fixed', inset:'0', zIndex:'2147483647',
+      background:'rgba(10,26,36,.58)', display:'flex', justifyContent:'center', alignItems:'center',
+      padding:'18px', boxSizing:'border-box', fontFamily:'Arial,sans-serif' });
+    const card = document.createElement('div');
+    card.setAttribute('role','dialog'); card.setAttribute('aria-modal','true');
+    card.setAttribute('aria-label','Modelos de Movimento Bancário');
+    Object.assign(card.style, { width:'min(1080px,97vw)', height:'min(760px,92vh)',
+      background:'#fff', borderRadius:'13px', boxShadow:'0 18px 60px rgba(0,0,0,.32)',
+      padding:'18px', boxSizing:'border-box', display:'flex', flexDirection:'column', gap:'10px', overflow:'hidden' });
+    const title = document.createElement('h2');
+    title.textContent = 'Modelos · Movimento Bancário '+(isAdmin?'ADM':'COR');
+    Object.assign(title.style, { fontSize:'18px', margin:'0', color:'#173847' });
+    const description = document.createElement('div');
+    description.textContent = 'Cadastre as regras pelo histórico do Santander. As contas A–D são origem; E–H são destino. Todas as alterações ficam salvas neste navegador.';
+    Object.assign(description.style, { fontSize:'12px', color:'#617580', lineHeight:'1.5' });
+    const note = document.createElement('div');
+    Object.assign(note.style, { minHeight:'16px', fontSize:'12px', color:'#246b45' });
+    const listWrap = document.createElement('div');
+    Object.assign(listWrap.style, { flex:'1 1 auto', overflow:'auto', border:'1px solid #d8e1e6', borderRadius:'8px', minHeight:'120px' });
+    const table = document.createElement('table');
+    Object.assign(table.style, { width:'100%', borderCollapse:'collapse', fontSize:'12px', color:'#1f3c48' });
+    const thead = document.createElement('thead');
+    const head = document.createElement('tr');
+    for (const name of ['Histórico Santander','Tipo','Origem (A–D)','Destino (E–H)','Apelido','Leitura','Ação']) {
+      const th = document.createElement('th'); th.textContent = name;
+      Object.assign(th.style, { textAlign:'left', padding:'9px', background:'#eaf3f7', position:'sticky', top:'0', whiteSpace:'nowrap' });
+      head.appendChild(th);
+    }
+    thead.appendChild(head);
+    const tbody = document.createElement('tbody'); table.append(thead,tbody); listWrap.appendChild(table);
+    const form = document.createElement('form');
+    Object.assign(form.style, { border:'1px solid #d8e1e6', borderRadius:'9px', padding:'10px',
+      display:'grid', gridTemplateColumns:'repeat(4,minmax(0,1fr))', gap:'8px',
+      overflowY:'auto', flexShrink:'1' });
+    const fields = {};
+    const makeInput = (name,key,span=1,choices) => {
+      const label = document.createElement('label');
+      Object.assign(label.style, { fontSize:'11px', color:'#4a606d', gridColumn:'span '+span, display:'flex', flexDirection:'column', gap:'4px' });
+      label.textContent = name;
+      const input = choices ? document.createElement('select') : document.createElement('input');
+      if (choices) for (const [value,text] of choices) {
+        const option = document.createElement('option'); option.value=value; option.textContent=text; input.appendChild(option);
+      } else input.type = 'text';
+      Object.assign(input.style, { width:'100%', minWidth:'0', height:'30px', boxSizing:'border-box', border:'1px solid #cbd6dc',
+        background:'#fff', borderRadius:'6px', padding:'5px', color:'#173847', fontSize:'12px' });
+      label.appendChild(input); form.appendChild(label); fields[key] = input;
+    };
+    makeInput('Histórico Santander (* no final = início fixo)','history',2);
+    makeInput('Nome/Apelido no conciliador','alias',2);
+    makeInput('Categoria','category',1,isAdmin?[['movimento','Movimento'],['tarifa','Tarifa']]:[['movimento','Movimento'],['tarifa','Tarifa'],['comissao','Comissão (separada)']]);
+    makeInput('Ocorrências','matchMode',1,[['todos','Todas'],['primeiro','Só primeira (VBA antigo)'],['somar','Somar CDB/RDB (ADM)'],['prefixo','Histórico começa com...']]);
+    const codes = [
+      ['Origem · Banco','sourceBank'],['Origem · Agência','sourceAgency'],['Origem · Conta','sourceAccount'],['Origem · Natureza','sourceNature'],
+      ['Destino · Banco','targetBank'],['Destino · Agência','targetAgency'],['Destino · Conta','targetAccount'],['Destino · Natureza','targetNature']
+    ];
+    for (const [name,key] of codes) makeInput(name,key);
+    const formActions = document.createElement('div');
+    Object.assign(formActions.style, { gridColumn:'span 4', display:'flex', gap:'8px', justifyContent:'flex-end' });
+    const makeButton = (label,primary=false) => {
+      const button=document.createElement('button'); button.type='button';button.textContent=label;
+      Object.assign(button.style, { fontSize:'12px', padding:'9px 13px', border:'1px solid '+(primary?'#0079b8':'#bccbd3'),
+        borderRadius:'7px', cursor:'pointer', background:primary?'#0079b8':'#fff', color:primary?'#fff':'#173847', fontWeight:'700' });
+      return button;
+    };
+    const reset = makeButton('Novo modelo'); const save = makeButton('Salvar modelo',true);
+    const close = makeButton('Fechar'); const defaults = makeButton('Restaurar modelos padrão');
+    formActions.append(reset, save); form.appendChild(formActions);
+    // Mesmo botão Modelos: regras independentes de Contas a Receber.
+    const recWrap=document.createElement('section');
+    Object.assign(recWrap.style,{border:'1px solid #d5e4ed',background:'#f5fafc',
+      borderRadius:'9px',padding:'10px',display:'flex',flexDirection:'column',gap:'8px'});
+    const recHeading=document.createElement('div');
+    recHeading.textContent='Contas a Receber · Mútuo ADM → COR';
+    Object.assign(recHeading.style,{color:'#17455b',fontWeight:'700',fontSize:'13px'});
+    const recForm=document.createElement('div');
+    Object.assign(recForm.style,{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:'8px'});
+    const receivableFields={};
+    for(const [key,label] of [['prefix','Prefixo'],['type','Tipo'],['nature','Natureza'],
+      ['customer','Cliente'],['history','Histórico']]){
+      const wrap=document.createElement('label');
+      Object.assign(wrap.style,{fontSize:'11px',color:'#4a606d',display:'flex',flexDirection:'column',gap:'3px'});
+      wrap.textContent=label;
+      const input=document.createElement('input');input.type='text';
+      input.setAttribute('aria-label','Mútuo COR - '+label);
+      Object.assign(input.style,{width:'100%',minWidth:'0',height:'30px',boxSizing:'border-box',
+        border:'1px solid #cbd6dc',borderRadius:'6px',padding:'5px',fontSize:'12px'});
+      wrap.append(input);recForm.append(wrap);receivableFields[key]=input;
+    }
+    const recActions=document.createElement('div');
+    Object.assign(recActions.style,{display:'flex',justifyContent:'flex-end',gap:'8px'});
+    const recReset=document.createElement('button');recReset.type='button';recReset.textContent='Restaurar mútuo padrão';
+    const recSave=document.createElement('button');recSave.type='button';recSave.textContent='Salvar regra de mútuo';
+    for(const button of [recReset,recSave])Object.assign(button.style,{padding:'7px 11px',borderRadius:'6px',
+      border:'1px solid #b8cdda',cursor:'pointer',background:'#fff',color:'#1b536d',fontWeight:'700'});
+    Object.assign(recSave.style,{background:'#0079b8',color:'#fff',borderColor:'#0079b8'});
+    const recNote=document.createElement('span');
+    Object.assign(recNote.style,{fontSize:'11px',color:'#33754c',alignSelf:'center',marginRight:'auto'});
+    recActions.append(recNote,recReset,recSave);
+    recWrap.append(recHeading,recForm,recActions);
+    const refreshReceivables=()=>{for(const key of Object.keys(receivableFields))
+      receivableFields[key].value=receivableModel[key]||'';};
+    recSave.addEventListener('click',async()=>{
+      const next={};for(const key of Object.keys(receivableFields))next[key]=receivableFields[key].value.trim();
+      try {receivableModel=await saveSantanderReceivablesMutuoModel(next);
+        recNote.textContent='Regra salva.';recNote.style.color='#33754c';refreshReceivables();}
+      catch(err){recNote.textContent=err.message;recNote.style.color='#b34138';}
+    });
+    recReset.addEventListener('click',async()=>{
+      if(!window.confirm('Restaurar os valores padrão do mútuo ADM → COR?'))return;
+      try{receivableModel=await saveSantanderReceivablesMutuoModel(api.getSantanderReceivablesMutuoDefaultModel());
+        refreshReceivables();recNote.textContent='Padrão restaurado.';recNote.style.color='#33754c';}
+      catch(err){recNote.textContent=err.message;recNote.style.color='#b34138';}
+    });
+    if(!isAdmin) refreshReceivables();
+    if(isAdmin) recWrap.style.display='none';
+    const footer = document.createElement('div');
+    Object.assign(footer.style,{ display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px' });
+    footer.append(defaults,close);
+    let editingId = null;
+    const clearForm = () => {
+      editingId = null;
+      for (const field of Object.values(fields)) field.value = '';
+      fields.category.value='movimento'; fields.matchMode.value='todos';
+      save.textContent = 'Adicionar modelo';
+      fields.history.focus();
+    };
+    const loadForm = (model) => {
+      editingId = model.id;
+      for (const key of Object.keys(fields)) fields[key].value = model[key] || '';
+      save.textContent='Salvar alterações';
+      fields.history.focus();
+    };
+    const render = () => {
+      tbody.replaceChildren();
+      for (const model of models) {
+        const tr=document.createElement('tr');
+        const account=(side)=>['Bank','Agency','Account','Nature'].map((key)=>model[side+key]||'—').join(' / ');
+        const values=[model.history,model.category,account('source'),account('target'),model.alias,model.matchMode];
+        for (const value of values) {
+          const td=document.createElement('td');td.textContent=value;
+          Object.assign(td.style,{ padding:'8px',borderBottom:'1px solid #e4eaed',whiteSpace:'nowrap' });tr.appendChild(td);
+        }
+        const td=document.createElement('td');td.style.whiteSpace='nowrap';
+        const edit=makeButton('Editar');edit.style.padding='5px 8px';
+        const remove=makeButton('Excluir');remove.style.padding='5px 8px';remove.style.marginLeft='5px';
+        edit.addEventListener('click',()=>loadForm(model));
+        remove.addEventListener('click',async()=>{
+          if (!window.confirm('Excluir o modelo: '+model.history+'?')) return;
+          const next=models.filter(row=>row.id!==model.id);
+          try { await saveSantanderBankModels(next,isAdmin);models=next;note.textContent='Modelo excluído.';render();clearForm(); }
+          catch(error) {note.textContent='Erro ao excluir: '+error.message;}
+        });
+        td.append(edit,remove);tr.appendChild(td);tbody.appendChild(tr);
+      }
+    };
+    save.addEventListener('click',async()=>{
+      const id = editingId || 'personalizado-'+Date.now().toString(36);
+      const item=editingId?{...models.find(r=>r.id===editingId),id}:{id};
+      for(const key of Object.keys(fields)) item[key]=fields[key].value.trim();
+      const next=editingId?models.map(row=>row.id===editingId?item:row):[...models,item];
+      try {
+        const checked=api.validateSantanderBankModels(next);
+        // Mesmo histórico em dois modelos não pode gerar lançamentos de destino ambíguo.
+        const clashes=checked.filter(row=>api.normalizeSantanderBankHistory(row.history)===api.normalizeSantanderBankHistory(item.history));
+        if(clashes.length>1) throw new Error('Já existe um modelo para esse histórico. Edite o modelo existente.');
+        if(isAdmin && checked.some(r=>r.category==='comissao'))throw new Error('Comissões não são usadas na ADM.');
+        await saveSantanderBankModels(checked,isAdmin);models=checked;note.textContent='Modelo salvo com sucesso.';render();clearForm();
+      } catch(error) { note.textContent='Erro: '+error.message;note.style.color='#ae342d'; }
+    });
+    reset.addEventListener('click',clearForm);
+    defaults.addEventListener('click',async()=>{
+      if(!window.confirm('Restaurar os modelos iniciais? Os modelos personalizados serão substituídos.')) return;
+      try { const initial=isAdmin?api.getSantanderAdmDefaultModels():api.getSantanderBankDefaultModels();await saveSantanderBankModels(initial,isAdmin);
+        models=api.validateSantanderBankModels(initial);render();clearForm();note.textContent='Modelos padrão restaurados.';
+      } catch(error){ note.textContent='Erro: '+error.message; }
+    });
+    close.addEventListener('click',()=>overlay.remove());
+    overlay.addEventListener('click',(event)=>{if(event.target===overlay)overlay.remove();});
+    card.append(title,description,note,listWrap,form,recWrap,footer);overlay.appendChild(card);document.body.appendChild(overlay);
+    render();
+    clearForm();
+  }
+
+  async function readSantanderBankStatement(referenceDate) {
+    return new Promise((resolve,reject)=>{
+      chrome.runtime.sendMessage({type:'pos-protheus-santander-cor-bank-read',date:referenceDate},(reply)=>{
+        const error=chrome.runtime.lastError;
+        if(error || !reply || reply.ok!==true) {
+          reject(new Error(error && error.message || reply && reply.error || 'Falha na leitura do extrato de conta COR.'));
+          return;
+        }
+        resolve(reply);
+      });
+    });
+  }
+
+  async function readSantanderAdmBankStatement(referenceDate){
+    return new Promise((resolve,reject)=>{
+      chrome.runtime.sendMessage({type:'pos-protheus-santander-adm-bank-read',date:referenceDate},reply=>{
+        const error=chrome.runtime.lastError;
+        if(error||!reply||reply.ok!==true){
+          reject(new Error(error?.message||reply?.error||'Falha ao ler Extrato ADM.'));return;
+        }
+        resolve(reply);
+      });
+    });
+  }
+
+  const SANTANDER_COR_DELAY_KEY = 'santanderCorStepDelayMs';
+
+  function loadSantanderCorDelay() {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.get([SANTANDER_COR_DELAY_KEY], (values) => {
+          const previous = values && values[SANTANDER_COR_DELAY_KEY];
+          resolve(api.normalizeSoomarStepDelayMs(previous == null ? 200 : previous));
+        });
+      } catch (_) { resolve(200); }
+    });
+  }
+
+  function saveSantanderCorDelay(value) {
+    return new Promise((resolve) => {
+      try { chrome.storage.local.set({ [SANTANDER_COR_DELAY_KEY]: api.normalizeSoomarStepDelayMs(value) }, () => resolve()); }
+      catch (_) { resolve(); }
+    });
+  }
+
+  function makeSantanderCorActions(stepDelayMs, signal) {
+    const gap = api.normalizeSoomarStepDelayMs(stepDelayMs);
+    let lastCompleted = 0;
+    const run = async (action) => {
+      if (signal.aborted) throw api.makeAbortError();
+      const remaining = gap - (Date.now() - lastCompleted);
+      if (remaining > 0) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => { signal.removeEventListener('abort', interrupted); resolve(); }, remaining);
+          function interrupted() { clearTimeout(timer); signal.removeEventListener('abort', interrupted); reject(api.makeAbortError()); }
+          signal.addEventListener('abort', interrupted, { once: true });
+          if (signal.aborted) interrupted();
+        });
+      }
+      if (signal.aborted) throw api.makeAbortError();
+      try { return await action(); }
+      finally { lastCompleted = Date.now(); }
+    };
+    return {
+      click: (target, options) => run(() => sendTrustedClick(target, { issGuard: true, noScroll: options?.noScroll === true, settlementGridRow: options?.settlementGridRow })),
+      hover: (target) => run(() => sendTrustedHover(target)),
+      text: (value, control) => run(() => sendTrustedText(value, control)),
+      key: (key, control, options) => run(() => sendTrustedKey(key, control, options))
+    };
+  }
+
+  // Sempre o último dia de segunda a sexta anterior à data local; não presume feriados.
+  function getSantanderPreviousBusinessDayIso(today) {
+    const date = new Date((today || new Date()).getTime());
+    date.setHours(12, 0, 0, 0);
+    do { date.setDate(date.getDate() - 1); }
+    while (date.getDay() === 0 || date.getDay() === 6);
+    const two = (number) => String(number).padStart(2, '0');
+    return date.getFullYear() + '-' + two(date.getMonth() + 1) + '-' + two(date.getDate());
+  }
+
+  function santanderDateFromIso(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+    if (!match) return '';
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const date = new Date(year, month - 1, day, 12);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return '';
+    return match[3] + '/' + match[2] + '/' + match[1];
+  }
+
+  async function showSantanderCorRunOptions(isAdmin=false) {
+    const initialDelayMs = await loadSantanderCorDelay();
+    return new Promise((resolve) => {
+      document.getElementById(isAdmin?'positiva-santander-adm-options':'positiva-santander-cor-options-modal')?.remove();
+      const backdrop = document.createElement('div');
+      backdrop.id = isAdmin?'positiva-santander-adm-options':'positiva-santander-cor-options-modal';
+      Object.assign(backdrop.style, {
+        position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15, 27, 34, .48)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', boxSizing: 'border-box'
+      });
+      const card = document.createElement('div');
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-label', 'Opções da Conciliação Santander – '+(isAdmin?'Administradora':'Corretora'));
+      Object.assign(card.style, {
+        width: 'min(500px, 94vw)', background: '#fff', borderRadius: '12px',
+        boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
+        fontFamily: 'Arial, sans-serif'
+      });
+      const title = document.createElement('div');
+      title.textContent = 'Conciliação Santander – '+(isAdmin?'Administradora':'Corretora');
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      const subtitle = document.createElement('div');
+      subtitle.textContent = isAdmin
+        ? 'Conciliação completa: movimentos, tarifas/IOF e Contas a Pagar. ADM não processa comissões.'
+        : 'Prévia geral: comissões para Teams, movimento bancário, Contas a Pagar e Contas a Receber. Selecione o que deseja pular.';
+      Object.assign(subtitle.style, { marginTop: '5px', marginBottom: '14px', fontSize: '12px', color: '#617580', lineHeight: '1.5' });
+      const dateBox = document.createElement('label');
+      Object.assign(dateBox.style, { display:'flex', alignItems:'center', justifyContent:'space-between',
+        gap:'14px', padding:'12px', marginBottom:'12px', background:'#edf7fc',
+        border:'1px solid #b8dbe9', borderRadius:'9px', fontSize:'13px',fontWeight:'700', color:'#173847' });
+      const dateTitle = document.createElement('span');
+      dateTitle.textContent = 'Data da conciliação';
+      const dateInput = document.createElement('input');
+      dateInput.type = 'date';
+      dateInput.value = getSantanderPreviousBusinessDayIso();
+      dateInput.setAttribute('aria-label', 'Data da conciliação Santander '+(isAdmin?'ADM':'COR'));
+      Object.assign(dateInput.style, {fontSize:'13px',padding:'8px',border:'1px solid #a7c7d6',
+        borderRadius:'6px',color:'#173847',background:'#fff',fontFamily:'Arial,sans-serif'});
+      dateBox.append(dateTitle,dateInput);
+      const dateError = document.createElement('div');
+      Object.assign(dateError.style,{minHeight:'14px',fontSize:'11px',color:'#aa2a22',marginTop:'-8px',marginBottom:'8px'});
+      const label = document.createElement('label');
+      Object.assign(label.style, {
+        display: 'flex', alignItems: 'center', gap: '9px', padding: '11px 12px', marginBottom: '8px',
+        border: '1px solid #d8e1e6', borderRadius: '9px', background: '#f8fbfd',
+        color: '#203844', fontSize: '13px', cursor: 'pointer', userSelect: 'none'
+      });
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = true;
+      Object.assign(checkbox.style, { width: '17px', height: '17px', accentColor: '#0079b8' });
+      const description = document.createElement('span');
+      description.textContent = isAdmin
+        ? 'Mostrar conferência dos pagamentos efetivados (Santander ADM)'
+        : 'Mostrar conferência dos pagamentos efetivados (Santander COR)';
+      label.appendChild(checkbox);
+      label.appendChild(description);
+      const titlesLabel = label.cloneNode(false);
+      titlesLabel.style.marginBottom = '12px';
+      const titlesCheckbox = document.createElement('input');
+      titlesCheckbox.type = 'checkbox';
+      titlesCheckbox.checked = true;
+      Object.assign(titlesCheckbox.style, { width: '17px', height: '17px', accentColor: '#0079b8' });
+      const titlesText = document.createElement('span');
+      titlesText.textContent = isAdmin
+        ? 'Mostrar títulos encontrados no Protheus · ADM'
+        : 'Mostrar títulos encontrados no Protheus';
+      titlesLabel.append(titlesCheckbox, titlesText);
+      const bankStepLabel = label.cloneNode(false);
+      bankStepLabel.style.background = '#eaf4f9';
+      const bankStepCheckbox = document.createElement('input');
+      bankStepCheckbox.type='checkbox'; bankStepCheckbox.checked=false;
+      Object.assign(bankStepCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      const bankStepText = document.createElement('span');
+      bankStepText.textContent = 'Pular Contas a Pagar';
+      bankStepLabel.append(bankStepCheckbox,bankStepText);
+      const updateBankStep = () => {
+        if(bankStepCheckbox.checked) {
+          checkbox.checked=false; titlesCheckbox.checked=false;
+        } else {
+          checkbox.checked=true; titlesCheckbox.checked=true;
+        }
+        checkbox.disabled=bankStepCheckbox.checked;
+        titlesCheckbox.disabled=bankStepCheckbox.checked;
+        label.style.opacity=bankStepCheckbox.checked?'0.45':'1';
+        titlesLabel.style.opacity=bankStepCheckbox.checked?'0.45':'1';
+      };
+      const skipBankLabel=label.cloneNode(false);
+      const skipBankCheckbox=document.createElement('input');skipBankCheckbox.type='checkbox';skipBankCheckbox.checked=false;
+      Object.assign(skipBankCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      const skipBankText=document.createElement('span');skipBankText.textContent='Pular Movimento Bancário';
+      skipBankLabel.append(skipBankCheckbox,skipBankText);
+      const skipCommissionsLabel=label.cloneNode(false);
+      const skipCommissionsCheckbox=document.createElement('input');
+      skipCommissionsCheckbox.type='checkbox';skipCommissionsCheckbox.checked=false;
+      Object.assign(skipCommissionsCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      const skipCommissionsText=document.createElement('span');
+      skipCommissionsText.textContent='Pular comissões (não mostrar nem copiar para Teams)';
+      skipCommissionsLabel.append(skipCommissionsCheckbox,skipCommissionsText);
+      const previewLabel=label.cloneNode(false);
+      const previewCheckbox=document.createElement('input');previewCheckbox.type='checkbox';previewCheckbox.checked=false;
+      Object.assign(previewCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      const previewText=document.createElement('span');
+      previewText.textContent=isAdmin
+        ? 'Pular visão geral inicial (movimentos, tarifas/IOF e pagamentos)'
+        :'Pular visão geral inicial (inclui comissões e lançamentos)';
+      previewLabel.append(previewCheckbox,previewText);
+      // A prévia consolidada aparece mesmo quando o Movimento Bancário é pulado.
+      // Ela também é a ferramenta de copiar comissões e visualizar os mútuos.
+      bankStepCheckbox.addEventListener('change',updateBankStep);
+      updateBankStep();
+      const modelsRow = document.createElement('div');
+      Object.assign(modelsRow.style,{display:'flex',justifyContent:'space-between',alignItems:'center',
+        margin:'8px 0 12px',gap:'8px'});
+      const modelsHint=document.createElement('span');
+      modelsHint.textContent='Regras dos históricos e contas de origem/destino.';
+      Object.assign(modelsHint.style,{fontSize:'12px',color:'#617580'});
+      const modelsButton=document.createElement('button');
+      modelsButton.type='button';modelsButton.textContent='⚙ Modelos';
+      Object.assign(modelsButton.style,{background:'#fff',border:'1px solid #0079b8',borderRadius:'7px',
+        color:'#0079b8',fontWeight:'700',fontSize:'12px',padding:'9px 16px',cursor:'pointer'});
+      modelsButton.addEventListener('click',()=>showSantanderBankModels(isAdmin));
+      modelsRow.append(modelsHint,modelsButton);
+
+      const delayBox = document.createElement('div');
+      Object.assign(delayBox.style, { padding: '12px', background: '#f8fbfd', border: '1px solid #d8e1e6', borderRadius: '9px' });
+      const delayHeading = document.createElement('div');
+      Object.assign(delayHeading.style, { display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: '#203844', marginBottom: '9px' });
+      const delayTitle = document.createElement('span');
+      delayTitle.textContent = 'Delay entre ações';
+      const delayNumber = document.createElement('span');
+      delayNumber.style.color = '#0079b8';
+      const delaySlider = document.createElement('input');
+      delaySlider.type = 'range'; delaySlider.min = '100'; delaySlider.max = '1000'; delaySlider.step = '100';
+      delaySlider.value = String(initialDelayMs);
+      delaySlider.setAttribute('aria-label', 'Delay entre ações Santander');
+      Object.assign(delaySlider.style, { width: '100%', accentColor: '#0079b8' });
+      const formatDelay = () => { delayNumber.textContent = Number(delaySlider.value) >= 1000 ? '1 s' : delaySlider.value + ' ms'; };
+      delaySlider.addEventListener('input', formatDelay);
+      formatDelay();
+      delayHeading.append(delayTitle, delayNumber);
+      delayBox.append(delayHeading, delaySlider);
+      const actions = document.createElement('div');
+      Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' });
+      const cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.textContent = 'Cancelar';
+      const start = document.createElement('button');
+      start.type = 'button'; start.textContent = 'Iniciar';
+      for (const button of [cancel, start]) Object.assign(button.style, {
+        minWidth: '86px', height: '36px', padding: '0 14px', borderRadius: '8px',
+        fontFamily: 'Arial, sans-serif', fontSize: '12px', fontWeight: '700', cursor: 'pointer'
+      });
+      Object.assign(cancel.style, { border: '1px solid #cbd6dc', background: '#fff', color: '#304650' });
+      Object.assign(start.style, { border: '1px solid #0079b8', background: '#0079b8', color: '#fff' });
+      actions.append(cancel, start);
+      card.append(title, subtitle, dateBox, dateError, skipBankLabel, bankStepLabel);
+      if(!isAdmin)card.append(skipCommissionsLabel);
+      card.append(label, titlesLabel, previewLabel, modelsRow, delayBox, actions);
+      backdrop.appendChild(card);
+      document.body.appendChild(backdrop);
+      let finished = false;
+      const finish = (value) => {
+        if (finished) return;
+        finished = true;
+        document.removeEventListener('keydown',escOptions,true);
+        backdrop.remove();
+        resolve(value);
+      };
+      const escOptions=(event)=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(null);}};
+      document.addEventListener('keydown',escOptions,true);
+      cancel.addEventListener('click', () => finish(null));
+      start.addEventListener('click', async () => {
+        const referenceDate = santanderDateFromIso(dateInput.value);
+        if (!referenceDate) { dateError.textContent='Selecione uma data válida.'; return; }
+        dateError.textContent='';
+        const stepDelayMs = api.normalizeSoomarStepDelayMs(delaySlider.value);
+        await saveSantanderCorDelay(stepDelayMs);
+        finish({ environment:isAdmin?'ADM':'COR',referenceDate, showConference: checkbox.checked === true,
+          showProtheusRecords: titlesCheckbox.checked === true,
+          bankMovementOnly: bankStepCheckbox.checked === true,
+          skipBankMovements: skipBankCheckbox.checked === true,
+          skipCommissions: isAdmin||skipCommissionsCheckbox.checked === true,
+          showBankPreview: previewCheckbox.checked !== true, stepDelayMs });
+      });
+      backdrop.addEventListener('click', (event) => { if (event.target === backdrop) finish(null); });
+      try { start.focus(); } catch (_) {}
+    });
+  }
+
+  function formatSantanderMoney(cents) {
+    const amount = Math.trunc(Number(cents) || 0);
+    const whole = String(Math.floor(Math.abs(amount) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return (amount < 0 ? '-R$ ' : 'R$ ') + whole + ',' + String(Math.abs(amount) % 100).padStart(2, '0');
+  }
+
+  function showSantanderCorConference(data, signal) {
+    return new Promise((resolve) => {
+      document.getElementById('positiva-santander-cor-conference-modal')?.remove();
+      const backdrop = document.createElement('div');
+      backdrop.id = 'positiva-santander-cor-conference-modal';
+      Object.assign(backdrop.style, {
+        position: 'fixed', inset: '0', zIndex: '2147483647',
+        background: 'rgba(15, 27, 34, .48)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: '24px', boxSizing: 'border-box'
+      });
+      const card = document.createElement('div');
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-label', 'Santander '+data.environment+' – Pagamentos efetivados');
+      Object.assign(card.style, {
+        width: 'min(1500px, 97vw)', maxHeight: '92vh', background: '#fff', borderRadius: '12px',
+        boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
+        fontFamily: 'Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '12px', overflow: 'hidden'
+      });
+      const title = document.createElement('div');
+      title.textContent = 'Conciliação Santander – '+(data.environment==='ADM'?'Administradora':'Corretora')+' | Pagamentos efetivados';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      const fields = [
+        ['Ambiente', data.environment], ['Data', data.paymentDate], ['Efetivados', String(data.effectiveCount)],
+        ['Total efetivado', formatSantanderMoney(data.totalCents)], ['Não efetivados', String(data.ignoredCount)]
+      ];
+      const fieldsRow = document.createElement('div');
+      Object.assign(fieldsRow.style, {
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', width: '100%', minWidth: '0'
+      });
+      fields.forEach(([labelText, valueText]) => {
+        const box = document.createElement('div');
+        Object.assign(box.style, {
+          minWidth: '0', display: 'flex', alignItems: 'baseline', gap: '6px', padding: '9px 10px',
+          border: '1px solid #d8e1e6', borderRadius: '9px', background: '#f8fbfd', overflow: 'hidden'
+        });
+        const label = document.createElement('span');
+        label.textContent = labelText + ':';
+        Object.assign(label.style, { flex: '0 0 auto', fontSize: '11px', fontWeight: '700', color: '#617580' });
+        const value = document.createElement('span');
+        value.textContent = valueText;
+        Object.assign(value.style, {
+          minWidth: '0', fontSize: '13px', fontWeight: '600', color: '#17313f',
+          overflowWrap: 'anywhere', userSelect: 'text'
+        });
+        box.append(label, value);
+        fieldsRow.appendChild(box);
+      });
+      const file = document.createElement('div');
+      file.textContent = 'Arquivo identificado: ' + data.fileName;
+      file.title = data.filePath || '';
+      Object.assign(file.style, { fontSize: '12px', color: '#617580', overflowWrap: 'anywhere' });
+      const details = document.createElement('details');
+      details.open = true;
+      Object.assign(details.style, { border: '1px solid #d8e1e6', borderRadius: '9px', background: '#fbfdfe', overflow: 'hidden' });
+      const summary = document.createElement('summary');
+      summary.textContent = 'Pagamentos com situação Efetivado (' + data.rows.length + ')';
+      Object.assign(summary.style, {
+        padding: '10px 12px', cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: '#244654'
+      });
+      details.appendChild(summary);
+      if (data.rows.length) {
+        const scroll = document.createElement('div');
+        Object.assign(scroll.style, { maxHeight: '430px', overflow: 'auto', borderTop: '1px solid #e3eaee' });
+        const table = document.createElement('table');
+        Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', fontSize: '12px', color: '#17313f' });
+        const head = document.createElement('thead');
+        const headerRow = document.createElement('tr');
+        const headers = ['Data', 'Favorecido', 'Nº documento', 'Nº pagamento', 'Nº cliente', 'Valor', 'Tipo', 'Situação', 'Canal'];
+        headers.forEach((heading, index) => {
+          const th = document.createElement('th');
+          th.textContent = heading;
+          Object.assign(th.style, {
+            position: 'sticky', top: '0', zIndex: '1', background: '#edf4f7', padding: '9px 10px',
+            borderBottom: '1px solid #d8e1e6', textAlign: index === 5 ? 'right' : 'left',
+            fontWeight: '700', whiteSpace: 'nowrap', userSelect: 'text'
+          });
+          headerRow.appendChild(th);
+        });
+        head.appendChild(headerRow);
+        table.appendChild(head);
+        const body = document.createElement('tbody');
+        data.rows.forEach((row, index) => {
+          const tr = document.createElement('tr');
+          if (index % 2) tr.style.background = '#f8fbfd';
+          [row.paymentDate, row.beneficiary, row.documentNumber, row.paymentNumber, row.clientNumber,
+            formatSantanderMoney(row.valueCents), row.paymentType, row.situation, row.channel].forEach((entry, index) => {
+            const td = document.createElement('td');
+            td.textContent = String(entry == null ? '' : entry);
+            Object.assign(td.style, {
+              padding: '8px 10px', borderBottom: '1px solid #edf1f3', whiteSpace: 'nowrap',
+              textAlign: index === 5 ? 'right' : 'left', userSelect: 'text', cursor: 'text'
+            });
+            tr.appendChild(td);
+          });
+          body.appendChild(tr);
+        });
+        table.appendChild(body);
+        scroll.appendChild(table);
+        details.appendChild(scroll);
+      }
+      const note = document.createElement('div');
+      note.textContent = 'Após Continuar, a rotina abrirá Contas a Pagar e pesquisará os títulos. Nenhuma baixa será efetuada nesta etapa.';
+      Object.assign(note.style, { fontSize: '12px', color: '#617580' });
+      const actions = document.createElement('div');
+      Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end' });
+      const close = document.createElement('button');
+      close.type = 'button'; close.textContent = 'Continuar';
+      Object.assign(close.style, {
+        minWidth: '92px', height: '36px', border: '1px solid #0079b8', borderRadius: '8px',
+        background: '#0079b8', color: '#fff', fontWeight: '700', cursor: 'pointer'
+      });
+      actions.appendChild(close);
+      card.append(title, fieldsRow, file, details, note, actions);
+      backdrop.appendChild(card);
+      document.body.appendChild(backdrop);
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (signal && typeof signal.removeEventListener === 'function') signal.removeEventListener('abort', finish);
+        backdrop.remove();
+        resolve();
+      };
+      close.addEventListener('click', finish);
+      backdrop.addEventListener('click', (event) => { if (event.target === backdrop) finish(); });
+      if (signal && typeof signal.addEventListener === 'function') {
+        if (signal.aborted) finish();
+        else signal.addEventListener('abort', finish, { once: true });
+      }
+      try { close.focus(); } catch (_) {}
+    });
+  }
+
+  function showSantanderCorProtheusResults(report, correlation, plan, signal) {
+    return new Promise((resolve) => {
+      document.getElementById('positiva-santander-cor-protheus-modal')?.remove();
+      const backdrop = document.createElement('div');
+      backdrop.id = 'positiva-santander-cor-protheus-modal';
+      Object.assign(backdrop.style, {
+        position: 'fixed', inset: '0', zIndex: '2147483647', background: 'rgba(15,27,34,.48)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', boxSizing: 'border-box'
+      });
+      const card = document.createElement('div');
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-label', 'Santander '+report.environment+' – Correlação de pagamentos e títulos');
+      Object.assign(card.style, {
+        width: 'min(1550px, 98vw)', maxHeight: '94vh', background: '#fff', borderRadius: '12px',
+        boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
+        fontFamily: 'Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '12px', overflow: 'hidden'
+      });
+      const title = document.createElement('div');
+      title.textContent = 'Conciliação Santander – '+(report.environment==='ADM'?'Administradora':'Corretora')+' | Correlação dos títulos';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      const description = document.createElement('div');
+      description.textContent = 'Clique em SIM ou NÃO para alternar a baixa. ' +
+        'DT Baixa anterior exige confirmação; títulos já baixados no próprio dia ficam travados em NÃO.';
+      Object.assign(description.style, { fontSize: '12px', color: '#617580', lineHeight: '1.45' });
+      const money = formatSantanderMoney;
+      const parseInputCents = (raw) => {
+        const text = String(raw == null ? '' : raw).trim();
+        if (!text) return 0;
+        const valid = /^\d+(?:[.,]\d{1,2})?$/.test(text) ||
+          /^\d{1,3}(?:\.\d{3})+,(?:\d{1,2})$/.test(text);
+        if (!valid) return null;
+        const normalized = text.replace(/\./g, text.includes(',') ? '' : '.').replace(',', '.');
+        const number = Number(normalized);
+        const cents = Math.round(number * 100);
+        return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+      };
+      const s = correlation.summary;
+      const summary = document.createElement('div');
+      Object.assign(summary.style, { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(155px,1fr))', gap: '8px' });
+      const cards = [
+        ['Pagamentos Santander', s.bankCount + ' · ' + money(s.bankTotalCents)],
+        ['Previstos para baixa', s.pendingCount + ' · ' + money(s.pendingCents)],
+        ['Já baixados', s.alreadyPaidCount + ' · ' + money(s.alreadyPaidCents)],
+        ['Banco para conferir', s.reviewBankCount + ' · ' + money(s.reviewBankCents)],
+        ['Banco sem título', s.bankNotFoundCount + ' · ' + money(s.bankNotFoundCents)],
+        ['Títulos Protheus', String(s.protheusCount)]
+      ];
+      cards.splice(2, 0, ['Adicionados manualmente', '0 · ' + money(0)]);
+      const summaryValues = new Map();
+      for (const [label, value] of cards) {
+        const box = document.createElement('div');
+        Object.assign(box.style, { padding: '9px 11px', background: '#f8fbfd', border: '1px solid #d8e1e6', borderRadius: '9px' });
+        const k = document.createElement('div'); k.textContent = label;
+        Object.assign(k.style, { color: '#617580', fontWeight: '700', fontSize: '11px' });
+        const v = document.createElement('div'); v.textContent = value;
+        Object.assign(v.style, { color: '#173847', fontWeight: '700', fontSize: '15px', marginTop: '3px' });
+        box.append(k, v); summary.appendChild(box); summaryValues.set(label, v);
+      }
+      const filterBar = document.createElement('div');
+      Object.assign(filterBar.style, { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' });
+      const filterLabel = document.createElement('span');
+      filterLabel.textContent = 'Visualizar:';
+      Object.assign(filterLabel.style, { fontSize: '12px', fontWeight: '700', color: '#244654' });
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', 'Filtrar títulos Santander por correlação');
+      Object.assign(select.style, { padding: '7px 9px', border: '1px solid #cbdbe4', borderRadius: '7px', color: '#203844', background: '#fff' });
+      for (const [value, label] of [
+        ['ALL', 'Todos os títulos'], ['MATCH', 'Baixar (SIM)'], ['MANUAL', 'SIM manual'],
+        ['EXCLUDED', 'NÃO manual'], ['ALREADY_PAID', 'Já baixados'],
+        ['REVIEW', 'Conferir valores repetidos'], ['NO_MATCH', 'Sem pagamento correspondente']
+      ]) {
+        const option = document.createElement('option'); option.value = value; option.textContent = label; select.appendChild(option);
+      }
+      const counter = document.createElement('span');
+      Object.assign(counter.style, { fontSize: '12px', color: '#617580' });
+      filterBar.append(filterLabel, select, counter);
+      const wrapper = document.createElement('div');
+      Object.assign(wrapper.style, { overflow: 'auto', minHeight: '190px', border: '1px solid #d8e1e6', borderRadius: '9px', flex: '1 1 auto' });
+      const table = document.createElement('table');
+      Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', color: '#17313f', fontSize: '12px' });
+      const columns = [
+        ['Baixar?', 'status'], ['Prefixo', 'prefix'], ['Nº título', 'title'], ['Tipo', 'type'],
+        ['Fornecedor Protheus', 'supplierName'], ['Valor título', 'titleValueCents'],
+        ['+ Multa', 'fineCents'], ['- Desconto', 'discountCents'],
+        ['Favorecido Santander', 'bankBeneficiary'], ['Valor Santander', 'bankValue'],
+        ['Linha Excel', 'bankRow'], ['DT Baixa', 'settlementDate'], ['Vínculo', 'method']
+      ];
+      const head = document.createElement('thead'); const headRow = document.createElement('tr');
+      for (const [label, key] of columns) {
+        const th = document.createElement('th'); th.textContent = label;
+        Object.assign(th.style, { position: 'sticky', top: '0', zIndex: '1', background: '#edf4f7',
+          padding: '9px 10px', borderBottom: '1px solid #d8e1e6', textAlign: key === 'titleValueCents' || key === 'bankValue' ? 'right' : 'left', whiteSpace: 'nowrap' });
+        headRow.appendChild(th);
+      }
+      head.appendChild(headRow); table.appendChild(head);
+      const body = document.createElement('tbody');
+      const resultRows = [];
+      const manualOverrides = Object.create(null);
+      const manualAdjustments = Object.create(null);
+      const rowBindings = [];
+      const methodCellIndex = columns.findIndex(([, key]) => key === 'method');
+      let currentPlan = plan;
+      const wasPaidOnReconciledDate = (record) =>
+        String(record && record.settlementDate || '').trim() === report.paymentDate;
+      for (const [index, result] of correlation.titleResults.entries()) {
+        const record = result.title;
+        const tr = document.createElement('tr');
+        tr.dataset.status = result.status;
+        tr.style.background = result.status === 'MATCH' ? '#e8f6ed' :
+          result.status === 'ALREADY_PAID' ? '#eef1f4' :
+          result.status === 'REVIEW' ? '#fff2d8' : (index % 2 ? '#f8fbfd' : '#fff');
+        const status = result.status === 'MATCH' ? 'SIM' : result.status === 'ALREADY_PAID' ?
+          'JÁ BAIXADO' : result.status === 'REVIEW' ? 'CONFERIR' : 'NÃO';
+        const values = {
+          status, prefix: record.prefix, title: record.title, type: record.type,
+          supplierName: record.supplierName, titleValueCents: money(record.titleValueCents),
+          fineCents: '', discountCents: '',
+          bankBeneficiary: result.payment ? result.payment.beneficiary : '—',
+          bankValue: result.payment ? money(result.payment.valueCents) : '—',
+          bankRow: result.payment ? result.payment.rowNumber : '—',
+          settlementDate: record.settlementDate || '—',
+          method: result.status === 'REVIEW' ? 'Mesmo valor: fornecedor não distingue' :
+            (result.method || 'Não encontrado no Santander')
+        };
+        for (const [, key] of columns) {
+          const td = document.createElement('td'); td.textContent = String(values[key] ?? '—');
+          Object.assign(td.style, { padding: '8px 10px', borderBottom: '1px solid #edf1f3',
+            whiteSpace: 'nowrap', textAlign: key === 'titleValueCents' || key === 'bankValue' ? 'right' : 'left', userSelect: 'text' });
+          if (key === 'status') {
+            td.textContent = '';
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.setAttribute('aria-label', 'Alternar baixa do título ' + record.prefix + ' ' + record.title);
+            toggle.setAttribute('aria-pressed', 'false');
+            const locked = wasPaidOnReconciledDate(record);
+            toggle.disabled = locked;
+            toggle.title = locked ? 'NÃO fixo: título já possui DT Baixa na data conciliada' :
+              record.settlementDate ? 'Clique para incluir ou excluir; DT Baixa anterior exige confirmação' :
+              'Clique para alternar entre SIM e NÃO';
+            Object.assign(toggle.style, {
+              border: '0', borderRadius: '4px', background: 'transparent',
+              padding: '5px 6px', minWidth: '44px', textAlign: 'left',
+              fontFamily: 'Arial, sans-serif', fontSize: '12px', fontWeight: '700',
+              lineHeight: '1.2', cursor: locked ? 'not-allowed' : 'pointer'
+            });
+            if (!locked) toggle.addEventListener('click', () => {
+              const identity = record.identity;
+              const original = result.status === 'MATCH';
+              const current = Object.prototype.hasOwnProperty.call(manualOverrides, identity) ?
+                manualOverrides[identity] : original;
+              const next = !current;
+              if (next) manualOverrides[identity] = true;
+              else {
+                if (original) manualOverrides[identity] = false;
+                else delete manualOverrides[identity];
+                delete manualAdjustments[identity];
+                const binding = rowBindings.find((entry) => entry.result.title.identity === identity);
+                if (binding) for (const input of Object.values(binding.inputs)) input.value = '';
+              }
+              refreshSelection();
+            });
+            td.appendChild(toggle);
+          }
+          if (key === 'fineCents' || key === 'discountCents') {
+            td.textContent = '';
+            const input = document.createElement('input');
+            input.type = 'text'; input.inputMode = 'decimal'; input.placeholder = '0,00';
+            input.setAttribute('aria-label', (key === 'fineCents' ? 'Multa' : 'Desconto') +
+              ' do título ' + record.prefix + ' ' + record.title);
+            input.title = 'Valor em reais. Exemplo: 12,50';
+            Object.assign(input.style, { width: '78px', boxSizing: 'border-box', padding: '5px',
+              border: '1px solid #b4cbd7', borderRadius: '5px', fontSize: '12px',
+              background: '#fff', color: '#153846', display: 'none' });
+            input.addEventListener('input', () => refreshSelection());
+            td.appendChild(input);
+          }
+          tr.appendChild(td);
+        }
+        body.appendChild(tr); resultRows.push(tr);
+        rowBindings.push({ result, tr, values, cells: Array.from(tr.children), index,
+          toggle: tr.children[0].firstElementChild, locked: wasPaidOnReconciledDate(record),
+          inputs: { fineCents: tr.children[6].firstElementChild,
+            discountCents: tr.children[7].firstElementChild } });
+      }
+      table.appendChild(body); wrapper.appendChild(table);
+      function updateFilter() {
+        let visible = 0;
+        resultRows.forEach((tr) => {
+          const show = select.value === 'ALL' || tr.dataset.status === select.value;
+          tr.style.display = show ? '' : 'none'; if (show) visible++;
+        });
+        counter.textContent = visible + ' de ' + resultRows.length + ' título(s)';
+      }
+      select.addEventListener('change', updateFilter);
+      const pendingBank = correlation.bankResults.filter((item) => item.status === 'REVIEW' || item.status === 'NOT_FOUND');
+      let unmatched = null;
+      if (pendingBank.length) {
+        unmatched = document.createElement('details');
+        Object.assign(unmatched.style, { border: '1px solid #e2d6b8', borderRadius: '9px', background: '#fff9e9', flex: '0 0 auto' });
+        const heading = document.createElement('summary');
+        heading.textContent = 'Pagamentos Santander sem vínculo definido (' + pendingBank.length + ')';
+        Object.assign(heading.style, { padding: '9px 12px', cursor: 'pointer', color: '#77540e', fontSize: '12px', fontWeight: '700' });
+        unmatched.appendChild(heading);
+        const list = document.createElement('div');
+        Object.assign(list.style, { maxHeight: '130px', overflow: 'auto', padding: '4px 12px 10px', fontSize: '12px', color: '#594c36' });
+        for (const item of pendingBank) {
+          const div = document.createElement('div');
+          div.style.padding = '3px 0';
+          div.textContent = 'Linha ' + item.payment.rowNumber + ' · ' + money(item.payment.valueCents) +
+            ' · ' + item.payment.beneficiary + ' — ' + (item.status === 'REVIEW' ? 'CONFERIR' : 'SEM TÍTULO');
+          list.appendChild(div);
+        }
+        unmatched.appendChild(list);
+      }
+      const actions = document.createElement('div');
+      Object.assign(actions.style, { display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center' });
+      const note = document.createElement('span');
+      note.textContent = '';
+      Object.assign(note.style, { fontSize: '12px', color: '#617580', lineHeight: '1.4', flex: '1 1 auto' });
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar';
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Baixar títulos';
+      for (const control of [cancel, button]) Object.assign(control.style, {
+        minWidth: '110px', height: '36px', padding: '0 12px', borderRadius: '8px',
+        fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap', flex: '0 0 auto'
+      });
+      Object.assign(cancel.style, { border: '1px solid #cbd6dc', background: '#fff', color: '#304650' });
+      Object.assign(button.style, { border: '1px solid #0079b8', background: '#0079b8', color: '#fff' });
+      button.disabled = !plan.pending.length;
+      function refreshSelection() {
+        try {
+          // Campos só aparecem após a alteração manual de NÃO para SIM.
+          for (const entry of rowBindings) {
+            const identity = entry.result.title.identity;
+            const manualOn = !entry.locked && manualOverrides[identity] === true;
+            for (const control of Object.values(entry.inputs)) control.style.display = manualOn ? '' : 'none';
+            if (!manualOn) { delete manualAdjustments[identity]; continue; }
+            const fineCents = parseInputCents(entry.inputs.fineCents.value);
+            const discountCents = parseInputCents(entry.inputs.discountCents.value);
+            if (fineCents === null || discountCents === null)
+              throw new Error('Multa/Desconto inválido no título ' + entry.result.title.title + '. Use 0,00 ou 12,50.');
+            if (fineCents || discountCents) manualAdjustments[identity] = { fineCents, discountCents };
+            else delete manualAdjustments[identity];
+          }
+          currentPlan = api.planSantanderCorManualSettlementBatch(report, correlation, manualOverrides, manualAdjustments);
+          for (const entry of rowBindings) {
+            const { result, tr, cells, toggle, locked } = entry;
+            const identity = result.title.identity;
+            const edited = !locked && Object.prototype.hasOwnProperty.call(manualOverrides, identity);
+            const enabled = !locked && (edited ? manualOverrides[identity] : result.status === 'MATCH');
+            // Mesma DT Baixa do extrato: apenas NÃO fixo, sem botão alternável.
+            toggle.textContent = enabled ? 'SIM' : 'NÃO';
+            toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+            toggle.style.color = locked ? '#798995' : enabled ? '#19743b' : '#7a4d17';
+            toggle.style.background = 'transparent';
+            toggle.style.textDecoration = locked ? 'none' : 'underline dotted transparent';
+            let status = result.status;
+            if (edited && enabled && (result.status !== 'MATCH' || !!manualAdjustments[identity])) status = 'MANUAL';
+            else if (edited && !enabled && result.status === 'MATCH') status = 'EXCLUDED';
+            tr.dataset.status = status;
+            tr.style.background = status === 'MANUAL' ? '#e9efff' :
+              status === 'MATCH' ? '#e8f6ed' : status === 'ALREADY_PAID' ? '#eef1f4' :
+              status === 'REVIEW' ? '#fff2d8' : status === 'EXCLUDED' ? '#ffecef' :
+              (entry.index % 2 ? '#f8fbfd' : '#fff');
+            // O nome e a linha Santander só aparecem quando existe vínculo automático.
+            // A seleção manual é destacada, jamais simulada como correspondência do banco.
+            if (status === 'MANUAL') {
+              cells[methodCellIndex].textContent = result.title.settlementDate ?
+                'Baixa complementar manual · DT anterior: ' + result.title.settlementDate :
+                'Incluído manualmente · sem vínculo automático';
+              cells[methodCellIndex].style.color = '#344fa7';
+            } else if (status === 'EXCLUDED') {
+              cells[methodCellIndex].textContent = 'Excluído manualmente';
+              cells[methodCellIndex].style.color = '#a53c4e';
+            } else {
+              cells[methodCellIndex].textContent = String(entry.values.method);
+              cells[methodCellIndex].style.color = '#17313f';
+            }
+          }
+          summaryValues.get('Previstos para baixa').textContent = currentPlan.pending.length + ' · ' + money(currentPlan.totalCents);
+          summaryValues.get('Adicionados manualmente').textContent = currentPlan.manualCount + ' · ' + money(currentPlan.manualCents);
+          summaryValues.get('Já baixados').textContent = currentPlan.alreadyPaid.length + ' · ' +
+            money(currentPlan.alreadyPaid.reduce((total, item) => total + item.titleValueCents, 0));
+          note.textContent = 'Serão baixados ' + currentPlan.pending.length + ' título(s) · ' + money(currentPlan.totalCents) +
+            ' · ' + currentPlan.manualCount + ' inclusão(ões) manual(is) sem vínculo automático · ' +
+            currentPlan.excludedCount + ' exclusão(ões) · Data: ' + currentPlan.paymentDate +
+            ' · Banco 033 · DÉBITO CC.' + (currentPlan.manualCount ?
+              ' ATENÇÃO: títulos manuais podem não corresponder ao Santander; confira antes de clicar.' : '');
+          if (currentPlan.priorSettlements.length) note.textContent +=
+            ' ⚠ ' + currentPlan.priorSettlements.length + ' título(s) têm DT Baixa anterior. ' +
+            'O total previsto usa o valor ORIGINAL: o Valor Pago restante será confirmado na janela de baixa.';
+          if (currentPlan.totalFineCents || currentPlan.totalDiscountCents) note.textContent +=
+            ' Ajustes manuais: + ' + money(currentPlan.totalFineCents) + ' multa, - ' +
+            money(currentPlan.totalDiscountCents) + ' desconto. Valor final será validado antes de Salvar.';
+          note.style.color = currentPlan.manualCount ? '#a14d18' : '#617580';
+          button.disabled = !currentPlan.pending.length;
+        } catch (error) {
+          currentPlan = null;
+          note.textContent = 'Seleção inválida: ' + String(error && error.message || error);
+          note.style.color = '#a12622';
+          button.disabled = true;
+        }
+        button.style.opacity = button.disabled ? '.5' : '1';
+        button.style.cursor = button.disabled ? 'not-allowed' : 'pointer';
+        updateFilter();
+      }
+      refreshSelection();
+      actions.append(note, cancel, button);
+      card.append(title, description, summary, filterBar, wrapper);
+      if (unmatched) card.appendChild(unmatched);
+      card.appendChild(actions);
+      backdrop.appendChild(card); document.body.appendChild(backdrop);
+      let finished = false;
+      let approvedPrior = [];
+      const finish = (decision) => {
+        if (finished) return;
+        finished = true;
+        if (signal && typeof signal.removeEventListener === 'function') signal.removeEventListener('abort', interrupted);
+        backdrop.remove(); resolve(decision === 'settle' ?
+          { action: 'settle', overrides: { ...manualOverrides },
+            adjustments: { ...manualAdjustments }, approvedPrior } :
+          { action: 'cancel', overrides: {}, adjustments: {}, approvedPrior: [] });
+      };
+      const interrupted = () => finish('cancel');
+      function confirmPriorSettlements(entries) {
+        // Alerta SOMENTE após Baixar títulos. NÃO mantém a conferência aberta.
+        const cover = document.createElement('div');
+        Object.assign(cover.style, { position: 'absolute', inset: '0', background: 'rgba(15,27,34,.68)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', boxSizing: 'border-box' });
+        const box = document.createElement('div');
+        box.setAttribute('role', 'alertdialog');
+        box.setAttribute('aria-modal', 'true');
+        box.setAttribute('aria-label', 'Confirmar baixa complementar com DT Baixa anterior');
+        Object.assign(box.style, { width: 'min(600px,94vw)', maxHeight: '85vh', overflow: 'auto',
+          background: '#fff', borderRadius: '12px', padding: '22px', boxSizing: 'border-box',
+          boxShadow: '0 16px 54px rgba(0,0,0,.4)', fontFamily: 'Arial,sans-serif' });
+        const heading = document.createElement('div');
+        heading.textContent = '⚠ Confirmar baixa complementar';
+        Object.assign(heading.style, { fontSize: '18px', fontWeight: '700', color: '#9a5400' });
+        const intro = document.createElement('p');
+        intro.textContent = 'Os títulos abaixo foram marcados manualmente como SIM, mas já possuem DT Baixa. ' +
+          'Uma nova baixa será tentada. Confira os valores antes de continuar:';
+        Object.assign(intro.style, { fontSize: '13px', lineHeight: '1.55', color: '#344b58' });
+        const list = document.createElement('div');
+        Object.assign(list.style, { maxHeight: '240px', overflow: 'auto', border: '1px solid #e4d7bc',
+          borderRadius: '8px', padding: '9px 12px', background: '#fffaf0' });
+        for (const item of entries) {
+          const line = document.createElement('div');
+          line.textContent = (item.prefix || '—') + ' / ' + item.title + ' · ' +
+            (item.supplierName || item.supplier || '—') + ' · ' + money(item.titleValueCents) +
+            ' · DT Baixa anterior: ' + item.previousSettlementDate;
+          Object.assign(line.style, { padding: '6px 0', borderBottom: '1px solid #f0e7d5',
+            fontSize: '12px', color: '#33404a' });
+          list.appendChild(line);
+        }
+        const question = document.createElement('p');
+        question.textContent = 'Baixar esses títulos mesmo com data de baixa já estabelecida?';
+        Object.assign(question.style, { fontSize: '13px', fontWeight: '700', color: '#263e4b' });
+        const buttons = document.createElement('div');
+        Object.assign(buttons.style, { display: 'flex', justifyContent: 'flex-end', gap: '10px' });
+        const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Não';
+        const yes = document.createElement('button'); yes.type = 'button'; yes.textContent = 'Sim, baixar';
+        for (const el of [no, yes]) Object.assign(el.style, { padding: '9px 20px', borderRadius: '7px',
+          fontWeight: '700', cursor: 'pointer' });
+        Object.assign(no.style, { background: '#fff', color: '#314651', border: '1px solid #cbd6dc' });
+        Object.assign(yes.style, { background: '#b55d1e', color: '#fff', border: '1px solid #b55d1e' });
+        no.addEventListener('click', () => { cover.remove(); button.focus(); });
+        yes.addEventListener('click', () => {
+          approvedPrior = entries.map((item) => ({ identity: item.identity,
+            previousSettlementDate: item.previousSettlementDate }));
+          cover.remove(); finish('settle');
+        });
+        buttons.append(no, yes); box.append(heading, intro, list, question, buttons);
+        cover.appendChild(box); backdrop.appendChild(cover);
+        try { no.focus(); } catch (_) {}
+      }
+      cancel.addEventListener('click', () => finish('cancel'));
+      button.addEventListener('click', () => {
+        if (button.disabled || !currentPlan) return;
+        if (currentPlan.priorSettlements.length) {
+          confirmPriorSettlements(currentPlan.priorSettlements);
+          return;
+        }
+        approvedPrior = [];
+        finish('settle');
+      });
+      backdrop.addEventListener('click', (event) => { if (event.target === backdrop) finish('cancel'); });
+      if (signal && typeof signal.addEventListener === 'function') {
+        if (signal.aborted) interrupted(); else signal.addEventListener('abort', interrupted, { once: true });
+      }
+      try { (button.disabled ? cancel : button).focus(); } catch (_) {}
+    });
+  }
+
+  // Baixa complementar: o valor original da grade não é necessariamente o
+  // Valor Pago no formulário. A confirmação extra exibe o valor líquido REAL
+  // antes de Salvar, sem fabricar vínculo com um pagamento Santander.
+  function confirmSantanderCorPartialPayment(record, form, signal) {
+    return new Promise((resolve) => {
+      const original = record.titleValueCents;
+      const amount = form.paymentValueCents;
+      const overlay = document.createElement('div');
+      Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647',
+        background: 'rgba(14,28,38,.78)', display: 'flex', alignItems: 'center',
+        justifyContent: 'center', padding: '18px', boxSizing: 'border-box' });
+      const box = document.createElement('div');
+      box.setAttribute('role','alertdialog'); box.setAttribute('aria-modal','true');
+      box.setAttribute('aria-label', record.manualAdjustment ? 'Confirmar multa ou desconto' : 'Confirmar valor de baixa complementar');
+      Object.assign(box.style, { width: 'min(530px,96vw)', background: '#fff',
+        color: '#173847', borderRadius: '12px', padding: '22px', boxSizing: 'border-box',
+        boxShadow: '0 18px 60px rgba(0,0,0,.45)', fontFamily: 'Arial,sans-serif' });
+      const title = document.createElement('h3');
+      title.textContent = record.manualAdjustment ? 'Confirmar multa/desconto antes de Salvar' :
+        'Confirmar valor da baixa complementar';
+      Object.assign(title.style, { margin: '0 0 12px', fontSize: '17px' });
+      const info = document.createElement('p');
+      const extra = record.manualAdjustment;
+      info.textContent = 'Título ' + record.prefix + '/' + record.title +
+        (record.previousSettlementDate ? ' · DT Baixa anterior ' + record.previousSettlementDate : '') +
+        '. Valor original: ' + formatSantanderMoney(original) +
+        (record.settlementBasePaymentValueCents ?
+          '. Saldo antes dos ajustes: ' + formatSantanderMoney(record.settlementBasePaymentValueCents) : '') +
+        (extra ? '. + Multa: ' + formatSantanderMoney(form.fineCents) +
+          '. - Desconto: ' + formatSantanderMoney(form.discountCents) : '') +
+        '. Valor Pago exibido pelo Protheus: ' + formatSantanderMoney(amount) +
+        (!extra ? '. Diferença: ' + formatSantanderMoney(original - amount) : '') +
+        (!extra && amount === original && record.previousSettlementDate ?
+          '. ATENÇÃO: o Protheus apresenta o valor integral apesar da baixa anterior. ' : '. ') +
+        'Confirme somente se o valor final corresponde ao pagamento que deseja registrar.';
+      Object.assign(info.style, { fontSize: '13px', lineHeight: '1.6', margin: '0 0 18px' });
+      const actions = document.createElement('div');
+      Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end', gap: '10px' });
+      const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancelar';
+      const yes = document.createElement('button'); yes.type = 'button';
+      yes.textContent = 'Confirmar ' + formatSantanderMoney(amount);
+      Object.assign(no.style, { padding: '9px 14px', border: '1px solid #becbd3',
+        borderRadius: '7px', background: '#fff', color: '#173847', cursor: 'pointer' });
+      Object.assign(yes.style, { padding: '9px 14px', border: '1px solid #217245',
+        borderRadius: '7px', background: '#217245', color: '#fff', cursor: 'pointer', fontWeight: '700' });
+      let finished = false;
+      const finish = (accepted) => {
+        if (finished) return;
+        finished = true;
+        if (signal && signal.removeEventListener) signal.removeEventListener('abort', interrupted);
+        overlay.remove(); resolve(accepted);
+      };
+      const interrupted = () => finish(false);
+      no.addEventListener('click', () => finish(false));
+      yes.addEventListener('click', () => finish(true));
+      actions.append(no,yes); box.append(title,info,actions);
+      overlay.appendChild(box); document.body.appendChild(overlay);
+      if (signal && signal.addEventListener) {
+        if (signal.aborted) interrupted(); else signal.addEventListener('abort', interrupted, { once: true });
+      }
+      try { no.focus(); } catch (_) {}
+    });
+  }
+
+  // Lê os dois extratos ANTES de qualquer lançamento para montar a prévia geral.
+  // Os dados desta tela são apenas do Santander, sujeitos às conferências no ERP.
+  async function readSantanderCorInitialOverview(referenceDate, runOptions, signal) {
+    if(signal && signal.aborted)throw api.makeAbortError();
+    const isAdmin=runOptions?.environment==='ADM';
+    const [source,models] = await Promise.all([
+      isAdmin?readSantanderAdmBankStatement(referenceDate):readSantanderBankStatement(referenceDate),
+      loadSantanderBankModels(isAdmin)
+    ]);
+    const bankReport=api.correlateSantanderBankStatement(source,models);
+    if(bankReport.statementDate!==referenceDate)
+      throw new Error('Santander '+(isAdmin?'ADM':'COR')+': a prévia bancária é de outra data.');
+    const receivables=isAdmin?[]:api.extractSantanderCorMutuoReceipts(source);
+    const mutuoModel=isAdmin?null:await loadSantanderReceivablesMutuoModel();
+    const payablesSkipped=runOptions.bankMovementOnly===true;
+    let payables=null;
+    if(!payablesSkipped){
+      const paymentSource=isAdmin?await readSantanderAdmPayments(referenceDate):await readSantanderCorPayments(referenceDate);
+      if(paymentSource.available!==false){
+        payables=isAdmin?api.validateSantanderAdmReport(paymentSource):api.validateSantanderCorReport(paymentSource);
+        if(payables.paymentDate!==referenceDate)
+          throw new Error('Santander '+(isAdmin?'ADM':'COR')+': a prévia de Pagamentos é de outra data.');
+      }
+    }
+    if(signal && signal.aborted)throw api.makeAbortError();
+    diagnosticLogger.log(isAdmin?'SANTANDER_ADM_INITIAL_OVERVIEW_READY':'SANTANDER_COR_INITIAL_OVERVIEW_READY',
+      'Prévia consolidada de fontes bancárias preparada sem consultar/alterar títulos no Protheus.',{
+        referenceDate,movements:bankReport.identified.length,
+        commissions:isAdmin?0:api.getSantanderCorCommissionRows(bankReport).length,
+        payments:payables?payables.rows.length:0,payablesAvailable:!!payables,
+        receivables:receivables.length,
+        skippedMovements:runOptions.skipBankMovements===true,
+        skippedPayments:payablesSkipped,
+        skippedCommissions:runOptions.skipCommissions===true
+      });
+    return {bankReport,payables,receivables,mutuoModel,
+      skipBankMovements:runOptions.skipBankMovements===true,
+      skipPayables:payablesSkipped,skipCommissions:runOptions.skipCommissions===true};
+  }
+
+  function copySantanderCommissionsToClipboard(text, fallbackInput) {
+    if(!text)return Promise.resolve(false);
+    const fallback=()=>{
+      try{
+        if(!fallbackInput)return false;
+        fallbackInput.focus();fallbackInput.select();
+        return document.execCommand('copy')===true;
+      }catch(_){return false;}
+    };
+    if(navigator.clipboard && typeof navigator.clipboard.writeText==='function'){
+      return navigator.clipboard.writeText(text).then(()=>true,()=>fallback());
+    }
+    return Promise.resolve(fallback());
+  }
+
+  function showSantanderBankPreview(report, signal, overview) {
+    const isAdmin=report?.environment==='ADM';
+    return new Promise((resolve) => {
+      document.getElementById('positiva-santander-bank-preview-modal')?.remove();
+      const backdrop=document.createElement('div');
+      backdrop.id='positiva-santander-bank-preview-modal';
+      Object.assign(backdrop.style,{position:'fixed',inset:'0',zIndex:'2147483647',
+        background:'rgba(15,27,34,.57)',display:'flex',alignItems:'center',justifyContent:'center',
+        padding:'14px',boxSizing:'border-box',fontFamily:'Arial,sans-serif'});
+      const card=document.createElement('div');
+      card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');
+      card.setAttribute('aria-label','Santander '+(isAdmin?'ADM':'COR')+' — prévia consolidada da conciliação');
+      Object.assign(card.style,{width:'min(1650px,99vw)',height:'min(840px,93vh)',background:'#fff',
+        boxShadow:'0 23px 60px rgba(0,0,0,.36)',borderRadius:'12px',boxSizing:'border-box',
+        padding:'17px',display:'flex',flexDirection:'column',gap:'12px'});
+      const title=document.createElement('div');
+      title.textContent='Conciliação Santander · '+(isAdmin?'ADM':'COR')+' | Visão geral do dia';
+      Object.assign(title.style,{fontWeight:'700',fontSize:'18px',color:'#173847'});
+      const subtitle=document.createElement('div');
+      subtitle.textContent=report.fileName+'  ·  '+report.statementDate+'  ·  '+(isAdmin
+        ?'Movimento Bancário / Tarifas e IOF / Contas a Pagar'
+        :'Comissões / Movimento Bancário / Contas a Pagar / Contas a Receber');
+      Object.assign(subtitle.style,{fontSize:'12px',color:'#637e89',marginTop:'-6px'});
+      const stats=document.createElement('div');
+      Object.assign(stats.style,{display:'flex',gap:'9px',flexWrap:'wrap'});
+      const s=report.summary;
+      const statItems=[['Movimentos',s.movimentos],['Tarifas/IOF',s.tarifas],
+        ...(!isAdmin?[['Comissões separadas',s.comissoes]]:[]),['Sem modelo',s.semModelo],['Históricos repetidos',s.repeticoes],['Conflitos',s.conflitos],
+        ['Entradas identificadas',formatSantanderMoney(s.totalEntradasCents)],
+        ['Saídas identificadas',formatSantanderMoney(s.totalSaidasCents)]];
+      for(const [caption,value] of statItems) {
+        const box=document.createElement('div');
+        Object.assign(box.style,{padding:'8px 12px',borderRadius:'8px',background:'#edf4f7',
+          border:'1px solid #dce7ed',minWidth:'105px'});
+        const small=document.createElement('div');small.textContent=caption;
+        Object.assign(small.style,{fontSize:'11px',color:'#5c7380'});
+        const number=document.createElement('div');number.textContent=String(value);
+        Object.assign(number.style,{fontSize:'14px',fontWeight:'700',color:'#173847',marginTop:'5px'});
+        box.append(small,number);stats.appendChild(box);
+      }
+      const selector=document.createElement('div');
+      Object.assign(selector.style,{display:'flex',alignItems:'center',gap:'9px',fontSize:'12px',color:'#526e79'});
+      const filter=document.createElement('select');
+      filter.setAttribute('aria-label','Filtrar movimentos da prévia');
+      for(const [value,label] of [['geral','Visão geral · todas as etapas'],['identificado','Identificados para movimento bancário'],['todos','Todas as linhas analisadas'],
+        ['sem-modelo','Sem modelo'],...(!isAdmin?[['comissao','Comissões (separadas)']]:[]),['conflito','Conflitos'],['repeticao','Repetições ignoradas']]) {
+        const option=document.createElement('option');option.value=value;option.textContent=label;filter.append(option);
+      }
+      Object.assign(filter.style,{minWidth:'260px',padding:'8px',borderRadius:'7px',
+        border:'1px solid #c9d8e0',background:'#fff',color:'#173847'});
+      const count=document.createElement('span');selector.append(filter,count);
+      const gridWrap=document.createElement('div');
+      Object.assign(gridWrap.style,{flex:'1 1 auto',minHeight:'140px',overflow:'auto',
+        border:'1px solid #d8e1e6',borderRadius:'8px'});
+      const table=document.createElement('table');
+      Object.assign(table.style,{width:'max-content',minWidth:'100%',borderCollapse:'collapse',fontSize:'12px',color:'#193b48'});
+      const head=document.createElement('thead');
+      const groups=document.createElement('tr');
+      const group=(name,columns,color)=>{
+        const th=document.createElement('th');th.textContent=name;th.colSpan=columns;
+        Object.assign(th.style,{background:color,color:'#fff',padding:'6px 9px',textAlign:'center',
+          fontWeight:'700',position:'sticky',top:'0',zIndex:'2',whiteSpace:'nowrap'});
+        groups.append(th);
+      };
+      group('Origem · Banco',4,'#246e9c');group('Destino · Banco',4,'#245a80');
+      group('Conciliação Santander',7,'#173847');
+      const header=document.createElement('tr');
+      const columns=['Banco','Agência','Conta','Natureza','Banco','Agência','Conta','Natureza',
+        'Documento','Valor','Histórico / Apelido','Histórico Santander','Tipo','Linha Excel','Situação'];
+      for(const column of columns) {
+        const th=document.createElement('th');th.textContent=column;
+        Object.assign(th.style,{position:'sticky',top:'28px',zIndex:'2',background:'#eaf3f7',
+          padding:'10px 9px',textAlign:'left',whiteSpace:'nowrap',borderBottom:'1px solid #c9dce7'});
+        header.append(th);
+      }
+      head.append(groups,header);
+      const tbody=document.createElement('tbody');table.append(head,tbody);gridWrap.append(table);
+      const note=document.createElement('div');
+      Object.assign(note.style,{fontSize:'12px',lineHeight:'1.5',color:'#627985'});
+      note.textContent='Prévia bancária (ainda não conferida no Protheus). Nenhum lançamento é realizado nesta tela.';
+      const overviewWrap=document.createElement('div');
+      overviewWrap.id='positiva-santander-cor-overview';
+      Object.assign(overviewWrap.style,{flex:'1 1 auto',minHeight:'140px',overflowY:'auto',
+        border:'1px solid #d8e1e6',borderRadius:'8px',padding:'12px',background:'#f9fcfe',
+        display:'flex',flexDirection:'column',gap:'12px'});
+      const ov=overview||{bankReport:report,payables:null,receivables:[],
+        mutuoModel:api.getSantanderReceivablesMutuoDefaultModel(),
+        skipBankMovements:false,skipPayables:false,skipCommissions:false};
+      const commissions=isAdmin?[]:api.getSantanderCorCommissionRows(report);
+      const teamsText=isAdmin?'':api.formatSantanderCorCommissionsForTeams(report);
+      const cardSection=(caption,details)=>{
+        const section=document.createElement('section');
+        Object.assign(section.style,{border:'1px solid #dae7ec',borderRadius:'10px',background:'#fff',
+          padding:'10px 12px',flexShrink:'0',minWidth:'0'});
+        const h=document.createElement('div');
+        Object.assign(h.style,{display:'flex',justifyContent:'space-between',gap:'12px',
+          alignItems:'center',marginBottom:'7px',flexWrap:'wrap'});
+        const heading=document.createElement('strong');heading.textContent=caption;
+        Object.assign(heading.style,{fontSize:'13px',color:'#173847'});
+        const badge=document.createElement('span');badge.textContent=details;
+        Object.assign(badge.style,{fontSize:'11px',color:'#536e7b'});
+        h.append(heading,badge);section.append(h);overviewWrap.append(section);
+        return {section,heading:h,badge};
+      };
+      const smallTable=(target,headings,items)=>{
+        const wrap=document.createElement('div');
+        Object.assign(wrap.style,{maxHeight:'178px',overflow:'auto',border:'1px solid #e2eaee',borderRadius:'7px'});
+        const t=document.createElement('table');
+        Object.assign(t.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px',color:'#183b4b'});
+        const thd=document.createElement('thead');const trh=document.createElement('tr');
+        for(const heading of headings){const th=document.createElement('th');th.textContent=heading;
+          Object.assign(th.style,{position:'sticky',top:'0',background:'#ebf4f8',fontSize:'11px',
+            padding:'7px',textAlign:'left',borderBottom:'1px solid #d3e2ea'});trh.append(th);}
+        thd.append(trh);t.append(thd);
+        const body=document.createElement('tbody');
+        for(const item of items){const tr=document.createElement('tr');
+          for(const value of item){const td=document.createElement('td');td.textContent=String(value??'');
+            Object.assign(td.style,{padding:'6px 7px',borderBottom:'1px solid #eef2f4',whiteSpace:'nowrap'});
+            tr.append(td);}body.append(tr);}
+        t.append(body);wrap.append(t);target.append(wrap);
+      };
+      const captionNote=(section,message)=>{const p=document.createElement('div');p.textContent=message;
+        Object.assign(p.style,{fontSize:'12px',color:'#5c7180',lineHeight:'1.45'});section.append(p);};
+
+      // 1. Comissões podem ser copiadas antes de entrar no Protheus.
+      const commissionBox=isAdmin?null:cardSection('💬 Comissões · copiar para Teams',
+        (ov.skipCommissions?'Etapa pulada · ': '')+commissions.length+' ocorrência(s)');
+      if(isAdmin){ /* A Administradora não possui etapa de comissões. */ }
+      else if(ov.skipCommissions){captionNote(commissionBox.section,'Comissões ignoradas nas opções iniciais.');}
+      else if(!commissions.length){captionNote(commissionBox.section,'Nenhuma comissão reconhecida nas regras do histórico.');}
+      else {
+        const copyRow=document.createElement('div');
+        Object.assign(copyRow.style,{display:'flex',gap:'10px',alignItems:'start',flexWrap:'wrap'});
+        const commissionText=document.createElement('textarea');
+        commissionText.value=teamsText;commissionText.readOnly=true;
+        commissionText.setAttribute('aria-label','Texto de comissões para Teams');
+        Object.assign(commissionText.style,{flex:'1 1 520px',resize:'vertical',minHeight:'56px',
+          maxHeight:'170px',height:Math.min(155,32+commissions.length*22)+'px',
+          border:'1px solid #c5d6dd',background:'#f8fbfc',borderRadius:'7px',padding:'8px',
+          fontFamily:'Consolas,monospace',fontSize:'12px',color:'#173847'});
+        const button=document.createElement('button');button.type='button';
+        button.textContent='Copiar para Teams';
+        Object.assign(button.style,{background:'#17754b',color:'#fff',border:'0',borderRadius:'7px',
+          padding:'10px 16px',fontWeight:'700',fontSize:'12px',cursor:'pointer'});
+        const tip=document.createElement('span');tip.textContent='';
+        Object.assign(tip.style,{fontSize:'11px',color:'#28754b'});
+        button.addEventListener('click',async()=>{
+          const copied=await copySantanderCommissionsToClipboard(teamsText,commissionText);
+          if(copied){button.textContent='✓ Copiado!';tip.textContent='Pronto para colar no Teams.';}
+          else {button.textContent='Selecionar texto';
+            tip.textContent='Permissão de cópia negada. Texto selecionado: pressione Ctrl+C.';
+            commissionText.focus();commissionText.select();}
+        });
+        const right=document.createElement('div');
+        Object.assign(right.style,{display:'flex',flexDirection:'column',gap:'7px'});
+        right.append(button,tip);copyRow.append(commissionText,right);commissionBox.section.append(copyRow);
+      }
+
+      // 2. ADM e COR usam os mesmos cartões e tabela detalhada; ADM separa tarifas.
+      const bankRows=report.identified||[];
+      const drawBankRows=(caption,rows,skipped)=>{
+        const total=rows.reduce((sum,r)=>sum+Math.abs(r.valueCents),0);
+        const box=cardSection(caption,skipped?'Pulado ('+rows.length+' identificado(s))':
+          rows.length+' identificado(s) · '+formatSantanderMoney(total));
+        if(skipped)captionNote(box.section,'Etapa desativada nas opções iniciais.');
+        else if(!rows.length)captionNote(box.section,'Nenhum lançamento identificado neste grupo.');
+        else smallTable(box.section,['Excel','Tipo','Histórico / apelido','Valor','Origem → Destino'],rows.map(r=>[
+          r.sourceRows?.join(', ')||r.rowNumber,r.category==='tarifa'?'Tarifa/IOF':'Movimento',
+          r.model?.alias||r.history,formatSantanderMoney(r.valueCents),
+          (r.model?.sourceBank||'—')+' / '+(r.model?.sourceAccount||'—')+
+          ' → '+(r.model?.targetBank||'—')+' / '+(r.model?.targetAccount||'—')]));
+        return box;
+      };
+      const bankBox=drawBankRows('🏦 Movimento Bancário'+(isAdmin?' · ADM':' + Tarifas'),
+        isAdmin?bankRows.filter(r=>r.category==='movimento'):bankRows,ov.skipBankMovements);
+      if(isAdmin)drawBankRows('🧾 Tarifas e IOF · +Pagar',
+        bankRows.filter(r=>r.category==='tarifa'),ov.skipBankMovements);
+      if(report.summary.semModelo||report.summary.conflitos)
+        captionNote(bankBox.section,report.summary.semModelo+' sem modelo · '+report.summary.conflitos+
+          ' conflito(s). Consulte o seletor de detalhes para ver as linhas.');
+
+      {
+        // 3. Contas a Pagar: prévia baseada no arquivo de pagamentos da própria empresa.
+        const payableRows=ov.payables?.rows||[];
+        const payableBox=cardSection('📄 Contas a Pagar · Pagamentos efetivados',
+          ov.skipPayables?'Etapa pulada':ov.payables?payableRows.length+' título(s) · '+
+            formatSantanderMoney(ov.payables.totalCents):'Arquivo de Pagamentos não encontrado');
+        if(ov.skipPayables)captionNote(payableBox.section,'Contas a Pagar desativado nas opções iniciais.');
+        else if(!ov.payables)captionNote(payableBox.section,'Sem arquivo de Pagamentos para a data selecionada.');
+        else if(!payableRows.length)captionNote(payableBox.section,'Nenhum pagamento efetivado.');
+        else smallTable(payableBox.section,['Excel','Beneficiário','Data','Valor'],payableRows.map(r=>[
+          r.rowNumber,r.beneficiary,r.paymentDate,formatSantanderMoney(r.valueCents)]));
+      }
+      if(!isAdmin){
+        const recRows=ov.receivables||[];
+        const recBox=cardSection('↘ Contas a Receber · Mútuos ADM → COR',recRows.length+' candidato(s)');
+        if(!recRows.length)captionNote(recBox.section,'Nenhum mútuo identificado pelo CNPJ monitorado.');
+        else smallTable(recBox.section,['Excel','Prefixo / Nº título','Tipo','Data','Valor','Histórico'],
+          recRows.map(r=>{
+            const draft=api.planSantanderReceivablesMutuoDraft(r,report.statementDate,ov.mutuoModel);
+            return [r.rowNumber,draft.model.prefix+' / '+draft.number,draft.model.type,
+              draft.date,formatSantanderMoney(r.valueCents),draft.model.history];
+          }));
+      } else {
+        const other=cardSection('📋 Contas a Receber · ADM','Sem regra de mútuos ADM configurada');
+        captionNote(other.section,'Contas a Receber ADM não cria títulos automaticamente: '+
+          'não há regra de recebimentos definida para esta empresa. A etapa de pagamentos está ativa.');
+      }
+
+      const footer=document.createElement('div');
+      Object.assign(footer.style,{display:'flex',justifyContent:'space-between',alignItems:'center'});
+      const legend=document.createElement('span');
+      legend.textContent='A–H: contas e naturezas do modelo · I: documento · J: valor · K: histórico/apelido';
+      Object.assign(legend.style,{fontSize:'11px',color:'#607782'});
+      const controls=document.createElement('div');
+      Object.assign(controls.style,{display:'flex',gap:'9px',alignItems:'center'});
+      const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
+      Object.assign(cancel.style,{border:'1px solid #b6c8d3',color:'#285268',background:'#fff',
+        borderRadius:'8px',fontWeight:'700',padding:'10px 22px',cursor:'pointer'});
+      const launch=document.createElement('button');launch.type='button';launch.textContent='Conferir no Protheus';
+      launch.disabled=false;
+      launch.title='Aplica filtro no Movimento Bancário antes de liberar lançamentos';
+      Object.assign(launch.style,{border:'1px solid #0079b8',color:'#fff',
+        background:launch.disabled?'#91a5af':'#0079b8',
+        borderRadius:'8px',fontWeight:'700',padding:'10px 22px',
+        cursor:launch.disabled?'not-allowed':'pointer'});
+      controls.append(cancel,launch);footer.append(legend,controls);
+      const formatStatus=(row)=>({identificado:'Identificado','sem-modelo':'Sem modelo',
+        comissao:'Comissão · separado',conflito:'Conflito de modelos',repeticao:'Repetição (VBA)'}[row.status]||row.status);
+      const render=()=>{
+        const general=filter.value==='geral';
+        overviewWrap.style.display=general?'flex':'none';
+        gridWrap.style.display=general?'none':'block';
+        if(general){count.textContent='4 seções · visualização completa';return;}
+        tbody.replaceChildren();
+        const visible=filter.value==='todos' ? report.entries : report.entries.filter(row=>row.status===filter.value);
+        count.textContent=visible.length+' lançamento(s)';
+        for(const row of visible) {
+          const tr=document.createElement('tr');
+          tr.style.background=row.status==='identificado'?'#f4f9fc':'#fff';
+          const m=row.model||{};
+          const values=[m.sourceBank,m.sourceAgency,m.sourceAccount,m.sourceNature,
+            m.targetBank,m.targetAgency,m.targetAccount,m.targetNature,row.documentNumber,
+            formatSantanderMoney(row.valueCents),m.alias,row.history,
+            row.category==='tarifa'?'Tarifa':row.category==='movimento'?'Movimento':row.category==='comissao'?'Comissão':'—',
+            String(row.rowNumber),formatStatus(row)];
+          values.forEach((value,index)=>{
+            const td=document.createElement('td');td.textContent=String(value==null||value===''?'—':value);
+            Object.assign(td.style,{padding:'9px',whiteSpace:'nowrap',borderBottom:'1px solid #e8eef1',
+              background:index===14?(row.status==='identificado'?'#d9f2e4':row.status==='conflito'?'#fff0db':'#f3f5f6'):'transparent',
+              color:index===14?(row.status==='identificado'?'#155c3a':'#5b6770'):'#173847',
+              fontWeight:index===9||index===14?'700':'400'});
+            if(index===9)td.style.color=row.valueCents<0?'#b12d31':'#1a7749';
+            tr.append(td);
+          });
+          tbody.append(tr);
+        }
+      };
+      filter.addEventListener('change',render);
+      let completed=false;
+      const finish=(decision)=>{if(completed)return;completed=true;
+        if(signal)signal.removeEventListener('abort',interrupted);
+        document.removeEventListener('keydown',escPreview,true);
+        backdrop.remove();resolve(decision);};
+      const escPreview=event=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish('cancel');}};
+      document.addEventListener('keydown',escPreview,true);
+      const interrupted=()=>finish('cancel');
+      cancel.addEventListener('click',()=>finish('cancel'));
+      launch.addEventListener('click',()=>finish('continue'));
+      card.append(title,subtitle,stats,selector,overviewWrap,gridWrap,note,footer);
+      backdrop.append(card);document.body.append(backdrop);render();
+      if(signal){if(signal.aborted)interrupted();else signal.addEventListener('abort',interrupted,{once:true});}
+      try{cancel.focus();}catch(_){}
+    });
+  }
+
+
+  function showSantanderBankComparison(report, correlation, signal) {
+    return new Promise(resolve=>{
+      document.getElementById('positiva-santander-bank-comparison')?.remove();
+      const overlay=document.createElement('div');overlay.id='positiva-santander-bank-comparison';
+      Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'2147483647',background:'rgba(15,27,34,.55)',
+        display:'flex',alignItems:'center',justifyContent:'center',padding:'16px',boxSizing:'border-box',fontFamily:'Arial,sans-serif'});
+      const box=document.createElement('div');box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
+      box.setAttribute('aria-label','Movimento Bancário '+(report.environment==='ADM'?'ADM':'COR')+' — Conferência Protheus');
+      Object.assign(box.style,{width:'min(1600px,98vw)',height:'min(780px,92vh)',background:'#fff',borderRadius:'12px',
+        boxShadow:'0 25px 65px rgba(0,0,0,.36)',padding:'18px',display:'flex',flexDirection:'column',gap:'12px'});
+      const title=document.createElement('div');title.textContent='Movimento Bancário · '+(report.environment==='ADM'?'ADM':'COR')+' | Santander × Protheus';
+      Object.assign(title.style,{fontSize:'18px',fontWeight:'700',color:'#183b4b'});
+      const sub=document.createElement('div');sub.textContent=`${report.statementDate} · ${correlation.gridCount} registro(s) na grade · `+
+        `${correlation.already.length} já lançado(s) · ${correlation.pending.length} pendente(s) · ${correlation.review.length} a conferir`;
+      Object.assign(sub.style,{fontSize:'13px',color:'#52717d'});
+      const area=document.createElement('div');Object.assign(area.style,{flex:'1',overflow:'auto',border:'1px solid #d8e5eb',borderRadius:'9px'});
+      const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px',color:'#173847'});
+      const header=document.createElement('thead');const hr=document.createElement('tr');
+      for(const h of ['Situação','Origem (Banco / Ag. / Conta / Natureza)','Destino (Banco / Ag. / Conta / Natureza)',
+        'Tipo','Documento','Valor','Histórico / Apelido','Linha Excel']){
+        const th=document.createElement('th');th.textContent=h;
+        Object.assign(th.style,{padding:'10px 9px',textAlign:'left',whiteSpace:'nowrap',background:'#e9f3f8',
+          position:'sticky',top:0,borderBottom:'1px solid #c8dce7'});hr.append(th);
+      }
+      header.append(hr);table.append(header);const body=document.createElement('tbody');
+      for(const entry of correlation.entries){
+        const tr=document.createElement('tr');const model=entry.model;
+        const values=[entry.bankStatus==='JA_LANCADO'?'JÁ LANÇADO':entry.bankStatus==='CONFERIR'?'CONFERIR':'PENDENTE',
+          [model.sourceBank,model.sourceAgency,model.sourceAccount,model.sourceNature].join(' / '),
+          [model.targetBank,model.targetAgency,model.targetAccount,model.targetNature].join(' / '),
+          entry.category==='tarifa'?'M1':'TB',entry.documentNumber,formatSantanderMoney(entry.valueCents),model.alias,String(entry.rowNumber)];
+        for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=String(values[i]);
+          Object.assign(td.style,{padding:'10px 9px',borderBottom:'1px solid #e7eef2',whiteSpace:'nowrap',
+            background:i===0?(entry.bankStatus==='JA_LANCADO'?'#def4e7':entry.bankStatus==='CONFERIR'?'#fff0d5':'#f1f6f8'):'transparent',
+            color:i===0?(entry.bankStatus==='JA_LANCADO'?'#156139':entry.bankStatus==='CONFERIR'?'#935d00':'#315364'):'#183b4b',
+            fontWeight:i===0||i===5?'700':'400'});tr.append(td);}body.append(tr);
+      }
+      table.append(body);area.append(table);
+      const note=document.createElement('div');note.textContent=correlation.pending.length===0
+        ? 'Nenhum movimento pendente. Cancelar encerra esta conferência bancária; se houver arquivo de Pagamentos, a rotina continua em Contas a Pagar.'
+        : 'Somente pendências confirmadas podem ser lançadas. Primeiro as transferências, depois as tarifas via +Pagar. Cancelar encerra sem novos lançamentos.';
+      Object.assign(note.style,{fontSize:'12px',color:'#607782'});
+      const controls=document.createElement('div');Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'9px'});
+      const cancel=document.createElement('button');cancel.textContent='Cancelar';cancel.type='button';
+      const launch=document.createElement('button');launch.textContent='Lançar movimentos e tarifas';launch.type='button';
+      launch.disabled=correlation.pending.length===0;
+      if(launch.disabled)launch.title='Nenhum movimento pendente: tudo já lançado ou bloqueado para conferência';
+      for(const btn of [cancel,launch])Object.assign(btn.style,{padding:'10px 20px',borderRadius:'8px',
+        fontSize:'12px',fontWeight:'700',cursor:btn.disabled?'not-allowed':'pointer'});
+      Object.assign(cancel.style,{border:'1px solid #b5c8d1',background:'#fff',color:'#2b4d5d'});
+      Object.assign(launch.style,{border:'1px solid #0079b8',background:launch.disabled?'#a3b4bc':'#0079b8',color:'#fff'});
+      controls.append(cancel,launch);box.append(title,sub,area,note,controls);overlay.append(box);document.body.append(overlay);
+      let finished=false;const finish=(answer)=>{if(finished)return;finished=true;
+        if(signal)signal.removeEventListener('abort',onAbort);overlay.remove();resolve(answer);};
+      // Distingue cancelamento deliberado de uma conferência já conciliada.
+      // Sem pendências, a próxima etapa (Contas a Pagar) ainda precisa ser avaliada.
+      const onAbort=()=>finish('cancel');
+      cancel.addEventListener('click',()=>finish(correlation.pending.length===0?'complete':'cancel'));
+      launch.addEventListener('click',()=>{if(!launch.disabled)finish('launch');});
+      if(signal){if(signal.aborted)onAbort();else signal.addEventListener('abort',onAbort,{once:true});}
+    });
+  }
+
+  // Conferência da 3ª etapa. Não realiza qualquer inclusão sem autorização.
+  function showSantanderCorReceivablesComparison(receipts, comparison, date, signal) {
+    return new Promise((resolve) => {
+      document.getElementById('positiva-santander-cor-receivables')?.remove();
+      const overlay=document.createElement('div');overlay.id='positiva-santander-cor-receivables';
+      Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'2147483647',background:'rgba(15,27,34,.55)',
+        display:'flex',justifyContent:'center',alignItems:'center',padding:'16px',boxSizing:'border-box',fontFamily:'Arial,sans-serif'});
+      const box=document.createElement('div');box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
+      box.setAttribute('aria-label','Contas a Receber COR — Conferência de mútuos');
+      Object.assign(box.style,{width:'min(1400px,98vw)',height:'min(750px,90vh)',background:'#fff',
+        padding:'18px',borderRadius:'12px',display:'flex',flexDirection:'column',gap:'12px',
+        boxShadow:'0 25px 65px rgba(0,0,0,.36)'});
+      const heading=document.createElement('div');heading.textContent='Contas a Receber · COR | Possíveis mútuos';
+      Object.assign(heading.style,{fontSize:'18px',fontWeight:'700',color:'#183b4b'});
+      const subtitle=document.createElement('div');subtitle.textContent=date+' · '+receipts.length+' recebimento(s) · '+
+        comparison.already.length+' já lançado(s) · '+comparison.pending.length+' pendente(s) · '+
+        comparison.review.length+' a conferir · '+comparison.pendingSettlement.length+' aguardando baixa';
+      Object.assign(subtitle.style,{fontSize:'13px',color:'#52717d'});
+      const scroller=document.createElement('div');Object.assign(scroller.style,{flex:'1',overflow:'auto',
+        border:'1px solid #d8e5eb',borderRadius:'9px'});
+      const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});
+      const thead=document.createElement('thead'),trHead=document.createElement('tr');
+      for(const title of ['Situação','Data','Histórico Santander','CNPJ','Valor','Título Protheus','Vínculo','Linha Excel']){
+        const th=document.createElement('th');th.textContent=title;
+        Object.assign(th.style,{padding:'10px',background:'#e9f3f8',color:'#183b4b',textAlign:'left',
+          whiteSpace:'nowrap',borderBottom:'1px solid #c8dce7',position:'sticky',top:'0'});trHead.append(th);
+      }
+      thead.append(trHead);table.append(thead);const tbody=document.createElement('tbody');
+      for(const entry of comparison.entries){
+        const tr=document.createElement('tr');
+        const label=entry.status==='JA_LANCADO'?'JÁ BAIXADO':entry.status==='PENDENTE_BAIXA'?'PENDENTE BAIXA':entry.status==='CONFERIR'?'CONFERIR':'PENDENTE';
+        const texts=[label,entry.date,entry.history,entry.cnpj,formatSantanderMoney(entry.valueCents),
+          entry.existing?.title || '—',entry.evidence || '—',String(entry.rowNumber)];
+        texts.forEach((value,index)=>{const td=document.createElement('td');td.textContent=String(value);
+          Object.assign(td.style,{padding:'10px',borderBottom:'1px solid #e7eef2',whiteSpace:'nowrap',
+            color:index===0?(entry.status==='JA_LANCADO'?'#16633f':entry.status==='CONFERIR'?'#935d00':'#315364'):'#173847',
+            fontWeight:index===0||index===4?'700':'400',
+            background:index===0?(entry.status==='JA_LANCADO'?'#def4e7':entry.status==='CONFERIR'?'#fff0d5':'#f1f6f8'):'transparent'});
+          tr.append(td);});tbody.append(tr);
+      }
+      table.append(tbody);scroller.append(table);
+      const note=document.createElement('div');note.textContent=comparison.review.length
+        ? 'Valores iguais sem identificação segura ficam em CONFERIR, para impedir duplicidade.'
+        : 'Lançar recebimentos cria os títulos pendentes, confirma os dados, realiza baixa NORMAL no banco 033 e encerra a etapa.';
+      Object.assign(note.style,{fontSize:'12px',color:'#617580'});
+      const actions=document.createElement('div');Object.assign(actions.style,{display:'flex',justifyContent:'flex-end',gap:'9px'});
+      const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
+      const launch=document.createElement('button');launch.type='button';launch.textContent='Lançar recebimentos';
+      launch.disabled=comparison.pending.length+comparison.pendingSettlement.length===0;
+      if(launch.disabled)launch.title='Nenhum recebimento ou baixa pendente';
+      for(const button of [cancel,launch])Object.assign(button.style,{borderRadius:'8px',padding:'10px 20px',
+        cursor:button.disabled?'not-allowed':'pointer',fontWeight:'700',fontSize:'12px'});
+      Object.assign(cancel.style,{border:'1px solid #b5c8d1',background:'#fff',color:'#2b4d5d'});
+      Object.assign(launch.style,{border:'1px solid #0079b8',background:launch.disabled?'#a3b4bc':'#0079b8',color:'#fff'});
+      actions.append(cancel,launch);box.append(heading,subtitle,scroller,note,actions);overlay.append(box);document.body.append(overlay);
+      let finished=false;
+      const finish=(result)=>{if(finished)return;finished=true;
+        if(signal)signal.removeEventListener('abort',abort);overlay.remove();resolve(result);};
+      const abort=()=>finish('cancel');
+      cancel.addEventListener('click',()=>finish('cancel'));
+      launch.addEventListener('click',()=>{if(!launch.disabled)finish('launch');});
+      if(signal){if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});}
+    });
+  }
+
+  async function performSantanderCorReceivablesPhase(signal,stepDelayMs,setStatus,runOptions) {
+    const date=String(runOptions.referenceDate||'');
+    const source=await readSantanderBankStatement(date);
+    if(String(source.statementDate||'')!==date)
+      throw new Error('Santander COR: extrato de Recebimentos não corresponde à data selecionada.');
+    const candidates=api.extractSantanderCorMutuoReceipts(source);
+    diagnosticLogger.log('SANTANDER_RECEIVABLES_SOURCE',
+      '3ª etapa: candidatos positivos detectados por histórico e CNPJ, sem considerar cor do Excel.',
+      {date,candidates:candidates.length,excelRows:candidates.map((x)=>x.rowNumber),
+        cents:candidates.reduce((sum,x)=>sum+x.valueCents,0)});
+    let protectedHere=false;
+    const actions=makeSantanderCorActions(stepDelayMs,signal);
+    if(!candidates.length){
+      // Não entrar no Ctas a Receber à toa. Apenas encerra a rotina anterior.
+      try {
+        if(!backgroundProtectionActive){await startBackgroundProtection();protectedHere=true;}
+        await api.runSantanderPayablesReturnHome(document,{
+          signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,
+          onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+        });
+      } finally {if(protectedHere)await stopBackgroundProtection();}
+      return {status:'none',detail:'Contas a Receber: nenhum mútuo do CNPJ monitorado no dia.'};
+    }
+    try {
+      if(!backgroundProtectionActive){await startBackgroundProtection();protectedHere=true;}
+      setStatus('SANTANDER COR — identificados '+candidates.length+' possível(is) mútuo(s); entrando em Ctas a Receber...');
+      await api.runSantanderReceivablesNavigation(document,{
+        signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onLog:(category,message,data)=>diagnosticLogger.log(category,message,data),onStatus:setStatus
+      });
+      const rules=api.getSantanderReceivablesFilterRules(date);
+      const filter=await api.runIssCorretoraDynamicFilter(document,{
+        signal,receivables:true,rules,stepDelayMs,
+        filterName:'AUTO SANT REC COR '+date.replace(/\D/g,'')+' '+String(Date.now()).slice(-5),
+        onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+        onStatus:setStatus,onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      diagnosticLogger.log('SANTANDER_RECEIVABLES_FILTER_READY','Filtro de recebíveis validado antes de incluir.',filter);
+      const records=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
+      if(!records.every((row)=>row.date===date&&String(row.type).trim().toUpperCase()!=='DP'))
+        throw new Error('Santander COR: grade de Receber contém dados fora do filtro; inclusão bloqueada.');
+      const recModel=await loadSantanderReceivablesMutuoModel();
+      const compare=api.correlateSantanderCorMutuoReceipts(candidates,records,date,recModel);
+      diagnosticLogger.log('SANTANDER_RECEIVABLES_COMPARE_READY','Conferência mútuos Santander × Ctas a Receber.',
+        {already:compare.already.length,pending:compare.pending.length,
+          pendingSettlement:compare.pendingSettlement.length,review:compare.review.length,protheusRows:compare.gridCount});
+      if(protectedHere){await stopBackgroundProtection();protectedHere=false;}
+      const decision=await showSantanderCorReceivablesComparison(candidates,compare,date,signal);
+      if(signal.aborted)throw api.makeAbortError();
+      if(decision!=='launch'){
+        if(!backgroundProtectionActive){await startBackgroundProtection();protectedHere=true;}
+        // Depois de Cancelar a 3ª etapa deve terminar sem abrir inclusão.
+        // Esc com foco na grade de recebimentos, como na rotina bancária.
+        await api.runSantanderReceivablesReturnHome(document,{
+          signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,
+          onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+        });
+        return {status:'cancelled',detail:'Contas a Receber: conferência encerrada; nenhuma inclusão realizada.'};
+      }
+      if(!compare.pending.length&&!compare.pendingSettlement.length)
+        throw new Error('Santander COR: Lançar recebimentos bloqueado porque não há pendentes.');
+      if(!backgroundProtectionActive){await startBackgroundProtection();protectedHere=true;}
+      if(api.readSantanderProtheusBaseDate(document)!==date)
+        throw new Error('Santander COR: data-base do Protheus mudou durante a conferência; Incluir bloqueado.');
+      // Antes de abrir Incluir, confira de novo a grade para impedir dados desatualizados.
+      const fresh=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
+      const freshComparison=api.correlateSantanderCorMutuoReceipts(candidates,fresh,date,recModel);
+      const signature=(arr)=>arr.map((x)=>x.identity+'|'+x.status).sort().join('::');
+      if(signature(freshComparison.entries)!==signature(compare.entries))
+        throw new Error('Santander COR: recebíveis mudaram após conferência; reinicie antes de incluir.');
+      const candidatesToSettle=[...freshComparison.pending,...freshComparison.pendingSettlement];
+      if(candidatesToSettle.length!==compare.pending.length+compare.pendingSettlement.length)
+        throw new Error('Santander COR: lista de mútuos mudou após conferência; operação bloqueada.');
+      // O número do título foi definido como AAAAMMDD: múltiplos mútuos
+      // na mesma data exigiriam números distintos. Nunca duplicar por tentativa.
+      if(candidatesToSettle.length>1)
+        throw new Error('Santander COR: mais de um mútuo na mesma data usa o mesmo Nº Título; defina números exclusivos antes de lançar.');
+      const first=candidatesToSettle[0];
+      if(!first)throw new Error('Santander COR: mútuo pendente não identificado.');
+      const log=(category,message,data)=>diagnosticLogger.log(category,message,data);
+      let includeResult=null,saveResult=null,closedResult=null;
+      if(first.status==='PENDENTE'){
+        setStatus('CONTAS A RECEBER COR — abrindo Incluir para o mútuo '+first.rowNumber+'...');
+        includeResult=await api.openSantanderReceivablesInclude(document,{
+          signal,onTrustedClick:actions.click,onStatus:setStatus,onLog:log
+        });
+        await api.prepareSantanderReceivablesMutuoDraft(document,first,date,recModel,{
+          signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+          onStatus:setStatus,onLog:log
+        });
+        setStatus('CONTAS A RECEBER COR — conferindo e salvando mútuo...');
+        saveResult=await api.saveSantanderReceivablesMutuoDraft(document,first,date,recModel,{
+          signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+          onStatus:setStatus,onLog:log
+        });
+        setStatus('CONTAS A RECEBER COR — ficha zerada, fechando Incluir...');
+        closedResult=await api.closeSantanderReceivablesInclude(document,{
+          signal,onTrustedClick:actions.click,onStatus:setStatus,onLog:log
+        });
+      }
+      // A confirmação de ficha limpa não basta: o título precisa existir
+      // na grade com a identidade, tipo e valor exatos ANTES de tentar baixá-lo.
+      const planned=api.planSantanderReceivablesMutuoDraft(first,date,recModel);
+      let recorded=null;
+      for(let check=1;check<=12;check++){
+        if(signal.aborted)throw api.makeAbortError();
+        try{
+          // Se o título recém-salvo já está na página visível, lê sem
+          // percorrer as páginas (evita vários segundos de cliques inúteis).
+          const visible=api.readSantanderReceivablesGridPage(document);
+          const quick=api.findSantanderReceivablesMutuoExactMatches(visible,planned);
+          if(quick.length>1)throw new Error('Santander COR: duplicidade de título após inclusão; baixa bloqueada.');
+          if(quick.length===1){
+            recorded=quick[0];
+            log('SANTANDER_RECEIVABLES_TITLE_VISIBLE',
+              'Título encontrado diretamente na grade após Cancelar; sem paginação.',
+              {check,number:planned.number,valueCents:planned.valueCents});
+            break;
+          }
+          const rows=await api.collectSantanderReceivablesGridRecords(document,{
+            signal,onTrustedClick:actions.click
+          });
+          const found=api.findSantanderReceivablesMutuoExactMatches(rows,planned);
+          if(found.length>1)throw new Error('Santander COR: duplicidade de título após inclusão; baixa bloqueada.');
+          if(found.length===1){recorded=found[0];break;}
+        }catch(error){
+          if(/duplicidade/.test(String(error&&error.message||'')))throw error;
+          log('SANTANDER_RECEIVABLES_AFTER_SAVE_READ',
+            'Aguardando a grade carregar depois de Cancelar.',{check,error:String(error&&error.message||error)});
+        }
+        await new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},2000);
+          function abort(){clearTimeout(timer);signal.removeEventListener('abort',abort);reject(api.makeAbortError());}
+          signal.addEventListener('abort',abort,{once:true});
+          if(signal.aborted)abort();
+        });
+      }
+      if(!recorded)
+        throw new Error('Santander COR: título não apareceu na grade após Salvar; confira manualmente antes de repetir.');
+      log('SANTANDER_RECEIVABLES_TITLE_CONFIRMED',
+        'Título novo encontrado e confirmado por número, tipo, valor e vencimento antes da baixa.',
+        {number:planned.number,date,valueCents:planned.valueCents});
+      let settled=null;
+      if(recorded.settlementDate===date){
+        settled={ok:true,alreadySettled:true};
+      }else{
+        setStatus('CONTAS A RECEBER COR — realizando baixa NORMAL no banco 033...');
+        settled=await api.settleSantanderReceivablesMutuo(document,first,date,recModel,{
+          signal,onTrustedClick:actions.click,onTrustedHover:actions.hover,
+          onTrustedText:actions.text,onTrustedKey:actions.key,onStatus:setStatus,onLog:log
+        });
+      }
+      // Não encerrar enquanto existir qualquer pendência, erro ou ficha aberta.
+      if(!settled||!settled.ok)
+        throw new Error('Santander COR: baixa não confirmada; ESC bloqueado por segurança.');
+      const recheck=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
+      const final=api.correlateSantanderCorMutuoReceipts(candidates,recheck,date,recModel);
+      // A grade de Receber pode omitir DT Baixa. Aceitar fechamento SEM essa
+      // coluna somente para o ÚNICO título que acabamos de salvar, após 5 s,
+      // com a identidade preservada e nenhum outro recebimento pendente.
+      const savedWithoutDate=api.canFinalizeSantanderReceivablesWithoutDtBaixa(
+        settled,final,first,api.findSantanderReceivablesMutuoExactMatches(recheck,planned).length);
+      if(final.pending.length||final.review.length||
+          (final.pendingSettlement.length&&!savedWithoutDate))
+        throw new Error('Santander COR: ainda existem recebimentos a lançar ou conferir; rotina não encerrada.');
+      if(savedWithoutDate)
+        log('SANTANDER_RECEIVABLES_FINAL_WITHOUT_DATE',
+          'Encerramento autorizado após Salvar e 5 s: único título registrado, sem coluna DT Baixa.',
+          {number:planned.number,valueCents:planned.valueCents,date,unverified:true});
+      setStatus(savedWithoutDate?
+        'CONTAS A RECEBER COR — Salvar enviado; DT Baixa não exibida. Saindo com ESC...':
+        'CONTAS A RECEBER COR — tudo registrado e baixado; saindo com ESC...');
+      await api.runSantanderReceivablesReturnHome(document,{
+        signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,onLog:log
+      });
+      return {status:'completed',detail:savedWithoutDate?
+        'Contas a Receber: mútuo registrado e Salvar baixa enviado; sem DT Baixa na grade (conferência manual recomendada).':
+        'Contas a Receber: mútuo incluído, baixado em NORMAL e rotina encerrada.',
+        includeResult,saveResult,closedResult,settled};
+    } finally {if(protectedHere)await stopBackgroundProtection();}
+  }
+
+  async function performSantanderCorBankPhase(item, signal, stepDelayMs, setStatus, runOptions) {
+    const actions=makeSantanderCorActions(stepDelayMs,signal);
+    const opts=runOptions||{};
+    const isAdmin=opts.environment==='ADM';
+    const label=isAdmin?'ADM':'COR';
+    // Primeira janela: apenas EXTRATO, ainda fora da rotina bancária.
+    let homeProtection=false;
+    try {
+      if(!backgroundProtectionActive){await startBackgroundProtection();homeProtection=true;}
+      setStatus('MOVIMENTO BANCÁRIO '+label+' — preparando conferência do extrato na página inicial...');
+      await api.runSantanderBankReturnHome(document,{
+        signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,
+        onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      await api.runSantanderBankMovementNavigation(document,{
+        signal,stepDelayMs,stopBeforeBank:true,onTrustedClick:actions.click,onTrustedKey:actions.key,
+        onStatus:setStatus,onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      const operationalDate = await api.ensureSantanderProtheusBaseDate(document,opts.referenceDate,{
+        signal,onTrustedClick:actions.click,onTrustedKey:actions.key,
+        onStatus:setStatus,onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      diagnosticLogger.log('SANTANDER_COR_BASE_DATE_READY',
+        'Data-base operacional conferida antes de acessar extratos ou rotinas.',operationalDate);
+    } finally {if(homeProtection)await stopBackgroundProtection();}
+    if(signal.aborted)throw api.makeAbortError();
+    const referenceDate = String(opts.referenceDate || '');
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(referenceDate))
+      throw new Error('Santander '+label+': data da conciliação não informada.');
+    const standaloneOverview=(!isAdmin&&opts.showBankPreview!==false)
+      ?await readSantanderCorInitialOverview(referenceDate,opts,signal):null;
+    const result=opts.previewBankReport || (standaloneOverview&&standaloneOverview.bankReport) ||
+      api.correlateSantanderBankStatement(
+        isAdmin?await readSantanderAdmBankStatement(referenceDate):await readSantanderBankStatement(referenceDate),
+        await loadSantanderBankModels(isAdmin));
+    if (result.statementDate !== referenceDate)
+      throw new Error('Santander '+label+': data do movimento bancário divergente do seletor.');
+    diagnosticLogger.log('SANTANDER_BANK_SOURCE_READY','Extrato identificado ANTES de entrar no Movimento Bancário.',{
+      fileName:result.fileName,date:result.statementDate,totalRows:result.totalRows});
+    if(opts.showBankPreview!==false){
+      const preview=await showSantanderBankPreview(result,signal,standaloneOverview);
+      if(preview!=='continue')return 'Movimento Bancário '+label+': prévia cancelada; nenhum lançamento executado.';
+    } else diagnosticLogger.log('SANTANDER_BANK_PREVIEW_SKIPPED','Prévia inicial dispensada pelo usuário.');
+    if(signal.aborted)throw api.makeAbortError();
+    let protectedByUs=false;
+    try {
+      if(!backgroundProtectionActive){await startBackgroundProtection();protectedByUs=true;}
+      setStatus('MOVIMENTO BANCÁRIO '+label+' — acessando rotina para criar filtro...');
+      const navigation=await api.runSantanderBankMovementNavigation(document,{
+        signal,stepDelayMs,onTrustedClick:actions.click,onTrustedKey:actions.key,
+        onStatus:setStatus,onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      diagnosticLogger.log('SANTANDER_BANK_NAV_CONFIRMED','Navegação bancária confirmada.',navigation);
+      const rules=api.getSantanderBankFilterRules(result.statementDate);
+      setStatus('MOVIMENTO BANCÁRIO '+label+' — criando filtro: DT Movimen e Numerario diferente de 01...');
+      const filter=await api.runIssCorretoraDynamicFilter(document,{
+        signal,bankMovement:true,rules,stepDelayMs,
+        filterName:'AUTO SANT MOV '+label+' '+result.statementDate.replace(/\D/g,'')+' '+String(Date.now()).slice(-5),
+        onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+        onStatus:setStatus,onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      diagnosticLogger.log('SANTANDER_BANK_FILTER_READY','Filtro criado e validado antes da comparação e do lançamento.',filter);
+      setStatus('MOVIMENTO BANCÁRIO '+label+' — lendo movimentos já lançados...');
+      const registered=await api.collectSantanderBankGridRecords(document,{
+        signal,onTrustedClick:actions.click
+      });
+      const compare=api.correlateSantanderBankWithProtheus(result,registered);
+      diagnosticLogger.log('SANTANDER_BANK_COMPARE_READY','Movimentos existentes comparados antes de liberar o botão.',{
+        gridCount:compare.gridCount,already:compare.already.length,pending:compare.pending.length,
+        review:compare.review.length});
+      if(protectedByUs){await stopBackgroundProtection();protectedByUs=false;}
+      setStatus('MOVIMENTO BANCÁRIO '+label+' — confira os movimentos e escolha Cancelar ou Lançar movimentos.');
+      const decision=await showSantanderBankComparison(result,compare,signal);
+      if(signal.aborted)throw api.makeAbortError();
+      if(!backgroundProtectionActive){await startBackgroundProtection();protectedByUs=true;}
+      if(decision!=='launch') {
+        // A comparação sempre fecha e volta à tela inicial, mesmo sem pendências.
+        await api.runSantanderBankReturnHome(document,{
+          signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,
+          onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+        });
+        if(decision==='complete' && compare.pending.length===0){
+          const reviewOnly=compare.review.length>0;
+          diagnosticLogger.log(reviewOnly?'SANTANDER_BANK_REVIEW_ONLY':'SANTANDER_BANK_ALL_RECONCILED',
+            'Nenhum lançamento bancário automático pendente. Próximo passo: verificar Pagamentos.',{
+              already:compare.already.length,pending:0,review:compare.review.length,
+              date:result.statementDate
+            });
+          return reviewOnly
+            ? 'Movimento Bancário '+label+': sem lançamentos pendentes; '+compare.review.length+' a conferir.'
+            : 'Movimento Bancário '+label+': sem pendências; conferência concluída.';
+        }
+        diagnosticLogger.log('SANTANDER_BANK_USER_CANCELLED',
+          'Usuário cancelou a conferência com movimentos pendentes; rotina encerrada.',{
+            pending:compare.pending.length
+          });
+        return 'Movimento Bancário '+label+': conferência cancelada; nenhum novo lançamento.';
+      }
+      if(!compare.pending.length)throw new Error('Movimento Bancário '+label+': não há pendentes; botão de lançamento deve permanecer desativado.');
+      // O lançamento é feito em DUAS etapas, na sequência vista pelo usuário:
+      // 1) transferências normais; 2) tarifas pelo botão +Pagar.
+      const regular=compare.pending.filter(row=>row.category==='movimento');
+      const fees=compare.pending.filter(row=>row.category==='tarifa');
+      const unexpected=compare.pending.filter(row=>!['movimento','tarifa'].includes(row.category));
+      if(unexpected.length)throw new Error('Movimento Bancário '+label+': tipo de pendência não reconhecido.');
+      let successful=0;
+      for(const record of regular){
+        if(signal.aborted)throw api.makeAbortError();
+        const single={...result,identified:[record]};
+        setStatus('MOVIMENTO BANCÁRIO '+label+' — transferência '+(successful+1)+'/'+regular.length+' (Excel '+record.rowNumber+')...');
+        try {
+          const draft=await api.prepareSantanderBankFirstDraft(document,single,{
+            signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+            onLog:(category,message,data)=>diagnosticLogger.log(category,message,data),onStatus:setStatus
+          });
+          diagnosticLogger.log('SANTANDER_BANK_DRAFT_DONE','Movimento pendente preenchido.',draft);
+          const committed=await api.confirmSantanderBankFirstDraft(document,single,{
+            signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+            onLog:(category,message,data)=>diagnosticLogger.log(category,message,data),onStatus:setStatus
+          });
+          successful++;
+          diagnosticLogger.log('SANTANDER_BANK_MOVEMENT_COMMITTED','Transferência confirmada pelo reset.',{
+            ...committed,index:successful,total:regular.length
+          });
+        }catch(error){
+          diagnosticLogger.log('SANTANDER_BANK_BATCH_STOPPED','Falha; não prosseguir com lançamentos ou tarifas.',{
+            confirmed:successful,rowNumber:record.rowNumber,error:String(error?.message||error)});
+          throw new Error('Movimento Bancário '+label+': '+successful+' transferência(s) confirmada(s), erro na linha '+record.rowNumber+'. '+String(error?.message||error));
+        }
+      }
+      let savedFees=0;
+      if(fees.length){
+        diagnosticLogger.log('SANTANDER_BANK_FEES_STAGE','Transferências encerradas; tarifas pendentes separadas para +Pagar.',{
+          transfersConfirmed:successful,fees:fees.length,excelRows:fees.map(x=>x.rowNumber)});
+        setStatus('MOVIMENTO BANCÁRIO '+label+' — abrindo +Pagar para '+fees.length+' tarifa(s)...');
+        for(const fee of fees){
+          if(signal.aborted)throw api.makeAbortError();
+          const single={...result,identified:[fee]};
+          try{
+            const committed=await api.saveSantanderBankFee(document,single,{
+              signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+              onLog:(category,message,data)=>diagnosticLogger.log(category,message,data),onStatus:setStatus
+            });
+            savedFees++;
+            diagnosticLogger.log('SANTANDER_BANK_FEE_COMMITTED','Tarifa salva via +Pagar, formulário vazio confirmado.',{
+              ...committed,index:savedFees,total:fees.length
+            });
+          }catch(error){
+            diagnosticLogger.log('SANTANDER_BANK_FEE_BATCH_STOPPED','Tarifa interrompida, sem repetir Salvar.',{
+              confirmed:savedFees,rowNumber:fee.rowNumber,error:String(error?.message||error)});
+            throw new Error('Tarifas '+label+': '+savedFees+' confirmada(s), erro na linha '+fee.rowNumber+'. '+String(error?.message||error));
+          }
+        }
+        await api.finishSantanderBankFees(document,result.statementDate,{
+          signal,onTrustedClick:actions.click,onTrustedKey:actions.key,
+          onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+        });
+      }
+      setStatus('MOVIMENTO BANCÁRIO '+label+' — todos os movimentos lançados; fechando formulário zerado...');
+      await api.finishSantanderBankMovement(document,result.statementDate,{
+        signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,
+        onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      return 'Movimento Bancário '+label+': '+successful+' transferência(s) e '+savedFees+' tarifa(s) confirmada(s); tela inicial restaurada.';
+    } finally {if(protectedByUs)await stopBackgroundProtection();}
+  }
+
+
+  // ADM reutiliza integralmente a interface visual e os controles da COR.
+  // Diferenças: regras/contas ADM, nenhuma comissão, títulos ADM não configurados.
+  async function showSantanderAdmRunOptions(){
+    return showSantanderCorRunOptions(true);
+  }
+  function showSantanderAdmPreview(report,signal){
+    return showSantanderBankPreview(report,signal,{
+      bankReport:report,payables:null,receivables:[],skipBankMovements:false,
+      skipPayables:true,skipCommissions:true
+    });
+  }
+
+  // ADM e COR seguem a mesma sequência auditada: banco → títulos a pagar.
+  // A seleção da empresa é explícita e verificada novamente pelo runner.
+  async function runSantanderAdmRoutine(item,routine,options){
+    return runSantanderCorRoutine(item,routine,{...options,environment:'ADM',skipCommissions:true});
+  }
+
+  async function runSantanderCorBankStep(item,routine,runOptions) {
+    const original=routine.label;
+    item.disabled=true;item.style.cursor='default';item.style.background='#eef6fb';
+    showDebugPanel();runningAbortOrigin='none';runningController=new AbortController();setCancelEnabled(true);
+    const signal=runningController.signal;
+    try {
+      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,
+        focus:document.hasFocus(),userAgent:String(navigator.userAgent||''),
+        extra:{href:String(window.location.href||''),trigger:'menu',routine:'santander-cor',stage:'bank-movement-filter-before-commit',mode:'confirmed-single'}});
+      const setStatus=(message)=>{item.textContent=message;setDebugStatus(message);
+        diagnosticLogger.log('STATUS',message,runtimeState());};
+      const detail=await performSantanderCorBankPhase(item,signal,
+        api.normalizeSoomarStepDelayMs(runOptions && runOptions.stepDelayMs),setStatus,runOptions);
+      await diagnosticLogger.stopRun('concluída',{detail});
+      item.textContent=detail;setDebugStatus(detail);
+    } catch(error) {
+      if(error && error.name==='AbortError') {
+        await diagnosticLogger.stopRun('cancelada pelo usuário',{origin:runningAbortOrigin});
+        setDebugStatus('Movimento Bancário COR cancelado.');
+      } else {
+        const message=String(error && error.message||'Falha no Movimento Bancário COR');
+        diagnosticLogger.log('ERROR','Movimento Bancário COR: navegação/leitura interrompida.',{message,stack:String(error && error.stack||'').slice(0,2500)});
+        await diagnosticLogger.stopRun('erro',{message});setDebugStatus('ERRO: '+message);
+        item.textContent=message;
+      }
+    } finally {
+      runningController=null;runningAbortOrigin='none';setCancelEnabled(false);
+      window.setTimeout(()=>{item.textContent=original;item.disabled=false;item.style.cursor='pointer';item.style.background='transparent';},1800);
+    }
+  }
+
+  async function runSantanderCorRoutine(item, routine, runOptions) {
+    const isAdmin=runOptions?.environment==='ADM';
+    const company=isAdmin?'ADM':'COR';
+    const original = routine.label;
+    item.disabled = true;
+    item.style.cursor = 'default';
+    item.style.background = '#eef6fb';
+    showDebugPanel();
+    runningAbortOrigin = 'none';
+    runningController = new AbortController();
+    setCancelEnabled(true);
+    const signal = runningController.signal;
+    const stepDelayMs = api.normalizeSoomarStepDelayMs(runOptions.stepDelayMs);
+    await diagnosticLogger.startRun({
+      version: EXTENSION_VERSION,
+      visibility: document.visibilityState,
+      focus: (() => { try { return document.hasFocus(); } catch (_) { return false; } })(),
+      userAgent: String((window.navigator && window.navigator.userAgent) || ''),
+      extra: { href: String((window.location && window.location.href) || ''), trigger: 'menu',
+        routine: isAdmin?'santander-adm':'santander-cor', stage: 'settlement-after-confirmation',
+        showConference: runOptions.showConference === true, showProtheusRecords: runOptions.showProtheusRecords === true,
+        referenceDate: runOptions.referenceDate, bankMovementFirst: true, environment:company,skipBankMovements:runOptions.skipBankMovements === true,
+        skipCommissions:runOptions.skipCommissions===true,showBankPreview:runOptions.showBankPreview!==false,stepDelayMs }
+    });
+    let ownProtection = false;
+    let completedWithoutError = false;
+    try {
+      const validEnvironment=isAdmin
+        ? protheusEnvironment==='administradora'&&window.location.hostname==='erp.positiva.com.br'
+        : protheusEnvironment==='corretora'&&window.location.hostname==='erp-corretora.positiva.com.br';
+      if(!validEnvironment)throw new Error('Santander '+company+': ambiente ERP divergente; nenhuma baixa autorizada.');
+      const setStatus = (status) => {
+        const message = String(status || '').replace(/^ISS CORRETORA/i, 'SANTANDER '+company)
+          .replace(/\bCOR\b/g,company);
+        item.textContent = message;
+        setDebugStatus(message);
+        diagnosticLogger.log('STATUS', message, runtimeState());
+      };
+      const referenceDate = String(runOptions.referenceDate || '');
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(referenceDate))
+        throw new Error('Santander COR: selecione uma data válida antes de iniciar.');
+      const performReceivables = async () => {
+        if(isAdmin){
+          // Na ADM não há mútuos a receber configurados. Encerra Ctas a Pagar
+          // pelo mesmo ESC seguro da Corretora, sem abrir outra rotina.
+          let protectedForReturn=false;
+          if(!backgroundProtectionActive){await startBackgroundProtection();protectedForReturn=true;}
+          try{
+            const actions=makeSantanderCorActions(stepDelayMs,signal);
+            const home=await api.runSantanderPayablesReturnHome(document,{
+              signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,
+              onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+            });
+            diagnosticLogger.log('SANTANDER_ADM_PAYABLES_RETURN_HOME',
+              'Contas a Pagar encerrado por ESC seguro depois da conferência ADM.',home);
+          } finally {if(protectedForReturn)await stopBackgroundProtection();}
+          diagnosticLogger.log('SANTANDER_ADM_RECEIVABLES_NOT_CONFIGURED',
+            'ADM sem modelo de inclusão/baixa a receber: nenhum lançamento será criado.');
+          return {status:'not-configured',detail:'Contas a Pagar finalizado; Contas a Receber ADM sem regra própria.'};
+        }
+        const rec=await performSantanderCorReceivablesPhase(signal,stepDelayMs,setStatus,runOptions);
+        diagnosticLogger.log('SANTANDER_RECEIVABLES_RESULT','Terceira etapa de recebimentos concluída.',rec);
+        return rec;
+      };
+      diagnosticLogger.log(isAdmin?'SANTANDER_ADM_PHASE_ORDER':'SANTANDER_COR_PHASE_ORDER',
+        isAdmin?'Etapas ADM: Movimento Bancário, Tarifas e Contas a Pagar. Receber sem modelo.':
+          'Data definida pelo usuário: Movimento Bancário, Contas a Pagar, Contas a Receber.',
+        {referenceDate,bankMovementOnly:runOptions.bankMovementOnly === true,skipBankMovements:runOptions.skipBankMovements===true});
+      if(runOptions.skipBankMovements===true){
+        const initActions=makeSantanderCorActions(stepDelayMs,signal);
+        await startBackgroundProtection();ownProtection=true;
+        try {
+          await api.ensureSantanderProtheusBaseDate(document,referenceDate,{
+            signal,onTrustedClick:initActions.click,onTrustedKey:initActions.key,onStatus:setStatus,
+            onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+          });
+        } finally {await stopBackgroundProtection();ownProtection=false;}
+      }
+      let bankPhaseOptions=runOptions;
+      if(runOptions.showBankPreview!==false){
+        setStatus(isAdmin?'SANTANDER ADM — preparando visão geral sem comissões (sem lançar)...':'SANTANDER COR — preparando visão geral e comissões (sem lançar)...');
+        const initial=await readSantanderCorInitialOverview(referenceDate,runOptions,signal);
+        const decision=await showSantanderBankPreview(initial.bankReport,signal,initial);
+        if(signal.aborted)throw api.makeAbortError();
+        if(decision!=='continue'){
+          await diagnosticLogger.stopRun('cancelada pelo usuário',{
+            referenceDate,phase:'preflight',noSettlement:true});
+          setStatus('Conciliação Santander COR: prévia cancelada; nenhum lançamento executado.');
+          completedWithoutError=true;
+          return null;
+        }
+        // Prévia única. Reutilizar extrato já validado na etapa de Movimento.
+        bankPhaseOptions={...runOptions,showBankPreview:false,previewBankReport:initial.bankReport};
+      }
+      let bankDetail = runOptions.skipBankMovements===true?'Movimento Bancário: etapa pulada.':
+        await performSantanderCorBankPhase(item,signal,stepDelayMs,setStatus,bankPhaseOptions);
+      if (signal.aborted) throw api.makeAbortError();
+      if (/prévia cancelada|conferência cancelada/.test(bankDetail)) {
+        await diagnosticLogger.stopRun('cancelada pelo usuário',{referenceDate,bankDetail});
+        setStatus(bankDetail);
+        completedWithoutError = true;
+        return null;
+      }
+      if (runOptions.bankMovementOnly === true) {
+        const receiptDetail=await performReceivables();
+        await diagnosticLogger.stopRun('concluída',{referenceDate,bankDetail,skippedPayments:true,receiptDetail});
+        setStatus(bankDetail + ' | Contas a Pagar dispensado. ' + receiptDetail.detail);
+        completedWithoutError = true;
+        return null;
+      }
+      setStatus('SANTANDER COR — buscando Pagamentos de ' + referenceDate + '...');
+      const source = isAdmin?await readSantanderAdmPayments(referenceDate):await readSantanderCorPayments(referenceDate);
+      if (signal.aborted) throw api.makeAbortError();
+      if (source.available === false) {
+        diagnosticLogger.log('SANTANDER_COR_PAYMENTS_ABSENT',
+          'Arquivo de Pagamentos ausente para a data selecionada; etapa bancária concluída normalmente.',
+          {referenceDate,expectedFileName:source.expectedFileName,bankDetail});
+        const receiptDetail=await performReceivables();
+        await diagnosticLogger.stopRun('concluída',{referenceDate,bankDetail,skippedPayments:true,reason:'no-payments-file',receiptDetail});
+        setStatus('Conciliação Santander COR: sem Pagamentos para '+referenceDate+'. '+receiptDetail.detail);
+        completedWithoutError = true;
+        return null;
+      }
+      const report = isAdmin?api.validateSantanderAdmReport(source):api.validateSantanderCorReport(source);
+      if (report.paymentDate !== referenceDate)
+        throw new Error('Santander COR: data dos Pagamentos diferente da data selecionada.');
+      if (!report.effectiveCount) {
+        diagnosticLogger.log('SANTANDER_COR_NO_EFFECTIVE',
+          'Arquivo de Pagamentos não contém linhas Efetivado; encerrando sem Contas a Pagar.',{referenceDate,bankDetail});
+        const receiptDetail=await performReceivables();
+        await diagnosticLogger.stopRun('concluída',{referenceDate,bankDetail,skippedPayments:true,reason:'no-effective-payments',receiptDetail});
+        setStatus('Conciliação Santander COR: nenhum pagamento efetivado. '+receiptDetail.detail);
+        completedWithoutError = true;
+        return null;
+      }
+      // A prévia de Contas a Pagar também deve ocorrer na página inicial.
+      const homeActions=makeSantanderCorActions(stepDelayMs,signal);
+      if(!backgroundProtectionActive){await startBackgroundProtection();ownProtection=true;}
+      await api.runSantanderBankReturnHome(document,{
+        signal,onTrustedClick:homeActions.click,onTrustedKey:homeActions.key,onStatus:setStatus,
+        onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      if(ownProtection){await stopBackgroundProtection();ownProtection=false;}
+      diagnosticLogger.log(isAdmin?'SANTANDER_ADM_SOURCE_READY':'SANTANDER_COR_SOURCE_READY',
+        'Extrato Santander '+(isAdmin?'da Administradora':'da Corretora')+' identificado e validado.', {
+        fileName: report.fileName, filePath: report.filePath, date: report.paymentDate,
+        environment: report.environment, totalRows: report.totalRows, reader: report.reader
+      });
+      diagnosticLogger.log('SANTANDER_COR_EFFECTIVE_READY', 'Pagamentos Efetivado da coluna H identificados, sem baixa no ERP.', {
+        effectiveCount: report.effectiveCount, ignoredCount: report.ignoredCount, totalCents: report.totalCents
+      });
+      if (runOptions.showConference) {
+        setStatus('SANTANDER COR — ' + report.effectiveCount + ' pagamento(s) efetivado(s).');
+        await showSantanderCorConference(report, signal);
+        if (signal.aborted) throw api.makeAbortError();
+      } else {
+        diagnosticLogger.log('SANTANDER_COR_CONFERENCE_SKIPPED', 'Conferência visual desativada pelo usuário.', {});
+      }
+
+      const rules = api.getSantanderCorFilterRules(report);
+      const actions = makeSantanderCorActions(stepDelayMs, signal);
+      diagnosticLogger.log('SANTANDER_COR_FILTER_PLAN', 'Filtro por data do Santander, excluindo natureza ISS 20505.', {
+        date: report.paymentDate, rules, stepDelayMs
+      });
+      if (!backgroundProtectionActive) {
+        await startBackgroundProtection();
+        ownProtection = true;
+      }
+      setStatus('SANTANDER COR — abrindo Contas a Pagar...');
+      const navigation = await api.runIssCorretoraAccountsPayableNavigation(document, {
+        signal, stepDelayMs,
+        onTrustedClick: actions.click,
+        onStatus: setStatus,
+        onLog: (category, message, data) => diagnosticLogger.log(category, message, data)
+      });
+      diagnosticLogger.log('SANTANDER_COR_NAV_READY', 'Contas a Pagar confirmado pela navegação.', navigation);
+
+      setStatus('SANTANDER COR — criando filtro Natureza e Vencto Real...');
+      const filterResult = await api.runIssCorretoraDynamicFilter(document, {
+        signal, stepDelayMs,
+        filterName: 'AUTO SANT COR ' + report.paymentDate.replace(/\D/g, '') + ' ' + String(Date.now()).slice(-6),
+        rules,
+        onTrustedClick: actions.click,
+        onTrustedText: actions.text,
+        onTrustedKey: actions.key,
+        onStatus: setStatus,
+        onLog: (category, message, data) => diagnosticLogger.log(category, message, data)
+      });
+      diagnosticLogger.log('SANTANDER_COR_FILTER_READY', 'Filtro aplicado e conferido pela grade.', { ...filterResult, rules });
+
+      setStatus('SANTANDER COR — coletando títulos do Protheus...');
+      const records = await api.collectIssProtheusGridRecords(document, { signal, onTrustedClick: actions.click });
+      if (!records.every((record) => record.actualDueDate === report.paymentDate && record.nature !== '20505')) {
+        throw new Error('Santander COR: grade contém título de outra data ou natureza ISS. Consulta interrompida.');
+      }
+      const summary = api.buildIssProtheusRecordsSummary(records);
+      diagnosticLogger.log('SANTANDER_COR_PROTHEUS_RECORDS_READY', 'Títulos filtrados do Protheus foram coletados sem baixar.', {
+        count: records.length, totalCents: summary.totalTitleValueCents,
+        dueDate: summary.actualDueDate, nature: summary.nature,
+        alreadyPaidCount: records.filter((record) => /^\d{2}\/\d{2}\/\d{4}$/.test(String(record.settlementDate || ''))).length
+      });
+      const correlation = api.correlateSantanderCorPayments(report, records);
+      diagnosticLogger.log('SANTANDER_COR_CORRELATION_READY',
+        'Correspondência um-para-um por valor exato; nomes usados só para desempatar valores repetidos.', {
+          ...correlation.summary, rule: 'exact-value-first-name-only-for-equal-value-ties'
+        });
+      // Antes de mostrar Baixar títulos: checar vínculo único, data do banco,
+      // natureza, valores e status do título. REVIEW/NÃO nunca entram no lote.
+      const settlementPlan = api.planSantanderCorSettlementBatch(report, correlation);
+      diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_PLAN', 'Lote Santander COR preparado, sem executar baixas.', {
+        pendingCount: settlementPlan.pending.length, pendingCents: settlementPlan.totalCents,
+        alreadyPaidCount: settlementPlan.alreadyPaid.length, paymentDate: settlementPlan.paymentDate,
+        notFoundCount: settlementPlan.bankNotFoundCount, reviewCount: settlementPlan.bankReviewCount
+      });
+      if (ownProtection) { await stopBackgroundProtection(); ownProtection = false; }
+      let decision = { action: 'cancel', overrides: {} };
+      if (runOptions.showProtheusRecords) {
+        setStatus('SANTANDER COR — confira os títulos e escolha Cancelar ou Baixar títulos.');
+        decision = await showSantanderCorProtheusResults(report, correlation, settlementPlan, signal);
+        if (signal.aborted) throw api.makeAbortError();
+      } else {
+        diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_PREVIEW_DISABLED',
+          'Janela de títulos desativada: nenhuma baixa será iniciada sem clique explícito em Baixar títulos.');
+      }
+      const settledRecords = [];
+      let authorizedPlan = settlementPlan;
+      if (decision.action === 'settle') {
+        authorizedPlan = api.planSantanderCorManualSettlementBatch(report, correlation, decision.overrides, decision.adjustments);
+        if (!authorizedPlan.pending.length) throw new Error('Santander COR: nenhum título pendente foi autorizado.');
+        const priorSignature = (list) => (Array.isArray(list) ? list : []).map((entry) =>
+          String(entry.identity || '') + '|' + String(entry.previousSettlementDate || '')).sort().join('::');
+        if (priorSignature(authorizedPlan.priorSettlements) !== priorSignature(decision.approvedPrior))
+          throw new Error('Santander COR: confirmação das baixas complementares ausente ou divergente.');
+        diagnosticLogger.log('SANTANDER_COR_MANUAL_SELECTION', 'Seleção final confirmada pelo usuário (alterações SIM/NÃO).', {
+          manualCount: authorizedPlan.manualCount, manualCents: authorizedPlan.manualCents,
+          excludedCount: authorizedPlan.excludedCount, excludedCents: authorizedPlan.excludedCents,
+          pendingCount: authorizedPlan.pending.length, pendingCents: authorizedPlan.totalCents,
+          priorSettlementCount: authorizedPlan.priorSettlements.length,
+          priorSettlementIds: authorizedPlan.priorSettlements.map((item) => item.identity),
+          overrides: decision.overrides, adjustments: decision.adjustments
+        });
+        if (!api.findIssProtheusGrid(document)) throw new Error('Santander COR: grade não localizada após confirmação; lote bloqueado.');
+        // Releia as linhas antes do primeiro Salvar. A associação precisa continuar
+        // válida, sem qualquer alteração desde a prévia exibida ao usuário.
+        const fresh = await api.collectIssProtheusGridRecords(document, {
+          signal, onTrustedClick: actions.click
+        });
+        const originalSignature = (list) => list.map((row) =>
+          [row.identity, row.titleValueCents, row.actualDueDate, row.nature,
+            String(row.settlementDate || '').trim()].join('|')).sort().join('::');
+        if (originalSignature(fresh) !== originalSignature(records))
+          throw new Error('Santander COR: a grade mudou durante a conferência. Reinicie antes de baixar.');
+        const refreshed = api.correlateSantanderCorPayments(report, fresh);
+        const freshPlan = api.planSantanderCorManualSettlementBatch(report, refreshed, decision.overrides, decision.adjustments);
+        const identitySignature = (plan) => plan.pending.map((entry) =>
+          entry.identity + '|' + (entry.santanderPayment ? entry.santanderPayment.rowNumber : 'MANUAL') +
+          '|' + entry.titleValueCents + '|' +
+          (entry.manualAdjustment ? entry.manualAdjustment.fineCents + ':' + entry.manualAdjustment.discountCents : '-')).sort().join('::');
+        if (identitySignature(freshPlan) !== identitySignature(authorizedPlan) ||
+            freshPlan.totalCents !== authorizedPlan.totalCents ||
+            freshPlan.manualCount !== authorizedPlan.manualCount ||
+            freshPlan.totalFineCents !== authorizedPlan.totalFineCents ||
+            freshPlan.totalDiscountCents !== authorizedPlan.totalDiscountCents ||
+            freshPlan.alreadyPaid.length !== authorizedPlan.alreadyPaid.length ||
+            priorSignature(freshPlan.priorSettlements) !== priorSignature(decision.approvedPrior))
+          throw new Error('Santander COR: títulos mudaram depois da conferência. Reinicie para evitar baixa incorreta.');
+        diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_START', 'Usuário autorizou baixas e vínculo foi reconfirmado na grade.', {
+          count: freshPlan.pending.length, totalCents: freshPlan.totalCents, paymentDate: report.paymentDate,
+          manualCount: freshPlan.manualCount, manualCents: freshPlan.manualCents,
+          priorSettlementCount: freshPlan.priorSettlements.length,
+          totalFineCents: freshPlan.totalFineCents,
+          totalDiscountCents: freshPlan.totalDiscountCents,
+          bank: '033', reason: 'DEBITO CC'
+        });
+        if (!backgroundProtectionActive) { await startBackgroundProtection(); ownProtection = true; }
+        try {
+          const result = await api.runIssSettlementBatch(freshPlan.pending, {
+            signal, confirm: () => true, allowPreviouslySettled: true,
+            expectedPaymentDate: report.paymentDate,
+            onProgress: (record, done, total) => {
+              setStatus('SANTANDER COR — baixando título ' + (done + 1) + '/' + total + ': ' + record.title + '...');
+              diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_ITEM_START', 'Iniciando baixa após conciliação Santander.', {
+                identity: record.identity, bankRow: record.santanderPayment ? record.santanderPayment.rowNumber : null, manualOverride: record.manualOverride === true,
+                previousSettlementDate: record.previousSettlementDate || null,
+                adjustment: record.manualAdjustment || null,
+                valueCents: record.titleValueCents, paymentDate: report.paymentDate, done, total
+              });
+            },
+            settle: async (record) => {
+              const done = await api.settleIssRecordInProtheus(document, record, {
+                signal, expectedPaymentDate: report.paymentDate,
+                admGridSelection: isAdmin,
+                allowPreviouslySettled: true,
+                allowSettlementAdjustments: true,
+                onTrustedClick: actions.click,
+                onTrustedHover: actions.hover,
+                onTrustedText: actions.text,
+                onTrustedKey: actions.key,
+                onLog: (category, message, data) => diagnosticLogger.log(category, message, data),
+                onStatus: setStatus,
+                onApprove: async (_selected, form) => {
+                  const adjustment = record.manualAdjustment;
+                  if (record.manualOverride !== true ||
+                      (record.allowPriorSettlement !== true && !adjustment)) return true;
+                  diagnosticLogger.log(adjustment ? 'SANTANDER_COR_ADJUSTMENT_REVIEW' : 'SANTANDER_COR_PARTIAL_PAYMENT_REVIEW',
+                    'Baixa manual com saldo, multa ou desconto: aguardando confirmação explícita antes de Salvar.', {
+                      identity: record.identity, originalCents: record.titleValueCents,
+                      paymentValueCents: form.paymentValueCents,
+                      differenceCents: record.titleValueCents - form.paymentValueCents,
+                      fineCents: form.fineCents, discountCents: form.discountCents,
+                      previousSettlementDate: record.previousSettlementDate,
+                      bankRow: record.santanderPayment ? record.santanderPayment.rowNumber : null
+                    });
+                  const accepted = await confirmSantanderCorPartialPayment(record, form, signal);
+                  diagnosticLogger.log(adjustment ? 'SANTANDER_COR_ADJUSTMENT_DECISION' : 'SANTANDER_COR_PARTIAL_PAYMENT_DECISION',
+                    'Resposta à confirmação adicional do Valor Pago antes de Salvar.', {
+                      identity: record.identity, paymentValueCents: form.paymentValueCents,
+                      fineCents: form.fineCents, discountCents: form.discountCents, accepted
+                    });
+                  return accepted;
+                }
+              });
+              if (done) {
+                settledRecords.push(record);
+                diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_ITEM_CONFIRMED',
+                  'Baixa confirmada pela data do título no Protheus.', {
+                    identity: record.identity, bankRow: record.santanderPayment ? record.santanderPayment.rowNumber : null, manualOverride: record.manualOverride === true,
+                    valueCents: record.settledPaymentValueCents,
+                    originalTitleCents: record.titleValueCents,
+                    fineCents: record.settledFineCents || 0,
+                    discountCents: record.settledDiscountCents || 0,
+                    paymentDate: report.paymentDate
+                  });
+              }
+              return done;
+            }
+          });
+          diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_RESULT', 'Baixas individuais Santander concluídas e confirmadas.', {
+            settledCount: result.settled.length,
+            settledCents: settledRecords.reduce((acc, record) => acc + record.settledPaymentValueCents, 0),
+            originalTitleCents: settledRecords.reduce((acc, record) => acc + record.titleValueCents, 0),
+            alreadyPaidCount: authorizedPlan.alreadyPaid.length,
+            manualCount: authorizedPlan.manualCount, manualCents: authorizedPlan.manualCents,
+            paymentDate: report.paymentDate
+          });
+        } catch (error) {
+          diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_INTERRUPTED',
+            'Lote interrompido. Não repita sem verificar as baixas já efetuadas.', {
+              confirmedCount: settledRecords.length,
+              confirmedCents: settledRecords.reduce((acc, record) => acc + record.settledPaymentValueCents, 0),
+              reason: String(error && error.message || error)
+            });
+          throw new Error('Santander COR: ' + settledRecords.length + ' baixa(s) confirmada(s). ' +
+            'Interrompido: ' + String(error && error.message || error) +
+            ' Confira os registros antes de executar novamente.');
+        } finally {
+          if (ownProtection) { await stopBackgroundProtection(); ownProtection = false; }
+        }
+      } else {
+        diagnosticLogger.log('SANTANDER_COR_SETTLEMENT_CANCELLED',
+          'Usuário cancelou ou ocultou a conferência; nenhuma baixa efetuada.');
+      }
+      const settledCents = settledRecords.reduce((acc, record) => acc + record.settledPaymentValueCents, 0);
+      const detail = 'Santander '+company+' — ' + report.paymentDate + ': ' + settledRecords.length +
+        ' baixa(s) confirmada(s) (' + formatSantanderMoney(settledCents) + '), ' +
+        authorizedPlan.alreadyPaid.length + ' já baixado(s), ' + authorizedPlan.bankReviewCount +
+        ' a conferir, ' + authorizedPlan.bankNotFoundCount + ' sem título.';
+      // A etapa de recebimentos vem sempre após o Contas a Pagar.
+      if (ownProtection) { await stopBackgroundProtection(); ownProtection=false; }
+      const receiptDetail=await performReceivables();
+      await diagnosticLogger.stopRun('concluída', {
+        detail, bankDetail, receiptDetail, fileName: report.fileName, effectiveCount: report.effectiveCount,
+        totalCents: report.totalCents, protheusRecordCount: records.length,
+        settledCount: settledRecords.length, settledCents,
+        manualCount: authorizedPlan.manualCount, manualCents: authorizedPlan.manualCents,
+        protheusTotalCents: summary.totalTitleValueCents, correlation: correlation.summary, stepDelayMs
+      });
+      setStatus(detail + ' | ' + bankDetail + ' | ' + receiptDetail.detail);
+      completedWithoutError = true;
+      window.setTimeout(() => {
+        item.textContent = original;
+        item.disabled = false;
+        item.style.cursor = 'pointer';
+        item.style.background = 'transparent';
+        closeMenu();
+      }, 1800);
+    } catch (error) {
+      if (error && error.name === 'AbortError') {
+        setDebugStatus('Conciliação Santander '+company+' cancelada pelo usuário.');
+        await diagnosticLogger.stopRun('cancelada pelo usuário', { origin: runningAbortOrigin });
+      } else {
+        const message = String(error && error.message || 'Falha na Conciliação Santander '+company)
+          .replace(/\bCOR\b/g,company).replace(/\bCorretora\b/g,isAdmin?'Administradora':'Corretora');
+        item.textContent = message;
+        setDebugStatus('ERRO: ' + message);
+        diagnosticLogger.log('ERROR', 'Falha na Conciliação Santander '+company+'.', {
+          message, stack: error && error.stack ? String(error.stack).slice(0, 4000) : ''
+        });
+        await diagnosticLogger.stopRun('erro', { message });
+        item.style.color = '#a12622';
+      }
+      window.setTimeout(() => {
+        item.textContent = original;
+        item.style.color = '#1a1a1a';
+        item.disabled = false;
+        item.style.cursor = 'pointer';
+        item.style.background = 'transparent';
+      }, 3000);
+    } finally {
+      if (ownProtection) try { await stopBackgroundProtection(); } catch (_) {}
+      runningController = null;
+      runningAbortOrigin = 'none';
+      setCancelEnabled(false);
+      // Retira o painel ao encerrar de verdade. Erros permanecem visíveis para debug.
+      if (completedWithoutError) hideDebugPanel();
+      // Cobre também os encerramentos normais sem arquivo de Pagamentos.
+      window.setTimeout(() => {
+        item.textContent=original; item.disabled=false;item.style.cursor='pointer';
+        item.style.background='transparent';item.style.color='#1a1a1a';
+        closeMenu();
+      },2000);
+    }
+    return null;
+  }
+
   function showIssCorretoraRunOptions() {
     return new Promise((resolve) => {
       const existing = document.getElementById('positiva-iss-corretora-options-modal');
@@ -2720,6 +5194,7 @@
       };
 
       const guideOption = createOption('Mostrar conferência da guia ISS');
+      guideOption.checkbox.checked = true;
       const protheusOption = createOption('Mostrar registros encontrados no Protheus');
       const settlementOption = createOption('Baixar em sequência todos os títulos SIM ainda pendentes (banco 033, motivo DÉBITO CC)');
       const pauseDateOption = createOption('Pausar no Vencto Real para eu informar a data manualmente');
@@ -3218,6 +5693,113 @@
     });
   }
 
+  async function callMonthlyStatementNative(action,environment,month,printer) {
+    return new Promise((resolve,reject)=>{
+      try{
+        chrome.runtime.sendMessage({type:'pos-protheus-monthly-extract-native',
+          action,environment,month,printer},result=>{
+          const e=chrome.runtime.lastError;
+          if(e){reject(new Error('Extrato mensal: helper nativo indisponivel: '+e.message));return;}
+          if(!result||result.ok!==true){reject(new Error(String(result&&result.error||'Falha no helper de extratos.')));return;}
+          resolve(result);
+        });
+      }catch(error){reject(error);}
+    });
+  }
+
+  async function runMonthlyBankStatementRoutine(item,routine) {
+    if(runningController){setDebugStatus('Outra rotina esta em execucao.');return;}
+    try {
+      if(chrome.runtime.getManifest().version!==EXTENSION_VERSION)throw new Error('Versao divergente');
+    } catch (_) {
+      setDebugStatus('Recarregue a extensao em edge://extensions e abra o Protheus novamente.');showDebugPanel();return;
+    }
+    const original=routine.label;
+    const env=protheusEnvironment;
+    const expectedHost=env==='corretora'?'erp-corretora.positiva.com.br':'erp.positiva.com.br';
+    if(!['corretora','administradora'].includes(env)||window.location.hostname!==expectedHost){
+      setDebugStatus('Extrato mensal: ambiente ADM/COR nao confirmado.');showDebugPanel();return;
+    }
+    const reference=new Date();
+    const expected=api.getMonthlyStatementPreviousPeriod(reference,env);
+    runningAbortOrigin='none';runningController=new AbortController();setCancelEnabled(true);
+    item.disabled=true;item.style.cursor='default';item.style.background='#eef6fb';
+    showDebugPanel();
+    let ownProtection=false,completed=false;
+    await diagnosticLogger.startRun({
+      version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),
+      userAgent:String(navigator.userAgent||''),extra:{href:String(window.location.href||''),
+        routine:'extrato-bancario-mensal',environment:env,stage:'prepare-confirm-print-and-save',
+        competence:expected.month,from:expected.from,to:expected.to,printRequested:true}
+    });
+    const status=(message)=>{item.textContent=message;setDebugStatus(message);
+      diagnosticLogger.log('STATUS',message,runtimeState());};
+    try{
+      status('EXTRATO MENSAL — '+expected.month+' | conferindo pasta de destino...');
+      const target=await callMonthlyStatementNative('prepare',env,expected.month);
+      diagnosticLogger.log('EXTRATO_MENSAL_PASTA','Pasta do periodo preparada.',{directory:target.directory,fileName:target.fileName});
+      await startBackgroundProtection();ownProtection=true;
+      const actions=makeSantanderCorActions(220,runningController.signal);
+      const result=await api.prepareMonthlyBankStatementParameters(document,env,{
+        signal:runningController.signal,referenceDate:reference,
+        onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+        onStatus:status,onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      const printed=await api.confirmAndPrintMonthlyBankStatement(document,env,{
+        signal:runningController.signal,referenceDate:reference,prepared:result,
+        onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,onStatus:status,
+        onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+      });
+      let nativeSaveTask=null,saved=null;
+      // O painel de debug fica sobre a regiao inferior direita (Imprimir).
+      // Ocultar apenas durante a etapa final, sem relaxar o hit-test do CDP.
+      const previousDebugDisplay=debugPanel.style.display;
+      debugPanel.style.display='none';
+      try {
+      await api.finalizeMonthlyStatementPrintDialog(document,env,{
+        signal:runningController.signal,printed,onTrustedClick:actions.click,onStatus:status,
+        onLog:(category,message,data)=>diagnosticLogger.log(category,message,data),
+        onBeforeFinalPrint:async(printer)=>{
+          status('EXTRATO MENSAL — preparando salvamento automático...');
+          // O helper monitora o dialogo de PDF do Windows ou Edge.
+          nativeSaveTask=callMonthlyStatementNative('save',env,expected.month,printer)
+            .then(result=>({ok:true,result}),error=>({ok:false,error}));
+          // Dar ao observador a oportunidade de iniciar antes de abrir o dialogo.
+          const early=await Promise.race([nativeSaveTask,new Promise(resolve=>setTimeout(()=>resolve(null),650))]);
+          if(early)throw early.ok?new Error('Extrato mensal: salvamento inesperado antes do clique.'):early.error;
+        }
+      });
+      if(!nativeSaveTask)throw new Error('Extrato mensal: salvamento nativo nao foi iniciado.');
+      status('EXTRATO MENSAL — salvando PDF em '+target.fileName+'...');
+      const completion=await nativeSaveTask;
+      if(!completion.ok)throw completion.error;
+      saved=completion.result;
+      } finally { debugPanel.style.display=previousDebugDisplay; }
+      diagnosticLogger.log('EXTRATO_MENSAL_PDF','PDF salvo e validado.',{path:saved.path,size:saved.size});
+      await diagnosticLogger.stopRun('concluida',{...printed,path:saved.path,size:saved.size});
+      status('PDF salvo: '+saved.path);
+      completed=true;
+    }catch(error){
+      if(runningController.signal.aborted){
+        status('Extrato mensal: rotina interrompida.');
+        await diagnosticLogger.stopRun('interrompida',{reason:runningAbortOrigin});
+      }else{
+        const message=String(error&&error.message||error);
+        status('ERRO: '+message);
+        diagnosticLogger.log('ERROR','Falha ao preparar o extrato mensal.',{message,stack:String(error&&error.stack||'').slice(0,3500)});
+        await diagnosticLogger.stopRun('erro',{message});
+      }
+    }finally{
+      if(ownProtection)try{await stopBackgroundProtection();}catch(_){}
+      runningController=null;runningAbortOrigin='none';setCancelEnabled(false);
+      item.textContent=original;item.disabled=false;item.style.cursor='pointer';
+      item.style.background='transparent';
+      closeMenu();
+      // Manter debug apenas se erro; no sucesso o comando de impressao ja foi enviado.
+      if(completed)hideDebugPanel();
+    }
+  }
+
   async function runIssCorretoraRoutine(item, routine, runOptions) {
     const displayOptions = api.getIssRunDisplayOptions(runOptions);
     const original = routine.label;
@@ -3620,6 +6202,21 @@
         const runOptions = await showSoomarRunOptions('Reembolso Plano Jorge');
         if (!runOptions) return;
         await runJorgeReimbursementRoutine(item, routine, runOptions);
+        return;
+      }
+      if (routine.id === 'extrato-bancario-mensal') {
+        await runMonthlyBankStatementRoutine(item,routine);
+        return;
+      }
+      if (routine.id === 'santander-adm') {
+        const options=await showSantanderAdmRunOptions();
+        if(options)await runSantanderAdmRoutine(item,routine,options);
+        return;
+      }
+      if (routine.id === 'santander-cor') {
+        const runOptions = await showSantanderCorRunOptions();
+        if (!runOptions) return;
+        await runSantanderCorRoutine(item, routine, runOptions);
         return;
       }
       if (routine.id === 'iss-corretora') {

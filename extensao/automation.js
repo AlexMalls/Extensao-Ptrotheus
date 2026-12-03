@@ -181,10 +181,1665 @@
       { id: 'emissao-comissoes', label: 'Emissão de comissões', environment: 'administradora' },
       { id: 'soomar-despesas', label: 'Soomar – Despesas', environment: 'corretora' },
       { id: 'reembolso-plano-jorge', label: 'Reembolso Plano Jorge', environment: 'corretora' },
-      { id: 'iss-corretora', label: 'ISS Corretora', environment: 'corretora' }
+      { id: 'iss-corretora', label: 'ISS Corretora', environment: 'corretora' },
+      { id: 'santander-cor', label: 'Conciliação Santander – Corretora', environment: 'corretora' },
+      { id: 'santander-adm', label: 'Conciliação Santander – Administradora', environment: 'administradora' },
+      { id: 'extrato-bancario-mensal', label: 'Extrato Bancário Mensal – Imprimir mês anterior', environment: 'corretora' },
+      { id: 'extrato-bancario-mensal', label: 'Extrato Bancário Mensal – Imprimir mês anterior', environment: 'administradora' }
     ];
     if (environment == null || environment === '') return all;
     return all.filter((routine) => routine.environment === environment);
+  }
+
+  function validateSantanderPaymentsReport(source) {
+    const environment=source && source.environment;
+    if (!source || source.ok !== true || !['COR','ADM'].includes(environment) || source.bank !== 'Santander')
+      throw new Error('Conciliação Santander: origem do extrato não confirmada.');
+    const fileName = String(source.fileName || '');
+    const fileMatch = new RegExp('^Extrato\\s+'+environment+'\\s*-\\s*(\\d{1,2})\\s*-\\s*Pagamentos\\.xlsx$', 'i').exec(fileName);
+    if (!fileMatch) throw new Error('Conciliação Santander COR: nome do Excel inesperado.');
+    const dateText = String(source.paymentDate || '');
+    const dateMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateText);
+    if (!dateMatch || Number(fileMatch[1]) !== Number(dateMatch[1]))
+      throw new Error('Conciliação Santander COR: data do extrato diverge do nome.');
+    const date = new Date(Number(dateMatch[3]), Number(dateMatch[2]) - 1, Number(dateMatch[1]));
+    if (Number.isNaN(date.getTime()) || date.getDate() !== Number(dateMatch[1]) ||
+        date.getMonth() !== Number(dateMatch[2]) - 1 || date.getFullYear() !== Number(dateMatch[3]))
+      throw new Error('Conciliação Santander COR: data de pagamento inválida.');
+    const rows = source.rows;
+    if (!Array.isArray(rows)) throw new Error('Conciliação Santander COR: linhas efetivadas ausentes.');
+    let total = 0;
+    for (const row of rows) {
+      if (!row || row.paymentDate !== dateText || !/^efetivado$/i.test(String(row.situation || '').trim()) ||
+          !String(row.beneficiary || '').trim() || !Number.isSafeInteger(row.valueCents) || row.valueCents <= 0 ||
+          !Number.isSafeInteger(row.rowNumber) || row.rowNumber < 2)
+        throw new Error('Conciliação Santander COR: linha inválida ou não efetivada.');
+      total += row.valueCents; // registros repetidos são pagamentos independentes.
+      if (!Number.isSafeInteger(total)) throw new Error('Conciliação Santander COR: soma fora do limite de segurança.');
+    }
+    if (!Number.isSafeInteger(source.totalCents) || source.totalCents !== total ||
+        source.effectiveCount !== rows.length ||
+        !Number.isSafeInteger(source.totalRows) || source.totalRows < rows.length ||
+        source.ignoredCount !== source.totalRows - rows.length)
+      throw new Error('Conciliação Santander COR: resumo do arquivo inconsistente.');
+    return { ...source, rows: rows.map((row) => ({ ...row })), effectiveCount: rows.length, totalCents: total };
+  }
+
+  function validateSantanderCorReport(source) {
+    if(source?.environment!=='COR')throw new Error('Santander COR: somente arquivos da Corretora.');
+    return validateSantanderPaymentsReport(source);
+  }
+  function validateSantanderAdmReport(source) {
+    if(source?.environment!=='ADM')throw new Error('Santander ADM: somente arquivos da Administradora.');
+    return validateSantanderPaymentsReport(source);
+  }
+
+  // Movimento bancário Santander: correspondência por histórico, nunca por cor da célula.
+  // Os modelos iniciais seguem a aba "Modelo" e as categorias do VBA antigo.
+  function getSantanderBankDefaultModels() {
+    const template = (id, history, category, source, destination, alias, mode) => ({
+      id, history, category, sourceBank: source[0], sourceAgency: source[1], sourceAccount: source[2],
+      sourceNature: source[3], targetBank: destination[0], targetAgency: destination[1],
+      targetAccount: destination[2], targetNature: destination[3], alias,
+      matchMode: mode || 'todos'
+    });
+    const santander = ['033','4268','13005212','30201'];
+    const contaMax = ['APL','4268','13005212','30202'];
+    const iugu = ['IUG','00001','0000000001','30101'];
+    const semConta = ['','','',''];
+    const destinoTarifa = ['033','4268','13005212','30105'];
+    return [
+      template('contamax-aplica','APLICACAO CONTAMAX','movimento',santander,contaMax,'APLICACAO CONTAMAX','primeiro'),
+      template('contamax-resgata','RESGATE CONTAMAX AUTOMATICO','movimento',contaMax,['033','4268','13005212','30202'],'RESGATE CONTAMAX','primeiro'),
+      template('iugu-pix','PIX RECEBIDO  28929873000100','movimento',iugu,['033','4268','13005212','30101'],'IUGU'),
+      template('iugu-ted','TED RECEBIDA  TRANSFERENCIA ENTRE CONTA','movimento',iugu,['033','4268','13005212','30101'],'IUGU'),
+      template('tar-ted','TAR EMISSAO TED CIP PGTO FORNEC','tarifa',semConta,destinoTarifa,'TAR EMISSAO TED CIP PGTO FORNEC'),
+      template('tar-pix-outra','TAR PIX PGTO FORNEC - OUTRA INST','tarifa',semConta,destinoTarifa,'TAR PIX PGTO FORNEC - OUTRA INST'),
+      template('tar-pix-mesma','TAR PIX PGTO FORNEC - MESMA INST','tarifa',semConta,destinoTarifa,'TAR PIX PGTO FORNEC - MESMA INST'),
+      template('tar-mensal','TARIFA MENSALIDADE PACOTE SERVICOS*','tarifa',semConta,destinoTarifa,'TARIFA MENSALIDADE PACOTE SERVICOS'),
+      template('com-sul','PIX RECEBIDO  01685053000156','comissao',semConta,semConta,'SulAmerica'),
+      template('com-bra','TED RECEBIDA  92693118000160','comissao',semConta,semConta,'Bradesco'),
+      template('com-porto','PIX RECEBIDO  04540010000170','comissao',semConta,semConta,'Porto Seguro'),
+      template('com-odonto','TED RECEBIDA  58119199000151','comissao',semConta,semConta,'OdontoPrev')
+    ];
+  }
+
+
+  // Modelos ADM extraidos da aba Modelo enviada pelo usuario (A:H, linha 3 a 28).
+  function getSantanderAdmDefaultModels() {
+    const tpl=(id,history,category,origin,dest,alias,matchMode='todos')=>({
+      id,history,category,sourceBank:origin[0],sourceAgency:origin[1],sourceAccount:origin[2],
+      sourceNature:origin[3],targetBank:dest[0],targetAgency:dest[1],targetAccount:dest[2],
+      targetNature:dest[3],alias:alias||history,matchMode
+    });
+    const banco=['033','3409','13065321','30201'];
+    const maxAp=['MAX','3409','13065321','30201'];
+    const maxRes=['MAX','3409','13065321','30202'];
+    const resgate=['033','3409','13065321','30202'];
+    const iugu=['IUG','00001','0000000001','30101'];
+    const iuguDest=['033','3409','13065321','30101'];
+    const empty=['','','',''];
+    const taxa=['033','3409','13065321','30105'];
+    const tarifa=(id,h,prefix=false,tarPrefix=false)=>({ ...tpl(id,h,'tarifa',empty,taxa,h,'prefixo'),
+      // VBA Analisa_Pagamento usa Like NomePagamentoBase & "*" em TODAS as tarifas.
+      // Quatro historicos de periodo recebem "TAR " antes do texto completo.
+      prefixAliasWithTar:tarPrefix
+    });
+    return [
+      tpl('adm-contamax-aplica','APLICACAO CONTAMAX','movimento',banco,maxAp,'APLICACAO CONTAMAX','primeiro'),
+      tpl('adm-cdb-aplica','APLICACAO CDB/RDB','movimento',banco,maxAp,'APLICACAO CDB/RDB','primeiro'),
+      tpl('adm-cdb-resgata','RESGATE CDB/RDB','movimento',maxRes,resgate,'RESGATE CDB/RDB','somar'),
+      tpl('adm-iugu-pix','PIX RECEBIDO  25006061000197','movimento',iugu,iuguDest,'IUGU'),
+      tpl('adm-contamax-resgata','RESGATE CONTAMAX AUTOMATICO','movimento',maxRes,resgate,'RESGATE CONTAMAX','primeiro'),
+      tarifa('adm-tar-ted','TAR EMISSAO TED CIP PGTO FORNEC'),
+      tarifa('adm-tar-pix','TAR PIX PGTO FORNEC - OUTRA INST'),
+      tarifa('adm-tar-reg','TAR REG TIT COB RAPIDA SIMP-ELETR'),
+      tarifa('adm-tar-debito','TAR DEBITO AUTOMATICO EFETIVADO'),
+      tarifa('adm-tar-baixa','TAR BAIXA COB SIMPLES-ELETRONICA'),
+      tarifa('adm-tar-manu-tit','TARIFA MANUTENCAO TIT VENCIDO'),
+      tarifa('adm-tar-manu-cc','TARIFA MANUTENCAO CONTA CORRENTE'),
+      tarifa('adm-tar-extrato','TARIFA EXTRATO INTELIGENTE'),
+      tarifa('adm-iof-adicional','IOF ADICIONAL - AUTOMATICO PERIODO:',true,true),
+      tarifa('adm-iof-operacoes','IOF IMPOSTO OPERACOES FINANCEIRAS PERIODO:',true,true),
+      tarifa('adm-tar-rejeitado','TARIFA DE DEB AUTOM REJEITADO'),
+      tpl('adm-transfer-xp','TRANSF XP','movimento',banco,['102','0001','1141781','30201'],'TRANSF XP','todos'),
+      tarifa('adm-multa','MULTA MORATORIA - ATRASO PERIODO:',true,true),
+      tarifa('adm-juros','JUROS ADIANTAMENTO A DEPOSITANTES PERIODO:',true,true),
+      tarifa('adm-tar-adiantamento','TARIFA ADIANTAMENTO DEPOSITANTE'),
+      tpl('adm-iugu-ted','TED RECEBIDA TRANSFERENCIA ENTRE CONTA','movimento',iugu,iuguDest,'IUGU'),
+      tarifa('adm-tar-liq-compe','TAR LIQ COB COM REG COMPE'),
+      tarifa('adm-tar-liq-caixa','TAR LIQ COB COM REG CAIXA CH'),
+      tarifa('adm-tar-liq-auto','TAR LIQ COB COM REG AUTO ATEND')
+    ];
+  }
+
+  function normalizeSantanderBankHistory(value) {
+    return String(value == null ? '' : value).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+      .toUpperCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function validateSantanderBankModels(models) {
+    if (!Array.isArray(models) || models.length > 200) throw new Error('Movimento Bancário: cadastro de modelos inválido.');
+    const allowed = new Set(['movimento','tarifa','comissao']);
+    const keys = ['sourceBank','sourceAgency','sourceAccount','sourceNature','targetBank','targetAgency','targetAccount','targetNature'];
+    const seen = new Set();
+    return models.map((source, index) => {
+      const row = source && typeof source === 'object' ? source : {};
+      const id = String(row.id || '').trim();
+      const history = String(row.history || '').trim();
+      const category = String(row.category || 'movimento').trim().toLowerCase();
+      const alias = String(row.alias || history).trim();
+      const matchMode = String(row.matchMode || 'todos').trim().toLowerCase();
+      if (!id || id.length > 100 || !history || history.length > 220 || !alias || alias.length > 180 ||
+          !allowed.has(category) || !['todos','primeiro','prefixo','somar'].includes(matchMode) || seen.has(id))
+        throw new Error('Movimento Bancário: modelo inválido ou duplicado na linha ' + (index + 1) + '.');
+      seen.add(id);
+      const model = { id, history, category, alias, matchMode };
+      if (row.prefixAliasWithTar === true) model.prefixAliasWithTar=true;
+      for (const key of keys) {
+        model[key] = String(row[key] || '').trim();
+        if (model[key].length > 40 || !/^[A-Za-z0-9._-]*$/.test(model[key]))
+          throw new Error('Movimento Bancário: conta/natureza inválida no modelo ' + history + '.');
+      }
+      return model;
+    });
+  }
+
+  function validateSantanderBankStatement(source) {
+    if (!source || source.ok !== true || !['COR','ADM'].includes(source.environment) || source.bank !== 'Santander')
+      throw new Error('Movimento Bancário: extrato COR/ADM não confirmado.');
+    const environment=source.environment;
+    const match = new RegExp('^Extrato\\s+'+environment+'\\s*-\\s*(\\d{1,2})\\.xlsx$','i').exec(String(source.fileName || ''));
+    const dateText = String(source.statementDate || '');
+    const date = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateText);
+    if (!match || !date || +match[1] !== +date[1])
+      throw new Error('Movimento Bancário: data do extrato diverge do nome.');
+    const nativeDate = new Date(+date[3], +date[2] - 1, +date[1]);
+    if (nativeDate.getDate() !== +date[1] || nativeDate.getMonth() !== +date[2] - 1 || nativeDate.getFullYear() !== +date[3])
+      throw new Error('Movimento Bancário: data inválida.');
+    if (!Array.isArray(source.rows) || source.rows.length === 0 || source.rows.length > 20000)
+      throw new Error('Movimento Bancário: linhas do extrato não encontradas.');
+    const seen = new Set();
+    const rows = source.rows.map((row) => {
+      if (!row || !Number.isSafeInteger(row.rowNumber) || row.rowNumber < 4 || seen.has(row.rowNumber) ||
+          !Number.isSafeInteger(row.valueCents) || row.valueCents === 0 ||
+          String(row.date || '') !== dateText || !String(row.history || '').trim())
+        throw new Error('Movimento Bancário: lançamento inválido no extrato.');
+      seen.add(row.rowNumber);
+      return { ...row, history: String(row.history).trim() };
+    });
+    if (source.totalRows !== rows.length) throw new Error('Movimento Bancário: contagem de lançamentos diverge.');
+    return { ...source, rows };
+  }
+
+  function correlateSantanderBankStatement(source, models) {
+    const report = validateSantanderBankStatement(source);
+    const rules = validateSantanderBankModels(models);
+    const adm=report.environment==='ADM';
+    // ADM aplica a mesma ordem do VBA, inclusive agrupamento dos resgates CDB/RDB.
+    let sourceRows=report.rows;
+    if(adm){
+      const grouped=[], sumEntries=[];
+      for(const row of report.rows){
+        const key=normalizeSantanderBankHistory(row.history);
+        if(key==='RESGATE CDB/RDB') sumEntries.push(row);
+        else grouped.push(row);
+      }
+      if(sumEntries.length){
+        const sign=Math.sign(sumEntries[0].valueCents);
+        if(sumEntries.some(r=>Math.sign(r.valueCents)!==sign))
+          throw new Error('ADM: resgates CDB/RDB com sinais diferentes; confira o extrato.');
+        const cents=sumEntries.reduce((n,r)=>n+r.valueCents,0);
+        if(!Number.isSafeInteger(cents)||!cents)throw new Error('ADM: soma de resgates CDB/RDB inválida.');
+        grouped.push({...sumEntries[0],valueCents:cents,sourceRows:sumEntries.map(r=>r.rowNumber)});
+      }
+      sourceRows=grouped.sort((a,b)=>a.rowNumber-b.rowNumber);
+    }
+    const byHistory = new Map();
+    for (const rule of rules) {
+      const key = normalizeSantanderBankHistory(rule.history);
+      if (!byHistory.has(key)) byHistory.set(key, []);
+      byHistory.get(key).push(rule);
+    }
+    const historyUses = new Map();
+    let iuguCount = 0;
+    // Ordem VBA ADM: primeiro TODOS os PIX IUGU; depois TODOS os TED IUGU.
+    // Mesmo que o extrato misture as linhas, os documentos seguem essa ordem.
+    const iuguDocs=new Map();
+    if(adm){
+      const iuguRows=report.rows.filter(row=>
+        normalizeSantanderBankHistory(row.history)==='PIX RECEBIDO 25006061000197')
+        .concat(report.rows.filter(row=>
+          normalizeSantanderBankHistory(row.history)==='TED RECEBIDA TRANSFERENCIA ENTRE CONTA'));
+      const docBase=report.statementDate.slice(6)+report.statementDate.slice(3,5)+report.statementDate.slice(0,2);
+      iuguRows.forEach((row,index)=>iuguDocs.set(row.rowNumber,index===0?docBase:docBase+(index-1)));
+    }
+    const result = sourceRows.map((row) => {
+      const key = normalizeSantanderBankHistory(row.history);
+      const xp=adm && key.startsWith('PGTO A FORNECEDORES TED') && Math.abs(row.valueCents)>50000000;
+      // prefixo VBA so para tarifas com periodo variavel (sem colidir com regra exata).
+      // Regras com * final aceitam sufixos variáveis (mês, data, período),
+      // tanto na COR quanto na ADM. O seletor "Histórico começa com..."
+      // também funciona para os dois ambientes, mesmo sem asterisco.
+      // A regra exata, quando presente, tem preferência e não gera conflito
+      // artificial com um modelo de prefixo para o mesmo histórico.
+      const exact=(byHistory.get(key)||[]).filter(r=>
+        (!adm||r.id!=='adm-transfer-xp') && !/\*\s*$/.test(r.history));
+      const prefixMatches=rules.filter(r=>{
+        if(adm&&r.id==='adm-transfer-xp')return false;
+        const wildcard=/\*\s*$/.test(r.history);
+        if(!wildcard&&r.matchMode!=='prefixo')return false;
+        const prefix=normalizeSantanderBankHistory(wildcard?
+          r.history.replace(/\*\s*$/, ''):r.history);
+        return prefix.length>0 && key.startsWith(prefix);
+      });
+      const matches=xp?rules.filter(r=>r.id==='adm-transfer-xp'):
+        (exact.length?exact:prefixMatches);
+      if (!matches.length) return { ...row, status: 'sem-modelo', category: '', model: null, documentNumber: '' };
+      if (matches.length > 1) return { ...row, status: 'conflito', category: '', model: null, documentNumber: '' };
+      const model = matches[0];
+      const used = historyUses.get(model.id) || 0;
+      historyUses.set(model.id, used + 1);
+      if (['primeiro','somar'].includes(model.matchMode) && used > 0)
+        return { ...row, status: 'repeticao', category: model.category, model, documentNumber: '' };
+      if (adm && model.category==='comissao')
+        throw new Error('ADM: comissão detectada em regra não permitida.');
+      if (model.category === 'comissao')
+        return { ...row, status: 'comissao', category: model.category, model, documentNumber: '' };
+      const baseDoc = report.statementDate.slice(6) + report.statementDate.slice(3,5) + report.statementDate.slice(0,2);
+      // Mantém a numeração especial do VBA para múltiplas movimentações IUGU.
+      const documentNumber = model.alias.toUpperCase() === 'IUGU'
+        ? (adm ? iuguDocs.get(row.rowNumber) : (iuguCount++ === 0 ? baseDoc : baseDoc + (iuguCount - 2))) :
+        (adm && model.id==='adm-contamax-aplica' &&
+          report.rows.some(x=>normalizeSantanderBankHistory(x.history)==='APLICACAO CDB/RDB')
+          ?baseDoc+'0':baseDoc);
+      const autoAlias=adm && model.category==='tarifa' &&
+        normalizeSantanderBankHistory(model.alias)===normalizeSantanderBankHistory(model.history);
+      const adjusted=autoAlias ? {...model,alias:(model.prefixAliasWithTar?'TAR ':'')+
+        String(row.history).trim()} : model;
+      return { ...row, status: 'identificado', category: model.category, model:adjusted, documentNumber };
+    });
+    const identified = result.filter((row) => row.status === 'identificado');
+    return {
+      ...report, entries: result, identified,
+      summary: {
+        total: result.length, identified: identified.length,
+        movimentos: identified.filter((r) => r.category === 'movimento').length,
+        tarifas: identified.filter((r) => r.category === 'tarifa').length,
+        comissoes: result.filter((r) => r.status === 'comissao').length,
+        semModelo: result.filter((r) => r.status === 'sem-modelo').length,
+        conflitos: result.filter((r) => r.status === 'conflito').length,
+        repeticoes: result.filter((r) => r.status === 'repeticao').length,
+        totalEntradasCents: identified.filter((r) => r.valueCents > 0).reduce((a,r)=>a+r.valueCents,0),
+        totalSaidasCents: identified.filter((r) => r.valueCents < 0).reduce((a,r)=>a+Math.abs(r.valueCents),0)
+      }
+    };
+  }
+
+  // Prévia FINAL: comissões são informativas, nunca viram movimentações do ERP.
+  // O nome exibido vem do apelido configurável do modelo de histórico.
+  function getSantanderCorCommissionRows(report) {
+    if (!report || !Array.isArray(report.entries))
+      throw new Error('Comissões COR: prévia bancária não foi analisada.');
+    return report.entries.filter((row) => row && row.status === 'comissao' &&
+      row.category === 'comissao' && row.model && row.model.category === 'comissao' &&
+      Number.isSafeInteger(row.valueCents) && row.valueCents !== 0 &&
+      /^\d{2}\/\d{2}\/\d{4}$/.test(String(row.date || '')))
+      .map((row) => ({date:row.date, rowNumber:row.rowNumber,
+        insurer:String(row.model.alias || '').trim(),valueCents:row.valueCents}));
+  }
+
+  function formatSantanderCorCommissionsForTeams(report) {
+    const rows = getSantanderCorCommissionRows(report);
+    if (!rows.length) return '';
+    const money = (cents) => {
+      const value=Math.abs(cents);
+      const reais=String(Math.floor(value/100)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+      return (cents<0?'-R$ ':'R$ ')+reais+','+String(value%100).padStart(2,'0');
+    };
+    return 'Comissões:\n'+rows.map((row)=>row.date.slice(0,5)+' - '+row.insurer+
+      ' '+money(row.valueCents)).join('\n');
+  }
+
+  // Cadastro independente dos lançamentos de mútuo ADM → COR.
+  // Os campos da ficha (E1_*) podem mudar no cadastro sem alterar as regras do movimento bancário.
+  function getSantanderReceivablesMutuoDefaultModel() {
+    return {prefix:'MUT', type:'TF', nature:'40204', customer:'000001',
+      history:'MUTUO - RECEBIMENTO ADM'};
+  }
+
+  function validateSantanderReceivablesMutuoModel(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Contas a Receber: configuração do mútuo inválida.');
+    const limits={prefix:3,type:3,nature:10,customer:6,history:200};
+    const result={};
+    for(const [name,max] of Object.entries(limits)) {
+      const text=String(value[name] == null ? '' : value[name]).trim();
+      if(!text || text.length>max || /[\r\n\t]/.test(text))
+        throw new Error('Contas a Receber: campo '+name+' do modelo é inválido.');
+      result[name]=text;
+    }
+    if(!/^[A-Z0-9]{1,3}$/.test(result.prefix.toUpperCase()) ||
+       !/^[A-Z0-9]{1,3}$/.test(result.type.toUpperCase()) ||
+       !/^\d{1,10}$/.test(result.nature) || !/^\d{1,6}$/.test(result.customer))
+      throw new Error('Contas a Receber: prefixo, tipo, natureza ou cliente incorretos.');
+    return {...result,prefix:result.prefix.toUpperCase(),type:result.type.toUpperCase()};
+  }
+
+  // Identificadores semânticos da ficha de inclusão do Protheus (não confiar no COMP dinâmico).
+  const SANTANDER_RECEIVABLE_MUTUO_FIELDS = Object.freeze([
+    ['E1_PREFIXO','prefix'],['E1_NUM','number'],['E1_TIPO','type'],
+    ['E1_NATUREZ','nature'],['E1_CLIENTE','customer'],
+    ['E1_VENCTO','due'],['E1_VENCREA','realDue'],
+    ['E1_VALOR','valueCents'],['E1_HIST','history']
+  ]);
+
+  function planSantanderReceivablesMutuoDraft(receipt, referenceDate, model) {
+    const match=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(referenceDate||''));
+    const date=match&&parseSantanderProtheusBaseDate(referenceDate);
+    if(!date || date!==referenceDate || !receipt ||
+       receipt.classification!=='POSSIVEL_MUTUO' || receipt.date!==date ||
+       receipt.cnpj!=='25006061000197' ||
+       !Number.isSafeInteger(receipt.valueCents) || receipt.valueCents<=0)
+      throw new Error('Contas a Receber: mútuo, data ou valor do Santander inválido; inclusão bloqueada.');
+    const defaults=validateSantanderReceivablesMutuoModel(model);
+    return {date,number:match[3]+match[2]+match[1],valueCents:receipt.valueCents,
+      rowNumber:receipt.rowNumber,model:defaults,
+      fields:{E1_PREFIXO:defaults.prefix,E1_NUM:match[3]+match[2]+match[1],
+        E1_TIPO:defaults.type,E1_NATUREZ:defaults.nature,E1_CLIENTE:defaults.customer,
+        E1_VENCTO:date,E1_VENCREA:date,E1_VALOR:receipt.valueCents,E1_HIST:defaults.history}};
+  }
+
+  // A ficha Incluir usa um WA-DIALOG de tela inteira. Diferentemente dos
+  // diálogos de aviso, o retângulo do WA-DIALOG pode ser reportado como inativo
+  // mesmo quando os WA-TEXT-INPUT estão na tela e aceitam cliques. Identificar
+  // a ficha pelo campo REAL e pelos nove nomes E1_*, não pela geometria da janela.
+  function inspectSantanderReceivablesIncludeForm(doc) {
+    const source=doc||document;
+    const candidates=[];
+    const diagnostics=[];
+    const seen=new Set();
+    for(const root of collectRoots(source)) {
+      let prefixes=[];
+      try { prefixes=Array.from(root.querySelectorAll('wa-text-input[name="M->E1_PREFIXO"]')); }
+      catch (_) { continue; }
+      for(const prefix of prefixes) {
+        if(seen.has(prefix))continue;
+        seen.add(prefix);
+        let ancestor=prefix,dialog=null;
+        for(let depth=0;ancestor&&depth<60;depth++) {
+          if(String(ancestor.tagName||'').toUpperCase()==='WA-DIALOG') {
+            dialog=ancestor;
+            break;
+          }
+          ancestor=getComposedParentForState(ancestor);
+        }
+        if(!dialog) { diagnostics.push({reason:'sem-dialogo-ancestral'});continue; }
+        const missing=SANTANDER_RECEIVABLE_MUTUO_FIELDS.filter(([name])=>{
+          try { return dialog.querySelectorAll('wa-text-input[name="M->'+name+'"]').length!==1; }
+          catch (_) { return true; }
+        }).map(([name])=>name);
+        let rect=null,viewport=false,styleVisible=true;
+        try { rect=prefix.getBoundingClientRect(); } catch (_) {}
+        if(rect&&rect.width>0&&rect.height>0) {
+          const view=prefix.ownerDocument&&prefix.ownerDocument.defaultView;
+          viewport=!view||((!Number.isFinite(view.innerWidth)||rect.left<view.innerWidth)&&
+            (!Number.isFinite(view.innerHeight)||rect.top<view.innerHeight)&&
+            rect.right>0&&rect.bottom>0);
+        }
+        try {
+          const view=prefix.ownerDocument&&prefix.ownerDocument.defaultView;
+          const style=view&&view.getComputedStyle&&view.getComputedStyle(prefix);
+          if(style&&(style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'))
+            styleVisible=false;
+        } catch (_) {}
+        const opened=!!(dialog.hasAttribute&&dialog.hasAttribute('opened'));
+        const ready=opened&&viewport&&styleVisible&&missing.length===0&&
+          !isControlLocked(prefix);
+        diagnostics.push({dialogId:dialog.id||'',opened,viewport,styleVisible,
+          missing,ready,fieldCount:SANTANDER_RECEIVABLE_MUTUO_FIELDS.length});
+        if(ready&&!candidates.includes(dialog))candidates.push(dialog);
+      }
+    }
+    // Nunca selecionar arbitrariamente entre duas fichas abertas.
+    return {dialog:candidates.length===1?candidates[0]:null,
+      candidateCount:candidates.length,prefixCount:seen.size,diagnostics};
+  }
+
+  function findSantanderReceivablesIncludeDialog(doc) {
+    return inspectSantanderReceivablesIncludeForm(doc).dialog;
+  }
+
+  function findSantanderReceivablesMutuoField(dialog,name) {
+    if(!dialog || !SANTANDER_RECEIVABLE_MUTUO_FIELDS.some(([field])=>field===name)) return null;
+    const controls=Array.from(dialog.querySelectorAll('wa-text-input[name="M->'+name+'"]'))
+      .filter(el=>String(el.getAttribute('data-advpl')||'').toLowerCase()==='tget');
+    return controls.length===1?controls[0]:null;
+  }
+
+  function getSantanderReceivablesMutuoDraftDifferences(plan,dialog) {
+    if(!dialog || !plan) return SANTANDER_RECEIVABLE_MUTUO_FIELDS.map(([name])=>name);
+    return SANTANDER_RECEIVABLE_MUTUO_FIELDS.map(([name])=>name).filter(name=>{
+      const control=findSantanderReceivablesMutuoField(dialog,name);
+      if(!control)return true;
+      const value=readIssSettlementFieldValue(control);
+      return name==='E1_VALOR' ? parseSantanderSettlementFieldCents(value)!==plan.valueCents :
+        value!==String(plan.fields[name]);
+    });
+  }
+
+  // Corrigir divergências somente na ficha Incluir, ANTES de qualquer Salvar.
+  // Após um foco perdido (ex.: E1_HIST), relê o campo real e tenta de novo,
+  // reacquirindo o componente. Cada campo possui no máximo três tentativas.
+  async function prepareSantanderReceivablesMutuoDraft(doc,receipt,referenceDate,model,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick,text=opts.onTrustedText,key=opts.onTrustedKey;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=opts.onLog;
+    if([click,text,key].some(fn=>typeof fn!=='function'))
+      throw new Error('Contas a Receber: comandos confiáveis indisponíveis.');
+    const plan=planSantanderReceivablesMutuoDraft(receipt,referenceDate,model);
+    if(!await waitForStableCondition(()=>!!findSantanderReceivablesIncludeDialog(source),10000,100,250,signal))
+      throw new Error('Contas a Receber: ficha Incluir não carregou os 9 campos obrigatórios.');
+    const dialog=()=>findSantanderReceivablesIncludeDialog(source);
+    const field=(name)=>findSantanderReceivablesMutuoField(dialog(),name);
+    const differences=()=>getSantanderReceivablesMutuoDraftDifferences(plan,dialog());
+    const corrected=new Set(),attempts=new Map();
+    const maxAttempts=3;
+    const correctField=async(name)=>{
+      if(!differences().includes(name))return;
+      const expected=plan.fields[name];
+      while(differences().includes(name)){
+        throwIfAborted(signal);
+        const attempt=(attempts.get(name)||0)+1;
+        if(attempt>maxAttempts)
+          throw new Error('Contas a Receber: '+name+' ainda divergente após '+maxAttempts+
+            ' tentativas; nenhum registro salvo.');
+        attempts.set(name,attempt);
+        if(attempt>1){
+          onStatus('CONTAS A RECEBER — corrigindo '+name+' (tentativa '+attempt+'/'+maxAttempts+')...');
+          emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_FIELD_RETRY',
+            'Campo divergente; reacquirindo campo e corrigindo sem salvar.',
+            {field:name,attempt,maxAttempts,rowNumber:plan.rowNumber});
+          await abortableSleep(220,signal);
+        }
+        const ready=await waitForCondition(()=>!!dialog()&&
+          !!field(name)&&isIssControlReady(field(name)),2500,80,signal);
+        if(!ready)throw new Error('Contas a Receber: campo '+name+
+          ' desapareceu ou ficou bloqueado; nenhum registro salvo.');
+        if(!differences().includes(name))break;
+        const control=field(name);
+        try{
+          if(name==='E1_VENCTO' || name==='E1_VENCREA'){
+            await dispatchIssFilterDateControl(control,plan.date,{
+              signal,onTrustedClick:click,onTrustedKey:key,onLog,resolveControl:()=>field(name)});
+          }else if(name==='E1_VALOR'){
+            const amount=(plan.valueCents/100).toFixed(2).replace('.',',');
+            if(await Promise.resolve(click(control)) && focusIssFilterTextControl(control)){
+              await Promise.resolve(text(amount,control));
+              const current=field(name);
+              if(current && hasIssInputFocus(current))await Promise.resolve(key('Tab',current));
+            }
+          }else{
+            await dispatchIssFilterTextControl(control,String(expected),{
+              signal,onTrustedClick:click,onTrustedText:text,onLog,resolveControl:()=>field(name)});
+            const current=field(name);
+            if(current && hasIssInputFocus(current))await Promise.resolve(key('Tab',current));
+          }
+        }catch(error){
+          throwIfAborted(signal);
+          // Recuperar apenas desencontro de foco/input. Falhas diferentes
+          // continuam interrompendo a operação para não editar outra tela.
+          if(!/ISS_INPUT_GUARD|focus-mismatch|input.*foco/i.test(String(error&&error.message||'')))throw error;
+          emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_FIELD_FOCUS_LOST',
+            'O Protheus mudou o foco durante a digitação; validando antes de tentar novamente.',
+            {field:name,attempt,reason:String(error&&error.message||error)});
+        }
+        // Mesmo quando o envio retorna false, o Protheus pode ter aceitado
+        // o valor antes de trocar o foco; a confirmação é pela leitura real.
+        const accepted=await waitForStableCondition(()=>!differences().includes(name),
+          900,75,170,signal);
+        if(accepted){
+          corrected.add(name);
+          emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_DRAFT_FIELD',
+            'Campo do mútuo preenchido e validado.',
+            {field:name,rowNumber:plan.rowNumber,attempt});
+          break;
+        }
+      }
+    };
+    onStatus('CONTAS A RECEBER — preenchendo e conferindo mútuo da linha '+plan.rowNumber+' (sem salvar)...');
+    for(const [name] of SANTANDER_RECEIVABLE_MUTUO_FIELDS)await correctField(name);
+    // Campos dependentes podem mudar após o Tab de um campo posterior.
+    // Repassar a ficha e corrigir apenas os valores que voltaram a divergir.
+    for(let pass=1;pass<=3;pass++){
+      throwIfAborted(signal);
+      await abortableSleep(120,signal);
+      const changed=differences();
+      if(!changed.length)break;
+      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_RECHECK',
+        'Conferência identificou divergências; corrigindo campos antes de salvar.',
+        {pass,fields:changed,rowNumber:plan.rowNumber});
+      for(const name of changed)await correctField(name);
+    }
+    const remaining=differences();
+    if(remaining.length)throw new Error('Contas a Receber: conferência final divergente ('+
+      remaining.join(', ')+'); Salvar não acionado.');
+    emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_DRAFT_READY',
+      'Nove campos do mútuo conferidos; nenhuma gravação automática.',
+      {rowNumber:plan.rowNumber,number:plan.number,valueCents:plan.valueCents,
+        date:plan.date,checked:SANTANDER_RECEIVABLE_MUTUO_FIELDS.length,
+        filled:Array.from(corrected),attempts:Object.fromEntries(attempts),saved:false});
+    onStatus('CONTAS A RECEBER — mútuo preenchido e conferido; confira a ficha. Nenhum título salvo.');
+    return {ok:true,saved:false,rowNumber:plan.rowNumber,number:plan.number,
+      valueCents:plan.valueCents,fieldsChecked:SANTANDER_RECEIVABLE_MUTUO_FIELDS.length};
+  }
+
+  // Salvar é clicado UMA vez. O Protheus desmonta a ficha por alguns segundos
+  // e depois recria o formulário zerado. A ausência TEMPORÁRIA de E1_PREFIXO
+  // NÃO é falha nem confirmação da gravação: aguardar o campo REAPARECER vazio.
+  // A verificação ocorre a cada 2s e não repete Salvar em hipótese alguma.
+  async function saveSantanderReceivablesMutuoDraft(doc,receipt,referenceDate,model,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick;
+    if(typeof click!=='function')throw new Error('Contas a Receber: clique confiável indisponível.');
+    const plan=planSantanderReceivablesMutuoDraft(receipt,referenceDate,model);
+    const getDialog=()=>findSantanderReceivablesIncludeDialog(source);
+    let dialog=getDialog();
+    if(dialog && getSantanderReceivablesMutuoDraftDifferences(plan,dialog).length){
+      emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_PRESAVE_REPAIR',
+        'Campo alterado desde o preenchimento; corrigindo antes do Salvar.',
+        {fields:getSantanderReceivablesMutuoDraftDifferences(plan,dialog)});
+      await prepareSantanderReceivablesMutuoDraft(source,receipt,referenceDate,model,opts);
+      dialog=getDialog();
+    }
+    if(!dialog || getSantanderReceivablesMutuoDraftDifferences(plan,dialog).length)
+      throw new Error('Contas a Receber: ficha alterada após conferência; Salvar bloqueado.');
+    if(getDialog() && getSantanderReceivablesMutuoDraftDifferences(plan,getDialog()).length){
+      emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_PRESAVE_REPAIR',
+        'Nova divergência antes do Salvar; tentando corrigir sem gravar.',
+        {fields:getSantanderReceivablesMutuoDraftDifferences(plan,getDialog())});
+      await prepareSantanderReceivablesMutuoDraft(source,receipt,referenceDate,model,opts);
+    }
+    dialog=getDialog();
+    if(!dialog || getSantanderReceivablesMutuoDraftDifferences(plan,dialog).length)
+      throw new Error('Contas a Receber: divergência imediatamente antes de Salvar.');
+    // Sempre reacquirir o botão após eventuais correções: o WebApp pode recriar a ficha.
+    const buttons=Array.from(dialog.querySelectorAll('wa-button')).filter(node=>
+      normalizeSantanderBankProtheusCaption(node.getAttribute&&node.getAttribute('caption'))==='salvar' &&
+      isIssControlReady(node));
+    const save=chooseIssReadyControl(buttons);
+    if(!save)throw new Error('Contas a Receber: Salvar único não foi identificado.');
+    const shop=Array.from(dialog.querySelectorAll('wa-text-input[name="M->E1_LOJA"]'));
+    if(shop.length!==1 || !readIssSettlementFieldValue(shop[0]))
+      throw new Error('Contas a Receber: Loja do cliente está vazia; Salvar bloqueado.');
+    emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SAVE_START',
+      'Ficha E1 validada; acionando Salvar UMA vez.',{number:plan.number,valueCents:plan.valueCents});
+    if(!await Promise.resolve(click(save)))
+      throw new Error('Contas a Receber: clique em Salvar recusado; não repetir sem conferir.');
+
+    // Ler SEMPRE da ficha atual, nunca guardar referências aos campos anteriores
+    // (os componentes são destruídos e recriados pelo WebApp durante a gravação).
+    const readResetState=()=>{
+      const active=getDialog();
+      if(!active)return {ready:false,reason:'ficha-transitoria'};
+      const prefixField=findSantanderReceivablesMutuoField(active,'E1_PREFIXO');
+      if(!prefixField || !isIssControlReady(prefixField))
+        return {ready:false,reason:'prefixo-ainda-indisponivel'};
+      const prefix=readIssSettlementFieldValue(prefixField);
+      const number=readIssSettlementFieldValue(findSantanderReceivablesMutuoField(active,'E1_NUM'));
+      const value=parseSantanderSettlementFieldCents(readIssSettlementFieldValue(
+        findSantanderReceivablesMutuoField(active,'E1_VALOR')));
+      const history=readIssSettlementFieldValue(findSantanderReceivablesMutuoField(active,'E1_HIST'));
+      const empty=!prefix&&!number&&(value==null||value===0)&&!history;
+      return {ready:true,empty,prefix,number};
+    };
+    const started=Date.now();
+    let clean=false,missingLogged=false;
+    // Até 3 minutos para o Protheus responder, sempre sem novo clique Salvar.
+    for(let attempt=1;attempt<=90;attempt++){
+      throwIfAborted(signal);
+      await abortableSleep(2000,signal);
+      const state=readResetState();
+      if(!state.ready){
+        if(!missingLogged || attempt%5===0){
+          emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SAVE_TRANSITION',
+            'Ficha ou Prefixo temporariamente indisponível; aguardando reaparecer vazio (sem repetir Salvar).',
+            {attempt,elapsedMs:Date.now()-started,reason:state.reason});
+          missingLogged=true;
+        }
+        continue; // NUNCA encerrar a espera só porque o campo desapareceu.
+      }
+      missingLogged=false;
+      if(state.empty){
+        // Segundo retrato, dois segundos depois: impede confirmar um reset
+        // transitório enquanto o Protheus ainda atualiza os componentes.
+        await abortableSleep(2000,signal);
+        const again=readResetState();
+        if(again.ready && again.empty){clean=true;break;}
+        emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SAVE_RESET_UNSTABLE',
+          'Prefixo reapareceu vazio, mas a ficha ainda mudou; continuando a espera.',
+          {attempt,elapsedMs:Date.now()-started,reason:again.reason||'',prefix:again.prefix||''});
+        continue;
+      }
+      if(attempt===1 || attempt%5===0){
+        emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SAVE_POLL',
+          'Esperando o Protheus recriar os campos zerados após a gravação.',
+          {attempt,elapsedMs:Date.now()-started,prefix:state.prefix,number:state.number});
+      }
+    }
+    if(!clean)
+      throw new Error('Contas a Receber: Prefixo não reapareceu zerado após aguardar; confira o título ANTES de repetir Salvar.');
+    emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_FORM_CLEARED',
+      'Prefixo reapareceu vazio e ficha zerada em duas conferências; seguro clicar Cancelar.',
+      {number:plan.number,valueCents:plan.valueCents,elapsedMs:Date.now()-started});
+    return {ok:true,cleared:true,number:plan.number,valueCents:plan.valueCents};
+  }
+
+  async function closeSantanderReceivablesInclude(doc,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const dialog=findSantanderReceivablesIncludeDialog(source);
+    if(!dialog)return {ok:true,alreadyClosed:true};
+    const values=['E1_PREFIXO','E1_NUM','E1_HIST'].map(name=>
+      readIssSettlementFieldValue(findSantanderReceivablesMutuoField(dialog,name)));
+    const amount=parseSantanderSettlementFieldCents(readIssSettlementFieldValue(
+      findSantanderReceivablesMutuoField(dialog,'E1_VALOR')));
+    if(values.some(Boolean)||(amount&&amount!==0))
+      throw new Error('Contas a Receber: ficha contém dados não zerados; Cancelar bloqueado.');
+    const buttons=Array.from(dialog.querySelectorAll('wa-button')).filter(node=>
+      normalizeSantanderBankProtheusCaption(node.getAttribute&&node.getAttribute('caption'))==='cancelar' &&
+      isIssControlReady(node));
+    const cancel=chooseIssReadyControl(buttons);
+    if(!cancel||!await Promise.resolve(opts.onTrustedClick(cancel)))
+      throw new Error('Contas a Receber: Cancelar não acionado na ficha limpa.');
+    if(!await waitForCondition(()=>!findSantanderReceivablesIncludeDialog(source),12000,120,signal))
+      throw new Error('Contas a Receber: Cancelar não fechou a ficha; confira manualmente.');
+    emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_INCLUDE_CLOSED',
+      'Inclusão encerrada após confirmação da limpeza dos campos.');
+    return {ok:true,closed:true};
+  }
+
+  // Terceira etapa (Contas a Receber): somente este CNPJ e entradas positivas
+  // são candidatas a mútuo. A coluna de cor/realce do Excel é irrelevante.
+  const SANTANDER_COR_MUTUO_CNPJ = '25006061000197';
+  function extractSantanderCorMutuoReceipts(statement) {
+    const source = validateSantanderBankStatement(statement);
+    const eligible = source.rows.filter((row) => {
+      if (row.valueCents <= 0) return false;
+      const history = normalizeSantanderBankHistory(row.history);
+      const match = /^PAGAMENTO A FORNECEDORES CNPJ (\d{14,15})$/.exec(history);
+      return !!match && match[1].replace(/^0+(?=\d)/, '') === SANTANDER_COR_MUTUO_CNPJ;
+    });
+    return eligible.map((row) => ({...row, cnpj: SANTANDER_COR_MUTUO_CNPJ,
+      identity: source.statementDate + '|' + row.rowNumber + '|' + row.valueCents,
+      classification: 'POSSIVEL_MUTUO'}));
+  }
+
+  function findSantanderReceivablesOption(doc) {
+    const options = collectIssNavigationCandidates(doc || document, 'wa-text-view', 'tsay');
+    return findUniqueIssNavigationByPriority(options, ['title','caption','text'],
+      ['Funcöes Ctas a Rec','Funcoes Ctas a Rec','Funções Ctas a Rec'], false);
+  }
+
+  function findSantanderReceivablesBrowseButton(doc) {
+    const candidates = listIssActiveNodes(doc || document, (node) =>
+      String(node.tagName || '').toUpperCase() === 'WA-BUTTON' &&
+      normalizeText(node.getAttribute && node.getAttribute('data-advpl')) === 'tbrowsebutton' &&
+      normalizeText(String(node.getAttribute && node.getAttribute('caption') || '').replace(/<[^>]*>/g,'')).includes('ctas a receber'));
+    return chooseIssReadyControl(candidates);
+  }
+
+  function findSantanderReceivablesGrid(doc) {
+    const candidates = listIssActiveNodes(doc || document, (node) => String(node.tagName || '').toUpperCase() === 'WA-TGRID');
+    const matches = candidates.filter((grid) => {
+      if (!grid.shadowRoot) return false;
+      const heads = Array.from(grid.shadowRoot.querySelectorAll('thead th'))
+        .map((th) => normalizeText(th.innerText || th.textContent || ''));
+      return heads.some((h) => h.startsWith('vencto real') || h.startsWith('vencimento real')) &&
+        heads.some((h) => h === 'tipo' || h.startsWith('tipo titulo')) &&
+        heads.some((h) => h.startsWith('vlr.') || h.startsWith('valor'));
+    });
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  // A tela de Receber pode estar CORRETAMENTE aberta sem WA-TGRID quando
+  // nao existem titulos. Nesse estado o Protheus mostra 'Sem registros...' no
+  // lugar da grade. A ausencia de linhas nao significa falha de navegacao.
+  function isSantanderReceivablesBrowseEmpty(doc) {
+    const source=doc||document;
+    if (!findSantanderReceivablesBrowseButton(source)) return false;
+    if (findIssFilterManagerMarker(source) || findIssFilterCreateDialog(source)) return false;
+    if (findSantanderReceivablesGrid(source)) return false;
+    return !!findActiveTextMarker(source,'sem registros para o filtro selecionado', {preferLeaf:true});
+  }
+
+  function findSantanderReceivablesFilterButton(doc) {
+    const source=doc||document;
+    if (!findSantanderReceivablesBrowseButton(source)) return null;
+    if (!findSantanderReceivablesGrid(source) && !isSantanderReceivablesBrowseEmpty(source)) return null;
+    return findIssCorretoraFilterButton(source);
+  }
+
+  function getSantanderReceivablesNavigationReadiness(doc) {
+    const source=doc||document;
+    const browse=!!findSantanderReceivablesBrowseButton(source);
+    const grid=browse&&!!findSantanderReceivablesGrid(source);
+    const empty=browse&&!grid&&isSantanderReceivablesBrowseEmpty(source);
+    const filter=browse&&(grid||empty)&&!!findSantanderReceivablesFilterButton(source);
+    return {ready:!!(browse&&filter&&(grid||empty)),browse,grid,empty,filter};
+  }
+
+  function getSantanderReceivablesFilterRules(date) {
+    const parsed = parseSantanderProtheusBaseDate(date);
+    if (!parsed) throw new Error('Santander COR: data inválida no filtro de Contas a Receber.');
+    return [{field:'Vencto real',operator:'Igual a',value:parsed,valueType:'date'},
+      {field:'Tipo',operator:'Diferente de',value:'DP'}];
+  }
+
+  // O Protheus substitui a grade inteira por "Filtro / Sem registros para o
+  // filtro selecionado." quando o resultado e zero. Isto e uma resposta
+  // valida do filtro, nao um carregamento infinito. So aceitar com o banner
+  // aplicado, a rotina de Receber ativa e a mensagem visivel.
+  function isSantanderReceivablesEmptyFilterState(doc) {
+    const source = doc || document;
+    if (!findSantanderReceivablesBrowseButton(source) || !findIssFilterBanner(source)) return false;
+    if (findIssFilterManagerMarker(source) || findIssFilterCreateDialog(source)) return false;
+    const marker = findActiveTextMarker(source, 'sem registros para o filtro selecionado', { preferLeaf: true });
+    if (!marker) return false;
+    // Uma grade com registros reais invalida qualquer aviso antigo ainda montado.
+    const grid = findSantanderReceivablesGrid(source);
+    if (!grid || !grid.shadowRoot) return true;
+    const rows = grid.shadowRoot.querySelectorAll('tbody tr');
+    return !Array.from(rows).some((row) => Array.from(row.querySelectorAll('td'))
+      .some((cell) => String(cell.textContent || '').trim() &&
+        !/^(?:nenhum|sem registros|nao ha|não há|no records|no data)/i.test(String(cell.textContent || '').trim())));
+  }
+
+  function readSantanderReceivablesGridPage(doc) {
+    const grid = findSantanderReceivablesGrid(doc);
+    if (!grid || !grid.shadowRoot) {
+      if (isSantanderReceivablesEmptyFilterState(doc)) return [];
+      throw new Error('Santander COR: grade de Contas a Receber não identificada.');
+    }
+    const root = grid.shadowRoot;
+    const heads = Array.from(root.querySelectorAll('thead th')).map((th) => normalizeText(th.innerText || th.textContent || ''));
+    const compact=(value)=>normalizeText(value).replace(/[.\s]+/g,'');
+    const col = (...names) => heads.findIndex((head) => names.some((name) => compact(head) === compact(name) || compact(head).startsWith(compact(name))));
+    const columns = {date:col('vencto real','vencimento real'),type:col('tipo'),
+      value:col('vlr.titulo','vlr.título','vlr.original','valor titulo','valor original','valor'),
+      title:col('no. titulo','nº titulo','nº título','numero titulo','titulo'),
+      customer:col('nome cliente','nome cli','cliente','razão social'),
+      cnpj:col('cpf/cnpj','cnpj','cgc'),
+      history:col('historico','histórico','descricao','descrição'),
+      prefix:col('prefixo'),nature:col('natureza'),customerCode:col('cod cliente','cod. cliente','codigo cliente'),
+      settlementDate:col('dt baixa','data baixa'),installment:col('parcela')};
+    if (columns.date < 0 || columns.type < 0 || columns.value < 0)
+      throw new Error('Santander COR: colunas de data/tipo/valor de Contas a Receber ausentes: ' + JSON.stringify(columns));
+    const result=[];
+    for (const tr of root.querySelectorAll('tbody tr')) {
+      const cells=Array.from(tr.querySelectorAll('td'));
+      const get=(key) => columns[key] >= 0 && cells[columns[key]] ? String(cells[columns[key]].innerText || cells[columns[key]].textContent || '').trim() : '';
+      const date=get('date');
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date)) continue;
+      const valueCents=parseSantanderBankProtheusMoney(get('value'));
+      const entry={date,type:get('type'),valueCents,title:get('title'),customer:get('customer'),
+        cnpj:get('cnpj').replace(/\D/g,''),history:get('history'),
+        prefix:get('prefix'),nature:get('nature'),customerCode:get('customerCode'),
+        settlementDate:get('settlementDate'),installment:get('installment')};
+      entry.identity=[entry.date,entry.type,entry.valueCents,entry.title,entry.customer,entry.cnpj,entry.history].join('|');
+      result.push(entry);
+    }
+    return result;
+  }
+
+  function isSantanderReceivablesFilterApplied(doc,rules) {
+    if (!findIssFilterBanner(doc)) return false;
+    if (isSantanderReceivablesEmptyFilterState(doc)) return true;
+    if (!findSantanderReceivablesGrid(doc)) return false;
+    let rows;
+    try { rows=readSantanderReceivablesGridPage(doc); } catch (_) { return false; }
+    const grid=findSantanderReceivablesGrid(doc);
+    const physicalRows=grid && grid.shadowRoot && grid.shadowRoot.querySelectorAll('tbody tr');
+    if (rows.length) return rows.every((row) => row.date === rules[0].value && normalizeText(row.type) !== 'dp');
+    // Filtro sem resultados é válido somente quando a grade efetivamente vazia.
+    return !!physicalRows && Array.from(physicalRows).every((tr) => {
+      const text=Array.from(tr.querySelectorAll('td')).map((td)=>String(td.textContent||'').trim()).join(' ').trim();
+      return !text || /^(nenhum|nao ha|não há|sem registros|nenhum registro|no records|no data)/i.test(text);
+    });
+  }
+
+  async function collectSantanderReceivablesGridRecords(doc,options) {
+    const source=doc||document, opts=options||{};
+    const rows=readSantanderReceivablesGridPage(source);
+    if (!rows.length) return [];
+    return collectIssProtheusGridRecords(source,{...opts,
+      readPage:()=>readSantanderReceivablesGridPage(source),gridResolver:findSantanderReceivablesGrid});
+  }
+
+  function findSantanderReceivablesMutuoExactMatches(records,plan) {
+    if(!plan)return [];
+    return (Array.isArray(records)?records:[]).filter(row=>
+      row && row.date===plan.date && row.valueCents===plan.valueCents &&
+      String(row.title||'').trim().replace(/^0+(?=\d)/,'')===plan.number &&
+      String(row.type||'').trim().toUpperCase()===plan.model.type &&
+      String(row.prefix||'').trim().toUpperCase()===plan.model.prefix &&
+      (!row.nature||String(row.nature).trim()===plan.model.nature) &&
+      (!row.customerCode||String(row.customerCode).trim().replace(/^0+(?=\d)/,'')===
+        plan.model.customer.replace(/^0+(?=\d)/,'')));
+  }
+
+  function correlateSantanderCorMutuoReceipts(receipts,registered,expectedDate,model) {
+    const rows=Array.isArray(receipts)?receipts:[];
+    const previous=Array.isArray(registered)?registered:[];
+    const used = new Set();
+    const settings=validateSantanderReceivablesMutuoModel(model||getSantanderReceivablesMutuoDefaultModel());
+    const entries=rows.map((receipt)=> {
+      const plan=planSantanderReceivablesMutuoDraft(receipt,expectedDate,settings);
+      const exact=findSantanderReceivablesMutuoExactMatches(previous,plan)
+        .filter(record=>!used.has(previous.indexOf(record)));
+      if(exact.length===1){
+        const found=exact[0];used.add(previous.indexOf(found));
+        const settled=found.settlementDate===expectedDate;
+        return {...receipt,status:settled?'JA_LANCADO':'PENDENTE_BAIXA',existing:found,
+          evidence:'PREFIXO + NÚMERO + TIPO + VALOR + DATA'};
+      }
+      if(exact.length>1)return {...receipt,status:'CONFERIR',existing:null,
+        evidence:'Mais de um título com mesma identificação; baixar bloqueado'};
+      const possible=previous.map((record,index)=>({...record,index})).filter((record) =>
+        !used.has(record.index) && record.date === expectedDate && record.type !== 'DP' &&
+        record.valueCents === receipt.valueCents);
+      const matching=possible.filter((record) => record.cnpj &&
+        record.cnpj.replace(/^0+(?=\d)/,'') === receipt.cnpj);
+      if (matching.length === 1) {
+        used.add(matching[0].index);
+        return {...receipt, status:matching[0].settlementDate===expectedDate?'JA_LANCADO':'PENDENTE_BAIXA',
+          existing:matching[0], evidence:'CNPJ + VALOR + DATA'};
+      }
+      // Se a grade não traz CNPJ, igualdade apenas de valor NÃO prova identidade.
+      if (possible.length) return {...receipt,status:'CONFERIR', existing:null,
+        evidence:'Valor igual sem identificação segura do CNPJ'};
+      return {...receipt,status:'PENDENTE',existing:null,evidence:'Sem lançamento correspondente'};
+    });
+    return {entries,already:entries.filter((x)=>x.status==='JA_LANCADO'),
+      pending:entries.filter((x)=>x.status==='PENDENTE'),
+      pendingSettlement:entries.filter((x)=>x.status==='PENDENTE_BAIXA'),
+      review:entries.filter((x)=>x.status==='CONFERIR'),
+      gridCount:previous.length};
+  }
+
+  // Exceção explícita: algumas grades de Receber não exibem DT Baixa.
+  // Nunca permitir sair se houver outro mútuo pendente ou título ambíguo.
+  function canFinalizeSantanderReceivablesWithoutDtBaixa(settled,comparison,receipt,exactMatchCount) {
+    return !!settled&&settled.dateUnverified===true&&
+      !!comparison&&!!receipt&&
+      Array.isArray(comparison.pending)&&comparison.pending.length===0&&
+      Array.isArray(comparison.review)&&comparison.review.length===0&&
+      Array.isArray(comparison.pendingSettlement)&&comparison.pendingSettlement.length===1&&
+      comparison.pendingSettlement[0].identity===receipt.identity&&
+      exactMatchCount===1;
+  }
+
+  // Baixa de mútuo em Contas a Receber. Cada clique financeiro exige
+  // confirmação positiva da identidade e do valor; nenhuma repetição cega.
+  async function settleSantanderReceivablesMutuo(doc,receipt,referenceDate,model,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick,hover=opts.onTrustedHover;
+    const text=opts.onTrustedText,key=opts.onTrustedKey;
+    if([click,hover,text,key].some(fn=>typeof fn!=='function'))
+      throw new Error('Recebimentos: comandos confiáveis da baixa não estão disponíveis.');
+    const plan=planSantanderReceivablesMutuoDraft(receipt,referenceDate,model);
+    const norm=(value)=>normalizeSantanderBankProtheusCaption(value);
+    const one=(scope,selector,predicate)=>chooseIssReadyControl(
+      [...new Set(collectRoots(scope).flatMap(root=>{
+        try{return Array.from(root.querySelectorAll(selector));}catch(_){return [];}
+      }))].filter(node=>isElementStateActive(node)&&(!predicate||predicate(node))));
+    const grid=findSantanderReceivablesGrid(source);
+    if(!grid||!grid.shadowRoot)
+      throw new Error('Recebimentos: grade não está pronta para selecionar o mútuo.');
+    const headers=Array.from(grid.shadowRoot.querySelectorAll('thead th'))
+      .map(th=>normalizeText(th.innerText||th.textContent||''));
+    const compact=(value)=>normalizeText(value).replace(/[.\s]+/g,'');
+    const titleColumn=headers.findIndex(head=>['no. titulo','nº titulo','nº título','numero titulo','titulo']
+      .some(label=>compact(head)===compact(label)||compact(head).startsWith(compact(label))));
+    const rows=Array.from(grid.shadowRoot.querySelectorAll('tbody tr'));
+    const candidates=rows.map(row=>{
+      const cells=Array.from(row.querySelectorAll('td'));
+      const title=titleColumn>=0&&cells[titleColumn] ? String(cells[titleColumn].innerText||cells[titleColumn].textContent||'').trim():'';
+      const match=title.replace(/^0+(?=\d)/,'')===plan.number;
+      return match?{row,cells,title}:null;
+    }).filter(Boolean);
+    const matching=findSantanderReceivablesMutuoExactMatches(readSantanderReceivablesGridPage(source),plan);
+    if(candidates.length!==1||matching.length!==1)
+      throw new Error('Recebimentos: identidade do mútuo não é única na grade; nenhuma baixa iniciada.');
+    if(matching[0].settlementDate===referenceDate)
+      return {ok:true,alreadySettled:true,number:plan.number};
+    if(matching[0].settlementDate && /\d/.test(matching[0].settlementDate))
+      throw new Error('Recebimentos: título já possui DT Baixa diferente; conferir manualmente.');
+    const cell=candidates[0].cells[titleColumn];
+    if(!cell||!await Promise.resolve(click(cell)))
+      throw new Error('Recebimentos: clique na linha do mútuo recusado.');
+    // Com delay de 200 ms a seleção da grade já muda de cor, porém o
+    // Protheus ainda pode processar a seleção do título em segundo plano.
+    // Espera APENAS neste ponto crítico, sem tornar cada tecla 1 s mais lenta.
+    const selectedUniquely=()=>{
+      const selected=Array.from(grid.shadowRoot.querySelectorAll('tbody tr')).filter(isTableRowSelected);
+      return selected.length===1&&selected[0]===candidates[0].row;
+    };
+    if(!await waitForStableCondition(selectedUniquely,3000,90,450,signal))
+      throw new Error('Recebimentos: Protheus não estabilizou a seleção única do mútuo.');
+    await abortableSleep(300,signal);
+    // Ctas a RECEBER tem menu próprio: Outras Ações > Baixas > Baixar.
+    // NÃO reutilizar a rota Baixa Manual de Ctas a Pagar/ISS.
+    const findOther=()=>one(source,'wa-button',node=>norm(node.getAttribute&&node.getAttribute('caption'))==='outras acoes');
+    const findBaixas=()=>one(source,'wa-menu-popup-item',node=>
+      norm(node.getAttribute&&node.getAttribute('caption'))==='baixas' &&
+      Array.from(node.children||[]).some(child=>
+        String(child.tagName||'').toUpperCase()==='WA-MENU-POPUP-ITEM' &&
+        norm(child.getAttribute&&child.getAttribute('caption'))==='baixar'));
+    const findBaixar=()=>one(source,'wa-menu-popup-item',node=>
+      norm(node.getAttribute&&node.getAttribute('caption'))==='baixar' &&
+      node.parentElement===findBaixas());
+    // A existência de outras opções do menu permite distinguir uma animação
+    // de abertura de um clique que não abriu o menu, sem alternar às cegas.
+    const isOtherMenuVisible=()=>collectRoots(source).some(root=>{
+      try{return Array.from(root.querySelectorAll('wa-menu-popup-item')).some(item=>
+        isElementStateActive(item)&&['pesquisar','visualizar','legenda','baixas','compensacao','liquidacao']
+          .includes(norm(item.getAttribute&&item.getAttribute('caption'))));}
+      catch(_){return false;}
+    });
+    const modal=()=>one(source,'wa-dialog',node=>{
+      const title=norm(node.getAttribute&&node.getAttribute('title'));
+      return (title.includes('baixas a receber')||title.includes('baixa de titulo')||title.includes('baixa manual'))&&
+        node.hasAttribute&&node.hasAttribute('opened')&&
+        !!node.querySelector('wa-combobox[name="cMotBx"]');
+    });
+    const opened=await openSantanderReceivablesSettlementMenu({
+      findOther,findBaixas,findBaixar,isMenuVisible:isOtherMenuVisible,
+      canRetryMenu:()=>selectedUniquely()&&!modal(),dialog:modal,
+      trustedClick:click,trustedHover:hover,signal,onStatus:opts.onStatus,onLog:opts.onLog,
+      wait:(predicate,timeoutMs)=>waitForCondition(predicate,timeoutMs,90,signal)
+    });
+    if(!opened)throw new Error('Recebimentos: Baixas > Baixar foi acionado, mas a janela de baixa não foi confirmada; confira antes de repetir.');
+    // A ficha de Baixas a Receber NÃO usa dDebito (Contas a Pagar).
+    // Os nomes AdvPL variam com a tela/ambiente: selecionar por name,
+    // label da própria ficha e, por último, pela sequência visual validada.
+    const field=(names)=>{
+      const dialog=modal();
+      if(!dialog)return null;
+      for(const name of names){
+        const nodes=Array.from(dialog.querySelectorAll('wa-text-input,wa-combobox'))
+          .filter(node=>node.getAttribute('name')===name && isElementStateActive(node));
+        if(nodes.length===1)return nodes[0];
+        if(nodes.length>1)return null;
+      }
+      return null;
+    };
+    const financialRole=(role)=>{
+      const dialog=modal(); if(!dialog)return null;
+      const spec={
+        agency:{names:['cAgencia','cAgenc','cAgen','cAg'],regex:/agen(?:cia|c)?/i,label:/^agencia$/},
+        account:{names:['cConta','cCta','cNumConta'],regex:/(?:conta|cta)(?!b)/i,label:/^conta$/},
+        receiptDate:{names:['dBaixa','dReceb','dRecebe','dRecebimento'],regex:/^(?:dbaix|dreceb)/i,label:/^data receb(?:imento)?$/},
+        creditDate:{names:['dCredito','dCred','dDataCredito'],regex:/(?:dcred|credito)/i,label:/^data credito$/}
+      }[role];
+      if(!spec)return null;
+      const controls=Array.from(dialog.querySelectorAll('wa-text-input'))
+        .filter(node=>isElementStateActive(node));
+      const direct=controls.filter(node=>spec.names.includes(String(node.getAttribute('name')||'')));
+      if(direct.length===1)return direct[0];
+      if(direct.length>1)return null;
+      const byName=controls.filter(node=>spec.regex.test(String(node.getAttribute('name')||'')));
+      if(byName.length===1)return byName[0];
+      if(byName.length>1)return null;
+      const captions=Array.from(dialog.querySelectorAll('wa-text-view,wa-label'))
+        .filter(node=>isElementStateActive(node) && spec.label.test(norm(
+          node.getAttribute('caption')||node.getAttribute('title')||node.textContent)));
+      if(captions.length===1 && typeof captions[0].getBoundingClientRect==='function'){
+        const labelRect=captions[0].getBoundingClientRect();
+        const aligned=controls.map(node=>({node,rect:node.getBoundingClientRect()}))
+          .filter(({rect})=>rect.width>0&&rect.height>0&&rect.left>=labelRect.left &&
+            rect.left-labelRect.left<360 && Math.abs((rect.top+rect.bottom-labelRect.top-labelRect.bottom)/2)<13)
+          .sort((a,b)=>a.rect.left-b.rect.left);
+        if(aligned.length===1)return aligned[0].node;
+      }
+      // Na Baixa a Receber os campos estão alinhados à esquerda nesta ordem:
+      // Banco, Agência, Conta, Data Receb., Data Crédito. Não usar se a
+      // geometria não comprovar os quatro controles adjacentes.
+      const bank=field(['cBanco']);
+      if(!bank || typeof bank.getBoundingClientRect!=='function')return null;
+      const base=bank.getBoundingClientRect();
+      if(!base.width||!base.height)return null;
+      const aligned=controls.filter(node=>node!==bank).map(node=>({node,rect:node.getBoundingClientRect()}))
+        .filter(({rect})=>rect.width>0&&rect.height>0&&rect.top>base.top+11&&
+          rect.top-base.top<150 && Math.abs(rect.left-base.left)<22)
+        .sort((a,b)=>a.rect.top-b.rect.top);
+      if(aligned.length<4)return null;
+      const four=aligned.slice(0,4), prior=[{rect:base},...four];
+      if(!four.every(({rect},i)=>{
+        const distance=rect.top-prior[i].rect.top;
+        return distance>=16&&distance<=34;
+      }))return null;
+      return four[{agency:0,account:1,receiptDate:2,creditDate:3}[role]].node;
+    };
+    const read=(names)=>readIssSettlementFieldValue(field(names));
+    const readRole=(role)=>readIssSettlementFieldValue(financialRole(role));
+    const reason=()=>field(['cMotBx']);
+    const readForm=()=>{
+      const dialog=modal();if(!dialog)return null;
+      const mot=reason();
+      return {prefix:read(['SE1->E1_PREFIXO','E1_PREFIXO']),
+        number:read(['SE1->E1_NUM','E1_NUM']),
+        type:read(['cTipo','SE1->E1_TIPO','E1_TIPO']),
+        customer:read(['SE1->E1_CLIENTE','E1_CLIENTE']),
+        reason:mot?readIssFilterComboboxText(mot).toUpperCase():'',
+        bank:read(['cBanco']),agency:readRole('agency'),
+        account:readRole('account'),
+        paymentDate:readRole('receiptDate'),creditDate:readRole('creditDate'),
+        paymentValueCents:parseSantanderSettlementFieldCents(read(['nValPgto','nValRec']))};
+    };
+    const identityOk=(form)=>!!form &&
+      String(form.prefix||'').trim().toUpperCase()===plan.model.prefix &&
+      String(form.number||'').trim().replace(/^0+(?=\d)/,'')===plan.number &&
+      String(form.type||'').trim().toUpperCase()===plan.model.type &&
+      (!form.customer||String(form.customer).trim().replace(/^0+(?=\d)/,'')===
+        plan.model.customer.replace(/^0+(?=\d)/,'')) &&
+      form.paymentValueCents===plan.valueCents;
+    if(!identityOk(readForm()))
+      throw new Error('Recebimentos: identidade/Valor Pago da janela divergente; Salvar bloqueado.');
+    if(!reason()||!setIssFilterComboboxByText(reason(),'NORMAL'))
+      throw new Error('Recebimentos: não foi possível definir motivo NORMAL.');
+    const bank=field(['cBanco']);
+    if(!await confirmIssSettlementBank(bank,{
+      signal,onTrustedClick:click,onTrustedText:text,onTrustedKey:key,
+      resolveControl:()=>field(['cBanco'])
+    }))throw new Error('Recebimentos: banco Santander 033 não confirmado.');
+    // Diferentemente de Ctas a Pagar, o Protheus abre esta ficha com a
+    // agência/conta padrão de outro banco. É preciso TROCAR e validar ambas.
+    for(const [role,target] of [['agency','4268'],['account','13005212']]){
+      throwIfAborted(signal);
+      const control=financialRole(role);
+      if(!control)throw new Error('Recebimentos: campo '+role+' não identificado com segurança; Salvar bloqueado.');
+      const current=readRole(role);
+      if(current!==target){
+        await dispatchIssFilterTextControl(control,target,{
+          signal,onTrustedClick:click,onTrustedText:text,onLog:opts.onLog,
+          resolveControl:()=>financialRole(role)
+        });
+      }
+      const confirmed=()=>financialRole(role) && readRole(role)===target;
+      if(!await waitForStableCondition(confirmed,3000,80,200,signal))
+        throw new Error('Recebimentos: '+role+' não corresponde ao Santander; Salvar bloqueado.');
+      const active=financialRole(role);
+      if(active&&hasIssInputFocus(active) && !await Promise.resolve(key('Tab',active)))
+        throw new Error('Recebimentos: '+role+' não foi confirmado com TAB; Salvar bloqueado.');
+      if(!await waitForStableCondition(confirmed,3000,80,200,signal))
+        throw new Error('Recebimentos: '+role+' mudou após confirmar; Salvar bloqueado.');
+      emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SETTLEMENT_FIELD',
+        'Campo bancário conferido após a digitação.',{role,value:target});
+    }
+    for(const [role,label] of [['receiptDate','Data Receb'],['creditDate','Data Crédito']]){
+      throwIfAborted(signal);
+      const control=financialRole(role);
+      if(!control)throw new Error('Recebimentos: '+label+' não encontrado; Salvar bloqueado.');
+      if(readRole(role)!==referenceDate){
+        await dispatchIssFilterDateControl(control,referenceDate,{
+          signal,onTrustedClick:click,onTrustedKey:key,onLog:opts.onLog,
+          resolveControl:()=>financialRole(role)});
+      }
+      if(!await waitForStableCondition(()=>readRole(role)===referenceDate,3000,80,200,signal))
+        throw new Error('Recebimentos: '+label+' não confere com o extrato; Salvar bloqueado.');
+    }
+    const assertForm=()=>{
+      const form=readForm();
+      if(!identityOk(form)||form.reason!=='NORMAL'||form.bank!=='033'||
+          form.agency!=='4268'||form.account.replace(/^0+(?=\d)/,'')!=='13005212'||
+          form.paymentDate!==referenceDate||form.creditDate!==referenceDate)
+        throw new Error('Recebimentos: baixa NORMAL / banco 033 / agência 4268 / conta 13005212 / datas / valor não conferem; Salvar bloqueado.');
+      return form;
+    };
+    if(!await waitForStableCondition(()=>{try{return !!assertForm();}catch(_){return false;}},
+        3500,90,280,signal))assertForm();
+    const save=()=>one(modal(),'wa-button',node=>norm(node.getAttribute&&node.getAttribute('caption'))==='salvar');
+    if(!save())throw new Error('Recebimentos: botão Salvar da baixa não encontrado.');
+    emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SETTLEMENT_READY',
+      'Baixa NORMAL conferida imediatamente antes de Salvar.',
+      {number:plan.number,valueCents:plan.valueCents,date:referenceDate,reason:'NORMAL',bank:'033'});
+    const guard=armIssClickValidation(save(),assertForm);
+    let saved=false;
+    try{saved=!!await Promise.resolve(click(save()))&&!guard.error();}
+    finally{guard.release();}
+    if(!saved)throw new Error('Recebimentos: clique Salvar baixa recusado; não repetir sem conferir.');
+    const savedAt=Date.now();
+    emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SAVE_SENT',
+      'Salvar acionado uma vez; aguardando fechar a janela da baixa.',
+      {number:plan.number,valueCents:plan.valueCents,date:referenceDate});
+    // A grade de Ctas a Receber pode NÃO apresentar a coluna DT Baixa.
+    // Confirma o FECHAMENTO real da janela e a existência única do título,
+    // sem inventar uma data nem repetir Salvar após uma resposta incerta.
+    const closed=await waitForCondition(()=>!modal(),20000,140,signal);
+    if(!closed)throw new Error('Recebimentos: Salvar enviado, mas a janela de baixa não fechou; confira antes de repetir.');
+    // O usuário pediu cerca de 5 s de estabilização após Salvar.
+    await abortableSleep(Math.max(0,5000-(Date.now()-savedAt)),signal);
+    if(modal())throw new Error('Recebimentos: janela de baixa reapareceu após Salvar; confira manualmente.');
+    const help=one(source,'wa-dialog',node=>node.hasAttribute('opened')&&
+      /^(?:help|erro|error|atencao|aviso)(?:\s|:|$)/.test(norm(node.getAttribute('title'))));
+    if(help)throw new Error('Recebimentos: Protheus exibiu um aviso após Salvar; confira antes de encerrar.');
+    const matches=findSantanderReceivablesMutuoExactMatches(readSantanderReceivablesGridPage(source),plan);
+    if(matches.length!==1)
+      throw new Error('Recebimentos: após Salvar, título não foi identificado uma única vez; verificar manualmente.');
+    const settlementDate=String(matches[0].settlementDate||'').trim();
+    if(settlementDate && settlementDate!==referenceDate)
+      throw new Error('Recebimentos: título apresenta DT Baixa diferente da conciliação; confira manualmente.');
+    if(settlementDate===referenceDate){
+      emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_SETTLEMENT_CONFIRMED',
+        'Baixa NORMAL comprovada pela DT Baixa na grade.',
+        {number:plan.number,valueCents:plan.valueCents,date:referenceDate});
+      return {ok:true,settled:true,dateUnverified:false,number:plan.number,date:referenceDate};
+    }
+    // Sem coluna DT Baixa: registrar explicitamente a falta dessa prova.
+    // A etapa seguinte só poderá encerrar se NÃO houver outros recebimentos
+    // pendentes e se a mesma linha continuar única na grade filtrada.
+    emitDiagnostic(opts.onLog,'SANTANDER_RECEIVABLES_NO_DT_BAIXA',
+      'Janela fechou após Salvar e o título persiste; DT Baixa indisponível. Não repetir Salvar.',
+      {number:plan.number,valueCents:plan.valueCents,date:referenceDate,waitedMs:Date.now()-savedAt});
+    return {ok:true,saveSent:true,dateUnverified:true,number:plan.number,date:referenceDate};
+  }
+
+  async function runSantanderPayablesReturnHome(doc,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick,key=opts.onTrustedKey;
+    const onStatus=opts.onStatus||(()=>{}),onLog=opts.onLog||(()=>{});
+    if(!findIssCorretoraAccountsPayableMarker(source))return {ok:true,alreadyHome:true};
+    if(typeof click!=='function'||typeof key!=='function')
+      throw new Error('Santander COR: não foi possível sair de Contas a Pagar com segurança.');
+    for(let attempt=1;attempt<=4;attempt++){
+      throwIfAborted(signal);
+      if(!findIssCorretoraAccountsPayableMarker(source))return {ok:true,attempts:attempt-1};
+      // Nunca fechar uma janela de baixa com dados pendentes.
+      assertIssGridUnblocked(source);
+      if(!findIssCorretoraAccountsPayableGrid(source))
+        throw new Error('Santander COR: a grade de Contas a Pagar não está visível; feche as janelas antes de continuar.');
+      const grid=findIssCorretoraAccountsPayableGrid(source);
+      const target=grid && grid.shadowRoot && grid.shadowRoot.querySelector('tbody tr td, thead th');
+      if(target){
+        if(!await Promise.resolve(click(target)))throw new Error('Santander COR: não foi possível ativar a grade de Contas a Pagar antes de ESC.');
+        await abortableSleep(120,signal);
+      }
+      onStatus('SANTANDER COR — saindo de Contas a Pagar ('+attempt+'/4)...');
+      if(!await Promise.resolve(key('Escape')))throw new Error('Santander COR: ESC recusado em Contas a Pagar.');
+      const returned=await waitForCondition(()=>!findIssCorretoraAccountsPayableMarker(source),4500,130,signal);
+      emitDiagnostic(onLog,'SANTANDER_PAYABLES_RETURN_HOME','Retorno de Contas a Pagar verificado.',
+        {attempt,returned});
+      if(returned)return {ok:true,attempts:attempt};
+    }
+    throw new Error('Santander COR: Contas a Pagar permaneceu aberto; confira a tela antes de continuar.');
+  }
+
+  async function runSantanderReceivablesNavigation(doc,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick,key=opts.onTrustedKey;
+    const onLog=opts.onLog||(()=>{}),onStatus=opts.onStatus||(()=>{});
+    if(typeof click!=='function'||typeof key!=='function')throw new Error('Santander COR: comandos confiáveis indisponíveis em Contas a Receber.');
+    const getReady=()=>getSantanderReceivablesNavigationReadiness(source);
+    if(getReady().ready)return {ok:true,alreadyOpen:true};
+    await runSantanderBankReturnHome(source,options);
+    // Se a etapa anterior foi Contas a Pagar, fechar somente a rotina (nenhum titulo).
+    await runSantanderPayablesReturnHome(source,options);
+    await waitForCondition(()=>!!findSantanderReceivablesOption(source)||
+      !!findIssCorretoraUpdatesButton(source)||getReady().ready,8000,130,signal);
+    if(getReady().ready)return {ok:true,alreadyOpen:true};
+    let option=findSantanderReceivablesOption(source);
+    if(!option){
+      const updates=findIssCorretoraUpdatesButton(source);
+      if(updates){
+        if(!await Promise.resolve(click(updates)))throw new Error('Santander COR: menu Atualizações recusado.');
+        await waitForCondition(()=>!!findSantanderReceivablesOption(source)||getReady().ready,7500,120,signal);
+        option=findSantanderReceivablesOption(source);
+      }
+    }
+    if(getReady().ready)return {ok:true,alreadyOpen:true};
+    if(!option)throw new Error('Santander COR: Funções Ctas a Rec não localizado na página inicial.');
+    for(let attempt=1;attempt<=2;attempt++){
+      throwIfAborted(signal);
+      if(getReady().ready)break;
+      // Readquirir o menu a cada tentativa: cliques nunca usam o DOM antigo.
+      const current=findSantanderReceivablesOption(source);
+      if(!current){
+        // Saiu do menu: a rotina pode estar carregando. NAO clicar novamente.
+        await waitForCondition(()=>getReady().ready,25000,200,signal);
+        break;
+      }
+      onStatus('SANTANDER COR — abrindo Funções Ctas a Rec ('+attempt+'/2)...');
+      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_NAV_ATTEMPT',
+        'Acessando a rotina; clique somente com o menu inicial presente.',{attempt});
+      if(!await Promise.resolve(click(current)))throw new Error('Santander COR: clique em Funções Ctas a Rec recusado.');
+      if(await waitForCondition(()=>getReady().ready,attempt===1?15000:30000,150,signal))break;
+      const state=getReady(),homeVisible=!!findSantanderReceivablesOption(source);
+      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_NAV_WAIT',
+        'Aguardou a rotina abrir; conferindo se faltou a grade ou se o clique nao navegou.',
+        {attempt,...state,homeVisible});
+      if(state.browse||state.grid||!homeVisible){
+        // A tela entrou em transicao; esperar sem repetir o clique.
+        await waitForCondition(()=>getReady().ready,20000,180,signal);
+        break;
+      }
+      if(attempt===1){
+        // Retry APENAS quando a home continua visivel, sem tela intermediaria.
+        const stillHome=await waitForStableCondition(()=>{
+          const now=getReady();
+          return !now.browse&&!now.grid&&!!findSantanderReceivablesOption(source);
+        },2500,120,450,signal);
+        if(!stillHome){
+          await waitForCondition(()=>getReady().ready,20000,180,signal);
+          break;
+        }
+        onStatus('SANTANDER COR — menu permaneceu na página inicial; tentando abrir Ctas a Rec novamente...');
+      }
+    }
+    const ready=getReady();
+    if(!ready.ready){
+      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_NOT_READY',
+        'Falha de abertura com estado detalhado para identificar menu/grade vazia.',
+        {...ready,homeVisible:!!findSantanderReceivablesOption(source)});
+      throw new Error('Santander COR: Contas a Receber não confirmou a abertura (menu='+
+        (!!findSantanderReceivablesOption(source)?'sim':'não')+', ficha='+
+        (ready.browse?'sim':'não')+', grade='+
+        (ready.grid?'sim':ready.empty?'sem registros':'não')+', filtro='+(ready.filter?'sim':'não')+').');
+    }
+    emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_READY',
+      'Funções Ctas a Rec aberta; grade ou estado vazio e filtro confirmados.',ready);
+    return {ok:true,alreadyOpen:false,empty:ready.empty};
+  }
+
+  async function runSantanderReceivablesReturnHome(doc,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick,key=opts.onTrustedKey;
+    const onStatus=opts.onStatus||(()=>{}),onLog=opts.onLog||(()=>{});
+    if(typeof click!=='function'||typeof key!=='function')
+      throw new Error('Santander COR: não foi possível emitir ESC confiável em Contas a Receber.');
+    for(let attempt=1;attempt<=4;attempt++){
+      throwIfAborted(signal);
+      const browse=findSantanderReceivablesBrowseButton(source);
+      if(!browse)return {ok:true,attempts:attempt-1};
+      const grid=findSantanderReceivablesGrid(source);
+      const first=grid&&grid.shadowRoot&&grid.shadowRoot.querySelector('tbody tr td, thead th');
+      if(first){
+        if(!await Promise.resolve(click(first)))throw new Error('Santander COR: grade de Contas a Receber não ativou antes de ESC.');
+        await abortableSleep(120,signal);
+      } else if (isSantanderReceivablesEmptyFilterState(source)) {
+        // Sem linhas, a grade deixa de existir. Posiciona o foco no botão
+        // nativo da propria rotina SEM abrir o menu, antes do ESC.
+        const anchor=getNativeActionTarget(browse);
+        if(anchor && typeof anchor.focus==='function') {
+          try { anchor.focus({preventScroll:true}); } catch (_) { try { anchor.focus(); } catch (_) {} }
+          await abortableSleep(120,signal);
+        }
+      }
+      onStatus('SANTANDER COR — saindo de Contas a Receber ('+attempt+'/4)...');
+      if(!await Promise.resolve(key('Escape')))throw new Error('Santander COR: ESC não confirmado no Ctas a Receber.');
+      const changed=await waitForCondition(()=>!findSantanderReceivablesBrowseButton(source),4500,110,signal);
+      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_RETURN_HOME',
+        'Verificando retorno ao menu principal após ESC.',{attempt,changed});
+      if(changed)return {ok:true,attempts:attempt};
+    }
+    throw new Error('Santander COR: Contas a Receber permaneceu aberto; volte à tela inicial manualmente.');
+  }
+
+  async function openSantanderReceivablesInclude(doc,options) {
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick;
+    const onLog=opts.onLog||(()=>{});
+    const browser=findSantanderReceivablesBrowseButton(source);
+    if(!browser||typeof click!=='function')throw new Error('Santander COR: menu Ctas a Receber indisponível.');
+    if(!await Promise.resolve(click(browser)))throw new Error('Santander COR: clique em Ctas a Receber recusado.');
+    const findIncluir=()=>chooseIssReadyControl(listIssActiveNodes(source,(node)=>
+      String(node.tagName||'').toUpperCase()==='WA-MENU-POPUP-ITEM' &&
+      normalizeText(node.getAttribute&&node.getAttribute('caption'))==='incluir'));
+    const visible=await waitForCondition(()=>!!findIncluir(),5000,100,signal);
+    if(!visible)throw new Error('Santander COR: opção Incluir não abriu no menu Ctas a Receber.');
+    if(!await Promise.resolve(click(findIncluir())))throw new Error('Santander COR: clique em Incluir recusado.');
+    const opened=await waitForCondition(()=>!!findSantanderReceivablesIncludeDialog(source),10000,120,signal);
+    if(!opened) {
+      const inspection=inspectSantanderReceivablesIncludeForm(source);
+      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_INCLUDE_DIAGNOSTIC',
+        'Incluir acionado, mas a ficha de recebíveis ainda não foi reconhecida.',
+        {candidateCount:inspection.candidateCount,prefixCount:inspection.prefixCount,
+          diagnostics:inspection.diagnostics});
+      throw new Error('Santander COR: Incluir acionado, mas a ficha com os campos E1_* não abriu.');
+    }
+    emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_INCLUDE_SENT',
+      'Ficha Incluir identificada pelos campos da operação; sem salvar.',{dialogDetected:true});
+    return {ok:true,includeClicked:true,dialogDetected:true,saved:false};
+  }
+
+  // Santander e Protheus: o valor EXATO em centavos é a chave principal.
+  // Nomes são usados somente quando existem vários títulos de mesmo valor.
+  // A correspondência é 1:1 mesmo se o banco tiver pagamentos repetidos.
+  function normalizeSantanderCorName(value) {
+    return String(value == null ? '' : value).normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+  }
+
+  function scoreSantanderCorName(bankName, protheusName) {
+    const excluded = new Set(['LTDA', 'EIRELI', 'ME', 'MEI', 'SA', 'S', 'A', 'DE', 'DA', 'DO', 'DOS', 'DAS', 'E', 'EPP']);
+    const a = normalizeSantanderCorName(bankName);
+    const b = normalizeSantanderCorName(protheusName);
+    if (!a || !b) return 0;
+    if (a === b) return 1000;
+    if (a.length >= 6 && b.length >= 6 && (a.includes(b) || b.includes(a))) return 920;
+    const words = (x) => [...new Set(x.split(' ').filter((part) => part && !excluded.has(part) && !/^\d+$/.test(part)))];
+    const ta = words(a);
+    const tb = words(b);
+    if (!ta.length || !tb.length) return 0;
+    const bs = new Set(tb);
+    const common = ta.filter((word) => bs.has(word)).length;
+    if (!common) return 0;
+    // Cada nome só desempata valores repetidos, nunca autoriza valor diferente.
+    return Math.round(400 * common / Math.min(ta.length, tb.length) +
+      350 * common / (ta.length + tb.length - common) +
+      (ta[0] === tb[0] ? 100 : 0));
+  }
+
+  function correlateSantanderCorPayments(report, protheusRecords) {
+    const source = validateSantanderPaymentsReport(report);
+    const titles = Array.isArray(protheusRecords) ? protheusRecords : [];
+    const usedIdentities = new Set();
+    for (const title of titles) {
+      if (!title || !title.identity || usedIdentities.has(title.identity) ||
+          !Number.isSafeInteger(title.titleValueCents) || title.titleValueCents < 0)
+        throw new Error('Santander COR: título duplicado ou inválido na grade. Correlação interrompida.');
+      usedIdentities.add(title.identity);
+    }
+    const banksByValue = new Map();
+    const titlesByValue = new Map();
+    source.rows.forEach((row, index) => {
+      const arr = banksByValue.get(row.valueCents) || [];
+      arr.push(index); banksByValue.set(row.valueCents, arr);
+    });
+    titles.forEach((title, index) => {
+      const arr = titlesByValue.get(title.titleValueCents) || [];
+      arr.push(index); titlesByValue.set(title.titleValueCents, arr);
+    });
+
+    const bankResults = source.rows.map((payment) => ({ payment, status: 'NOT_FOUND', titleIdentity: '', method: '' }));
+    const titleResults = titles.map((title) => ({ title, status: 'NO_MATCH', shouldSettle: false,
+      payment: null, method: '', nameScore: 0, candidateBankCount: 0 }));
+    const isAlreadyPaid = (title) => /^\d{2}\/\d{2}\/\d{4}$/.test(String(title.settlementDate || '').trim());
+    const matchedBank = new Set();
+    const matchedTitle = new Set();
+    const ambiguousBank = new Set();
+    const ambiguousTitle = new Set();
+    const score = (bi, ti) => scoreSantanderCorName(source.rows[bi].beneficiary, titles[ti].supplierName);
+
+    function assign(bi, ti, method, nameScore) {
+      if (matchedBank.has(bi) || matchedTitle.has(ti) || source.rows[bi].valueCents !== titles[ti].titleValueCents)
+        throw new Error('Santander COR: tentativa de associação duplicada ou com valor diferente.');
+      matchedBank.add(bi); matchedTitle.add(ti);
+      const settled = isAlreadyPaid(titles[ti]);
+      titleResults[ti] = { title: titles[ti], status: settled ? 'ALREADY_PAID' : 'MATCH',
+        shouldSettle: !settled, payment: source.rows[bi], method, nameScore: nameScore || 0, candidateBankCount: 1 };
+      bankResults[bi] = { payment: source.rows[bi], status: settled ? 'ALREADY_PAID' : 'MATCH',
+        titleIdentity: titles[ti].identity, method };
+    }
+
+    // Agrupos de valores isolados: uma linha do banco nunca consome mais de um título.
+    const allValues = new Set([...banksByValue.keys(), ...titlesByValue.keys()]);
+    for (const value of allValues) {
+      let b = [...(banksByValue.get(value) || [])];
+      let t = [...(titlesByValue.get(value) || [])];
+      if (!b.length || !t.length) continue;
+
+      // Havendo títulos extras de mesmo valor, use nomes apenas quando
+      // o melhor parceiro for único nos dois sentidos; senão sinalize para revisão.
+      if (t.length > b.length) {
+        while (b.length && t.length > b.length) {
+          const options = [];
+          for (const bi of b) {
+            const scores = t.map((ti) => ({ ti, score: score(bi, ti) }));
+            const max = Math.max(...scores.map((entry) => entry.score));
+            const best = scores.filter((entry) => entry.score === max);
+            if (max < 500 || best.length !== 1) continue;
+            const ti = best[0].ti;
+            const competing = b.map((other) => score(other, ti));
+            if (competing.filter((otherScore) => otherScore === max).length !== 1 || Math.max(...competing) > max) continue;
+            options.push({ bi, ti, score: max });
+          }
+          if (!options.length) break;
+          options.sort((x,y) => y.score - x.score || x.bi - y.bi || x.ti - y.ti);
+          const selected = options[0];
+          assign(selected.bi, selected.ti, 'VALOR + FORNECEDOR', selected.score);
+          b = b.filter((bi) => bi !== selected.bi);
+          t = t.filter((ti) => ti !== selected.ti);
+        }
+      }
+
+      if (!b.length || !t.length) continue;
+      if (t.length > b.length) {
+        for (const bi of b) ambiguousBank.add(bi);
+        for (const ti of t) ambiguousTitle.add(ti);
+        continue;
+      }
+
+      // Cada título restante tem cobertura por um pagamento de mesmo valor.
+      // A seleção de todos os títulos é segura mesmo com nomes diferentes.
+      while (t.length && b.length) {
+        let best = null;
+        if (t.length > 1) {
+          for (const bi of b) for (const ti of t) {
+            const points = score(bi, ti);
+            if (!best || points > best.points ||
+                (points === best.points && (bi < best.bi || (bi === best.bi && ti < best.ti))))
+              best = { bi, ti, points };
+          }
+        }
+        // Um único título do valor: nome NÃO participa da escolha.
+        const bi = best ? best.bi : b[0];
+        const ti = best ? best.ti : t[0];
+        const points = best ? best.points : 0;
+        assign(bi, ti, t.length > 1 && points > 0 ? 'VALOR + FORNECEDOR' :
+          (b.length === 1 && t.length === 1 ? 'VALOR EXATO' : 'VALOR EXATO (GRUPO)'), points);
+        b = b.filter((index) => index !== bi);
+        t = t.filter((index) => index !== ti);
+      }
+    }
+
+    for (const bi of ambiguousBank) {
+      if (!matchedBank.has(bi)) bankResults[bi].status = 'REVIEW';
+    }
+    for (const ti of ambiguousTitle) {
+      if (!matchedTitle.has(ti)) {
+        titleResults[ti].status = 'REVIEW';
+        titleResults[ti].candidateBankCount = ambiguousBank.size;
+      }
+    }
+    const matched = titleResults.filter((item) => item.status === 'MATCH' || item.status === 'ALREADY_PAID');
+    const pending = matched.filter((item) => item.shouldSettle);
+    const alreadyPaid = matched.filter((item) => item.status === 'ALREADY_PAID');
+    const bankReview = bankResults.filter((item) => item.status === 'REVIEW');
+    const bankNotFound = bankResults.filter((item) => item.status === 'NOT_FOUND');
+    const sum = (array, getCents) => array.reduce((total, item) => total + getCents(item), 0);
+    const summary = {
+      bankCount: source.rows.length,
+      bankTotalCents: source.totalCents,
+      matchedCount: matched.length,
+      matchedCents: sum(matched, (item) => item.payment.valueCents),
+      pendingCount: pending.length,
+      pendingCents: sum(pending, (item) => item.payment.valueCents),
+      alreadyPaidCount: alreadyPaid.length,
+      alreadyPaidCents: sum(alreadyPaid, (item) => item.payment.valueCents),
+      reviewBankCount: bankReview.length,
+      reviewBankCents: sum(bankReview, (item) => item.payment.valueCents),
+      bankNotFoundCount: bankNotFound.length,
+      bankNotFoundCents: sum(bankNotFound, (item) => item.payment.valueCents),
+      protheusCount: titles.length,
+      protheusUnmatchedCount: titleResults.filter((item) => item.status === 'NO_MATCH').length,
+      protheusReviewCount: titleResults.filter((item) => item.status === 'REVIEW').length
+    };
+    if (summary.matchedCents + summary.reviewBankCents + summary.bankNotFoundCents !== source.totalCents)
+      throw new Error('Santander COR: conferência das somas não fechou.');
+    return { titleResults, bankResults, summary };
+  }
+
+
+  // A decisão "Baixar títulos" usa EXCLUSIVAMENTE os vínculos 1:1 confirmados
+  // na conferência; valores iguais são pagamentos distintos, não combinações.
+  function planSantanderCorSettlementBatch(report, correlation) {
+    const source = validateSantanderPaymentsReport(report);
+    if (!correlation || !Array.isArray(correlation.titleResults) ||
+        !Array.isArray(correlation.bankResults) || !correlation.summary)
+      throw new Error('Santander COR: correlação ausente; nenhuma baixa autorizada.');
+    const bankByRow = new Map();
+    for (const payment of source.rows) {
+      if (bankByRow.has(payment.rowNumber))
+        throw new Error('Santander COR: duas transações na mesma linha do Excel; baixa bloqueada.');
+      bankByRow.set(payment.rowNumber, payment);
+    }
+    const usedBankRows = new Set();
+    const usedTitles = new Set();
+    const pending = [];
+    const alreadyPaid = [];
+    for (const item of correlation.titleResults) {
+      if (!item || !item.title || !item.title.identity || usedTitles.has(item.title.identity))
+        throw new Error('Santander COR: títulos repetidos ou ausentes na correlação; baixa bloqueada.');
+      usedTitles.add(item.title.identity);
+      if (!['MATCH','ALREADY_PAID','REVIEW','NO_MATCH'].includes(item.status))
+        throw new Error('Santander COR: situação de título inesperada; baixa bloqueada.');
+      if (!['MATCH','ALREADY_PAID'].includes(item.status)) {
+        if (item.payment || item.shouldSettle === true)
+          throw new Error('Santander COR: título não conciliado marcado indevidamente para baixa.');
+        continue;
+      }
+      const bank = item.payment && bankByRow.get(item.payment.rowNumber);
+      const title = item.title;
+      if (!bank || usedBankRows.has(bank.rowNumber) ||
+          bank.valueCents !== item.payment.valueCents ||
+          bank.beneficiary !== item.payment.beneficiary ||
+          title.titleValueCents !== bank.valueCents ||
+          title.actualDueDate !== source.paymentDate ||
+          title.nature === '20505' ||
+          !Number.isSafeInteger(title.titleValueCents) || title.titleValueCents <= 0)
+        throw new Error('Santander COR: valor, data, natureza ou vínculo divergente; nenhuma baixa autorizada.');
+      const bankMatch = correlation.bankResults.find((entry) => entry &&
+        entry.payment && entry.payment.rowNumber === bank.rowNumber);
+      if (!bankMatch || bankMatch.titleIdentity !== title.identity || bankMatch.status !== item.status)
+        throw new Error('Santander COR: vínculo banco/título inconsistente; nenhuma baixa autorizada.');
+      usedBankRows.add(bank.rowNumber);
+      const date = String(title.settlementDate || '').trim();
+      if (date.replace(/[\s/]/g, '') !== '' && !/^\d{2}\/\d{2}\/\d{4}$/.test(date))
+        throw new Error('Santander COR: data de baixa ilegível no título ' + title.identity + '.');
+      const wasPaid = /^\d{2}\/\d{2}\/\d{4}$/.test(date);
+      if (wasPaid !== (item.status === 'ALREADY_PAID') || item.shouldSettle !== !wasPaid)
+        throw new Error('Santander COR: situação do título mudou; nova conferência necessária.');
+      const record = { ...title, shouldSettle: !wasPaid, santanderPayment: { ...bank } };
+      (wasPaid ? alreadyPaid : pending).push(record);
+    }
+    if (correlation.bankResults.length !== source.rows.length ||
+        correlation.summary.pendingCount !== pending.length ||
+        correlation.summary.alreadyPaidCount !== alreadyPaid.length ||
+        correlation.summary.bankCount !== source.rows.length)
+      throw new Error('Santander COR: quantidade do banco não confere com os títulos; baixa bloqueada.');
+    const totalCents = pending.reduce((total, record) => total + record.titleValueCents, 0);
+    if (!Number.isSafeInteger(totalCents) || totalCents !== correlation.summary.pendingCents ||
+        alreadyPaid.reduce((total, record) => total + record.titleValueCents, 0) !== correlation.summary.alreadyPaidCents)
+      throw new Error('Santander COR: valor total divergente; nenhuma baixa autorizada.');
+    return { pending, alreadyPaid, totalCents,
+      bankNotFoundCount: correlation.summary.bankNotFoundCount,
+      bankReviewCount: correlation.summary.reviewBankCount,
+      paymentDate: source.paymentDate };
+  }
+
+
+  // A conferência permite incluir/excluir títulos manualmente. A escolha do
+  // usuário é EXPLÍCITA e registrada; nunca é transformada em vínculo bancário
+  // fictício. Todos os títulos são revalidados antes de Salvar no Protheus.
+  function planSantanderCorManualSettlementBatch(report, correlation, overrides, adjustments) {
+    const base = planSantanderCorSettlementBatch(report, correlation);
+    const source = validateSantanderPaymentsReport(report);
+    const chosen = overrides == null ? {} : overrides;
+    const extras = adjustments == null ? {} : adjustments;
+    if (typeof chosen !== 'object' || Array.isArray(chosen))
+      throw new Error('Santander COR: seleção manual inválida.');
+    if (typeof extras !== 'object' || Array.isArray(extras))
+      throw new Error('Santander COR: ajustes de multa/desconto inválidos.');
+    const identities = new Set(correlation.titleResults.map((entry) => entry.title.identity));
+    for (const identity of Object.keys(extras)) {
+      const entry = extras[identity];
+      if (!identities.has(identity) || !entry ||
+          !Number.isSafeInteger(entry.fineCents) || entry.fineCents < 0 ||
+          !Number.isSafeInteger(entry.discountCents) || entry.discountCents < 0 ||
+          (!entry.fineCents && !entry.discountCents) || chosen[identity] !== true)
+        throw new Error('Santander COR: multa/desconto sem seleção SIM manual válida.');
+    }
+    for (const identity of Object.keys(chosen)) {
+      if (!identities.has(identity) || typeof chosen[identity] !== 'boolean')
+        throw new Error('Santander COR: seleção manual desconhecida ou inválida.');
+    }
+    const automatic = new Map(base.pending.map((entry) => [entry.identity, entry]));
+    const pending = [];
+    let manualCount = 0, manualCents = 0, excludedCount = 0, excludedCents = 0;
+    const isPaid = (value) => /^\d{2}\/\d{2}\/\d{4}$/.test(String(value || '').trim());
+    for (const item of correlation.titleResults) {
+      const title = item.title;
+      const hasOverride = Object.prototype.hasOwnProperty.call(chosen, title.identity);
+      // Uma baixa já registrada na MESMA data do Santander é definitiva para
+      // esta conciliação: o usuário não pode alterá-la nem manualmente.
+      // Não se aplica a datas anteriores, que podem indicar baixa parcial.
+      if (String(title.settlementDate || '').trim() === source.paymentDate && hasOverride)
+        throw new Error('Santander COR: título com DT Baixa igual ao dia do extrato (data conciliada) está travado em NÃO.');
+      // DT Baixa pode indicar baixa PARCIAL anterior. Nunca repetir por padrão:
+      // somente a seleção manual explícita SIM autoriza uma nova baixa.
+      const enabled = hasOverride ? chosen[title.identity] : item.status === 'MATCH';
+      if (item.status === 'ALREADY_PAID' && !enabled) continue;
+      if (!enabled) {
+        if (item.status === 'MATCH') { excludedCount++; excludedCents += title.titleValueCents; }
+        continue;
+      }
+      if (item.status === 'MATCH') {
+        const match = automatic.get(title.identity);
+        if (!match) throw new Error('Santander COR: vínculo automático indisponível; baixa bloqueada.');
+        if (extras[title.identity]) {
+          // Ajustar um valor originalmente vinculado passa a ser ato manual;
+          // não atribuir o novo valor líquido ao pagamento bancário original.
+          manualCount++; manualCents += title.titleValueCents;
+          pending.push({ ...match, manualOverride: true,
+            manualAdjustment: { ...extras[title.identity] }, santanderPayment: null });
+        } else pending.push(match);
+        continue;
+      }
+      // Forçar SIM não inventa uma linha do Santander. É uma exceção explícita:
+      // a rotina baixa o valor original do título (não um valor bancário arbitrário).
+      const date = String(title.settlementDate || '').trim();
+      if (date.replace(/[\s/]/g, '') !== '' && !isPaid(date))
+        throw new Error('Santander COR: DT Baixa ilegível para ' + title.identity + '.');
+      if (title.actualDueDate !== source.paymentDate || title.nature === '20505' ||
+          !Number.isSafeInteger(title.titleValueCents) || title.titleValueCents <= 0)
+        throw new Error('Santander COR: título manual tem data, natureza ISS ou valor inválido.');
+      // Uma data anterior igual à data do extrato não permitiria distinguir
+      // uma baixa nova de uma baixa antiga. Interrompa ANTES de Salvar.
+      if (isPaid(date) && date === source.paymentDate)
+        throw new Error('Santander COR: título com DT Baixa igual ao dia do extrato; não é possível confirmar uma segunda baixa com segurança.');
+      manualCount++; manualCents += title.titleValueCents;
+      pending.push({ ...title, shouldSettle: true, manualOverride: true,
+        allowPriorSettlement: isPaid(date), previousSettlementDate: isPaid(date) ? date : '',
+        manualAdjustment: extras[title.identity] ? { ...extras[title.identity] } : null,
+        santanderPayment: extras[title.identity] ? null :
+          item.status === 'ALREADY_PAID' && item.payment ? { ...item.payment } : null });
+    }
+    const uniqueTitles = new Set(pending.map((entry) => entry.identity));
+    if (uniqueTitles.size !== pending.length)
+      throw new Error('Santander COR: título duplicado na seleção manual.');
+    const totalCents = pending.reduce((total, item) => total + item.titleValueCents, 0);
+    if (!Number.isSafeInteger(totalCents) || !Number.isSafeInteger(manualCents))
+      throw new Error('Santander COR: total inválido na seleção manual.');
+    const priorSettlements = pending.filter((entry) => entry.allowPriorSettlement === true);
+    const allowedIds = new Set(priorSettlements.map((entry) => entry.identity));
+    const alreadyPaid = base.alreadyPaid.filter((entry) => !allowedIds.has(entry.identity));
+    const totalFineCents = pending.reduce((sum, entry) => sum + (entry.manualAdjustment ? entry.manualAdjustment.fineCents : 0), 0);
+    const totalDiscountCents = pending.reduce((sum, entry) => sum + (entry.manualAdjustment ? entry.manualAdjustment.discountCents : 0), 0);
+    return { ...base, pending, alreadyPaid, priorSettlements, totalCents, manualCount, manualCents,
+      totalFineCents, totalDiscountCents, excludedCount, excludedCents,
+      overrides: { ...chosen }, adjustments: { ...extras } };
   }
 
   function normalizeSoomarHistory(value) {
@@ -1205,6 +2860,1374 @@
       ['Funcöes Ctas a Pag', 'Funcoes Ctas a Pag', 'Funções Ctas a Pag'],
       false
     );
+  }
+
+  // Santander COR: a segunda etapa usa a opção Movimento Bancario,
+  // que é uma rotina DIFERENTE de Funcoes Ctas a Pag.
+  function findSantanderBankMovementOption(doc) {
+    // O item de menu possui o marcador literal "•" no caption. Um título
+    // idêntico da tela bancária não pode ser confundido com esse botão.
+    const candidates = collectIssNavigationCandidates(doc || document, 'wa-text-view', 'tsay')
+      .filter((node) => {
+        const caption = String(node.getAttribute && node.getAttribute('caption') || '').trim();
+        return /^[•·]/.test(caption) &&
+          normalizeIssNavigationLabel(caption, false).normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'movimento bancario';
+      });
+    return candidates.length === 1 ? candidates[0] : null;
+  }
+
+  function getSantanderBankMovementReadiness(doc) {
+    const source = doc || document;
+    const accountsMarker = findIssCorretoraAccountsPayableMarker(source);
+    const accountsReadiness = getIssCorretoraAccountsPayableReadiness(source);
+    const accountsPayableOpen = accountsReadiness.ready && !!accountsMarker && isElementStateActive(accountsMarker);
+    const menuOption = findSantanderBankMovementOption(source);
+    const bankNames = new Set(['movimento bancario', 'movimentos bancarios', 'movimentacao bancaria']);
+    const bankLabel = (value) => normalizeIssNavigationLabel(value, false)
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const isBankTitle = (node) => {
+      for (const field of ['title', 'caption']) {
+        let value = '';
+        try { value = node.getAttribute && node.getAttribute(field) || ''; } catch (_) {}
+        if (bankNames.has(bankLabel(value)) || bankLabel(value).startsWith('movimento bancario -')) return true;
+      }
+      return false;
+    };
+    const screenMarkers = listIssActiveNodes(source, (node) => {
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag !== 'WA-DIALOG' && tag !== 'WA-WINDOW' && tag !== 'WA-TEXT-VIEW') return false;
+      if (node === menuOption || !isBankTitle(node)) return false;
+      return isElementStateActive(node);
+    });
+    const bankGrid = listIssActiveNodes(source, (node) =>
+      String(node.tagName || '').toUpperCase() === 'WA-TGRID' && isElementStateActive(node)
+    );
+    // Uma grade genérica não prova sozinha qual rotina está aberta.
+    const bankReady = !accountsPayableOpen && screenMarkers.length > 0;
+    return { bankReady, menuReady: !!menuOption, accountsPayableOpen,
+      bankMarkerCount: screenMarkers.length, gridCount: bankGrid.length };
+  }
+
+  async function runSantanderBankMovementNavigation(doc, options) {
+    const source = doc || document;
+    const opts = options || {};
+    const signal = opts.signal;
+    const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : function () {};
+    const onLog = typeof opts.onLog === 'function' ? opts.onLog : function () {};
+    const trustedClick = opts.onTrustedClick;
+    const trustedKey = opts.onTrustedKey;
+    if (typeof trustedClick !== 'function' || typeof trustedKey !== 'function')
+      throw new Error('Santander COR: navegação segura sem clique/ESC confiáveis.');
+    const stopBeforeBank = opts.stopBeforeBank === true;
+    let state = getSantanderBankMovementReadiness(source);
+    if (state.bankReady) {
+      // A prévia pode surgir sem tocar na tela bancária já aberta. Não
+      // enviar ESC se há risco de fechar uma movimentação em andamento.
+      if (stopBeforeBank) {
+        emitDiagnostic(onLog, 'SANTANDER_BANK_PREVIEW_SCREEN_READY',
+          'Prévia permitida; Movimento Bancário já estava aberto e foi preservado.', state);
+        return { ok: true, previewReady: true, alreadyOpen: true, homeReady: false, ...state };
+      }
+      emitDiagnostic(onLog, 'SANTANDER_BANK_ALREADY_READY', 'Movimento Bancário já aberto; não repetir navegação.', state);
+      return { ok: true, alreadyOpen: true, ...state };
+    }
+    if (state.accountsPayableOpen) {
+      // Não enviar ESC numa janela de baixa nem num diálogo ainda aberto.
+      assertIssGridUnblocked(source);
+      onStatus('MOVIMENTO BANCÁRIO COR — saindo de Contas a Pagar...');
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        throwIfAborted(signal);
+        state = getSantanderBankMovementReadiness(source);
+        if (!state.accountsPayableOpen) break;
+        const dispatched = await Promise.resolve(trustedKey('Escape'));
+        emitDiagnostic(onLog, 'SANTANDER_BANK_EXIT_ACCOUNTS', 'ESC para voltar à página principal.', {attempt, dispatched});
+        if (!dispatched) throw new Error('Santander COR: ESC não foi enviado; saída de Contas a Pagar bloqueada.');
+        const closed = await waitForCondition(
+          () => !getSantanderBankMovementReadiness(source).accountsPayableOpen,
+          6500, 150, signal
+        );
+        if (closed) break;
+      }
+      state = getSantanderBankMovementReadiness(source);
+      if (state.accountsPayableOpen)
+        throw new Error('Santander COR: Contas a Pagar continua aberto. Não é seguro navegar para Movimento Bancário.');
+      emitDiagnostic(onLog, 'SANTANDER_BANK_BACK_HOME', 'Contas a Pagar foi fechado antes da rotina bancária.', state);
+    }
+    if (stopBeforeBank) {
+      // Etapa de conferência: NÃO clicar na opção Movimento Bancário antes
+      // de o usuário visualizar e autorizar a prévia do extrato.
+      emitDiagnostic(onLog, 'SANTANDER_BANK_PREVIEW_HOME_READY',
+        'Retorno à página principal confirmado; prévia será exibida antes da navegação.', state);
+      return { ok: true, previewReady: true, homeReady: !state.bankReady && !state.accountsPayableOpen, ...state };
+    }
+    await waitForCondition(() => {
+      const current = getSantanderBankMovementReadiness(source);
+      return current.bankReady || current.menuReady;
+    }, 8000, 150, signal);
+    state = getSantanderBankMovementReadiness(source);
+    if (state.bankReady) return { ok: true, alreadyOpen: true, ...state };
+    let option = findSantanderBankMovementOption(source);
+    if (!option) {
+      // O menu Atualizações pode estar recolhido na página inicial.
+      const updates = findIssCorretoraUpdatesButton(source);
+      if (!updates) throw new Error('Santander COR: opção Movimento Bancario indisponível; retorne à página principal.');
+      onStatus('MOVIMENTO BANCÁRIO COR — abrindo menu Atualizações...');
+      if (!await Promise.resolve(trustedClick(updates)))
+        throw new Error('Santander COR: menu Atualizações não pôde ser aberto.');
+      const revealed = await waitForCondition(() => !!findSantanderBankMovementOption(source), 10000, 150, signal);
+      if (!revealed) throw new Error('Santander COR: Movimento Bancario não apareceu no menu Atualizações.');
+      option = findSantanderBankMovementOption(source);
+    }
+    if (!option) throw new Error('Santander COR: Movimento Bancario não encontrado no menu.');
+    const targetId = String(option.id || '');
+    const beforeGridCount = state.gridCount;
+    onStatus('MOVIMENTO BANCÁRIO COR — abrindo Movimento Bancario...');
+    emitDiagnostic(onLog, 'SANTANDER_BANK_NAV_START', 'Abrindo a rotina Movimento Bancario, não Contas a Pagar.', {targetId});
+    const clicked = await Promise.resolve(trustedClick(option));
+    if (!clicked) throw new Error('Santander COR: clique em Movimento Bancario recusado.');
+    const isOpened = () => {
+      const current = getSantanderBankMovementReadiness(source);
+      // Se o Protheus não expõe o título da janela, a opção precisa sumir
+      // da página principal E uma grade nova deve ser renderizada após o clique.
+      return current.bankReady || (
+        !current.accountsPayableOpen && !current.menuReady && current.gridCount > beforeGridCount
+      );
+    };
+    const ready = await waitForCondition(isOpened, 30000, 180, signal);
+    if (!ready || !isOpened())
+      throw new Error('Santander COR: Movimento Bancario foi clicado, mas a tela não confirmou o carregamento.');
+    state = getSantanderBankMovementReadiness(source);
+    emitDiagnostic(onLog, 'SANTANDER_BANK_NAV_READY', 'Movimento Bancário carregado; rotina anterior encerrada.', {targetId, ...state});
+    return { ok: true, targetId, alreadyOpen: false, ...state };
+  }
+
+
+  // Retorna da tela bancária à página inicial sem fechar lançamentos ainda editados.
+  // Necessário tanto para a prévia inicial quanto antes de abrir Contas a Pagar.
+  async function runSantanderBankReturnHome(doc, options) {
+    const source=doc||document, opts=options||{};
+    const signal=opts.signal;
+    const key=opts.onTrustedKey;
+    const click=opts.onTrustedClick;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=typeof opts.onLog==='function'?opts.onLog:()=>{};
+    if(typeof key!=='function')throw new Error('Santander COR: comando ESC seguro indisponível.');
+    let state=getSantanderBankMovementReadiness(source);
+    if(state.accountsPayableOpen)
+      return {ok:true,alreadyHome:false,accountsPayableOpen:true}; // A navegação bancária já sabe sair do Contas a Pagar.
+    if(!state.bankReady)return {ok:true,alreadyHome:true};
+    for(let attempt=1;attempt<=4;attempt++) {
+      throwIfAborted(signal);
+      const dialog=findSantanderBankTransferDialog(source);
+      if(dialog) {
+        const values=getSantanderBankDraftValues(dialog);
+        if(!values)throw new Error('Santander COR: formulário bancário não pôde ser conferido antes de sair.');
+        // Somente fecha um formulário sem documento, histórico ou valor lançado.
+        const money=String(values.nValorTran||'').replace(/[R$\s.]/g,'').replace(',','.');
+        const numeric=Number(money||'0');
+        if(String(values.cDocTran||'').trim() || String(values.cHist100||'').trim() ||
+            !Number.isFinite(numeric) || numeric!==0)
+          throw new Error('Santander COR: janela de transferência contém dados; feche-a manualmente após conferir.');
+      }
+      // A tecla ESC é enviada ao elemento com foco. O log DB4A mostrou que
+      // nas tentativas 1 a 3 o foco estava no BODY e o Protheus ignorou ESC.
+      // Só após o clique humano na WA-TGRID o ESC saiu da rotina.
+      // Portanto, antes do ESC, dar um clique CONFIÁVEL em uma célula da
+      // grade bancária (seleção visual apenas; não altera lançamentos).
+      if(!dialog && typeof click==='function') {
+        const grid=findSantanderBankGrid(source);
+        const focusCell=grid && grid.shadowRoot && grid.shadowRoot.querySelector('tbody tr td');
+        if(focusCell) {
+          const focused=!!(await Promise.resolve(click(focusCell)));
+          emitDiagnostic(onLog,'SANTANDER_BANK_RETURN_GRID_FOCUS',
+            'Grade bancaria ativada por clique confiavel antes de ESC.',
+            {attempt,focused,gridId:String(grid.id||'')});
+          if(focused)await abortableSleep(120,signal);
+        } else {
+          emitDiagnostic(onLog,'SANTANDER_BANK_RETURN_GRID_MISSING',
+            'Grade bancária não disponível para ativação; tentando ESC sem clique.',{attempt});
+        }
+      }
+      onStatus('SANTANDER COR — retornando à página inicial ('+attempt+'/4)...');
+      if(!await Promise.resolve(key('Escape')))
+        throw new Error('Santander COR: ESC não foi confirmado ao sair do Movimento Bancário.');
+      const changed=await waitForCondition(()=>{
+        const now=getSantanderBankMovementReadiness(source);
+        return !now.bankReady || (dialog && !findSantanderBankTransferDialog(source));
+      },4500,110,signal);
+      state=getSantanderBankMovementReadiness(source);
+      emitDiagnostic(onLog,'SANTANDER_BANK_RETURN_HOME_STEP','Conferindo saída da tela bancária.',
+        {attempt,changed,bankReady:state.bankReady,dialogOpen:!!findSantanderBankTransferDialog(source)});
+      if(!state.bankReady)return {ok:true,attempts:attempt,alreadyHome:false};
+    }
+    throw new Error('Santander COR: Movimento Bancário permaneceu aberto; retorne à página inicial antes de Contas a Pagar.');
+  }
+
+  // Santander COR: data-base operacional do Protheus DEVE ser a data
+  // escolhida pelo usuario ANTES de qualquer movimentacao ou baixa.
+  // Usa apenas os controles identificados na janela "TOTVS Linha Protheus".
+  function parseSantanderProtheusBaseDate(value) {
+    const text = String(value || '').trim();
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+    if (!match) return '';
+    const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+    const date = new Date(year, month - 1, day, 12);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? text : '';
+  }
+
+  // A data da barra superior pode ficar fora da lista generica de controles
+  // "ativos" do WebApp. Busque o WA-BUTTON DIRETAMENTE nos DOMs/shadow DOMs,
+  // usando sua posicao visivel e identificacao, sem depender da heuristica de
+  // isElementActive aplicada a controles de grade/formulario.
+  function readSantanderProtheusBaseDateButtonText(node) {
+    if (!node) return '';
+    const values = [];
+    for (const key of ['caption', 'title', 'aria-label']) {
+      try { values.push(node.getAttribute(key) || ''); } catch (_) {}
+    }
+    try { values.push(node.innerText || node.textContent || ''); } catch (_) {}
+    try {
+      if (node.shadowRoot) {
+        const inner = node.shadowRoot.querySelector('button');
+        if (inner) values.push(inner.innerText || inner.textContent || '');
+      }
+    } catch (_) {}
+    for (const value of values) {
+      const text = String(value || '').replace(/<[^>]*>/g, ' ').trim();
+      const match = text.match(/(?:^|\D)(\d{2}\/\d{2}\/\d{4})(?!\d)/);
+      if (match) {
+        const date = parseSantanderProtheusBaseDate(match[1]);
+        if (date) return date;
+      }
+    }
+    return '';
+  }
+
+  function listSantanderProtheusHeaderDateButtons(doc) {
+    const source = doc || document;
+    const seen = new Set();
+    const candidates = [];
+    for (const root of collectRoots(source)) {
+      let nodes = [];
+      try { nodes = Array.from(root.querySelectorAll('wa-button')); } catch (_) {}
+      for (const node of nodes) {
+        if (!node || seen.has(node)) continue;
+        seen.add(node);
+        try {
+          if (String(node.getAttribute('data-advpl') || '').toLowerCase() !== 'tbutton') continue;
+          const date = readSantanderProtheusBaseDateButtonText(node);
+          if (!date || node.isConnected === false) continue;
+          // Gravacao real (12/11): a BARRA SUPERIOR faz parte de
+          // wa-dialog[data-advpl="twindow"]#COMP3000 (janela principal).
+          // Nao confundir essa janela-raiz com um modal de formulario:
+          // aceitar o TWINDOW principal e rejeitar qualquer dialogo modal filho.
+          let parent = node.parentElement || (node.getRootNode && node.getRootNode().host);
+          let insideModalDialog = false, hidden = false, hasMainWindow = false;
+          for (let depth = 0; parent && depth < 40; depth++) {
+            if (parent.hidden === true || (parent.hasAttribute &&
+                (parent.hasAttribute('hidden') || parent.hasAttribute('inert') ||
+                 parent.getAttribute('aria-hidden') === 'true'))) { hidden = true; break; }
+            if (String(parent.tagName || '').toUpperCase() === 'WA-DIALOG') {
+              const advpl = String(parent.getAttribute && parent.getAttribute('data-advpl') || '').toLowerCase();
+              // Apenas a janela-raiz maximizada e aberta serve para esta busca.
+              if (advpl === 'twindow' && parent.hasAttribute('opened') &&
+                  parent.getAttribute('state') === 'maximized') hasMainWindow = true;
+              else { insideModalDialog = true; break; }
+            }
+            parent = parent.parentElement || (parent.getRootNode && parent.getRootNode().host);
+          }
+          if (!hasMainWindow || insideModalDialog || hidden || !isElementStateActive(node) ||
+              node.hidden === true ||
+              (node.hasAttribute && (node.hasAttribute('hidden') || node.hasAttribute('inert')))) continue;
+          if (typeof node.getBoundingClientRect === 'function') {
+            const rect = node.getBoundingClientRect();
+            if (!rect || rect.width <= 0 || rect.height <= 0 || rect.top < -10 || rect.top > 155) continue;
+            // Uma copia oculta, renderizada fora da viewport, nao e candidata.
+            const view = node.ownerDocument && node.ownerDocument.defaultView;
+            if (view && view.innerWidth > 0 && (rect.right <= 0 || rect.left >= view.innerWidth)) continue;
+          }
+          candidates.push({ node, date });
+        } catch (_) {}
+      }
+    }
+    return candidates;
+  }
+
+  function findSantanderProtheusBaseDateButton(doc) {
+    const candidates = listSantanderProtheusHeaderDateButtons(doc);
+    const known = candidates.filter((item) => item.node.id === 'COMP3078');
+    // Priorize o componente conhecido. Caso o id seja dinamico, a data unica
+    // da barra superior pode ser usada; em caso de ambiguidade, nao clicar.
+    return known.length === 1 ? known[0].node :
+      (candidates.length === 1 ? candidates[0].node : null);
+  }
+
+  function readSantanderProtheusBaseDate(doc) {
+    return readSantanderProtheusBaseDateButtonText(findSantanderProtheusBaseDateButton(doc));
+  }
+
+  function findSantanderProtheusBaseDateDialog(doc) {
+    const source = doc || document;
+    const candidates = listIssActiveNodes(source, (node) =>
+      String(node.tagName || '').toUpperCase() === 'WA-DIALOG' && node.hasAttribute('opened') &&
+      !!node.querySelector('wa-text-input[name="__dInfoData"]') &&
+      !!node.querySelector('wa-button[caption="Confirmar"]'));
+    return candidates.length === 1 ? candidates[0] : null;
+  }
+
+  function findSantanderProtheusBaseDateField(doc) {
+    const dialog = findSantanderProtheusBaseDateDialog(doc);
+    if (!dialog) return null;
+    const fields = Array.from(dialog.querySelectorAll('wa-text-input[name="__dInfoData"]'))
+      .filter((node) => node.getAttribute('type') === 'date' &&
+        node.getAttribute('data-advpl') === 'tget' &&
+        node.getAttribute('picture') === '@D 99/99/9999' && isElementStateActive(node));
+    return fields.length === 1 ? fields[0] : null;
+  }
+
+  function findSantanderProtheusBaseDateConfirm(doc) {
+    const dialog = findSantanderProtheusBaseDateDialog(doc);
+    if (!dialog) return null;
+    const buttons = Array.from(dialog.querySelectorAll('wa-button[caption="Confirmar"]'))
+      .filter((node) => node.getAttribute('data-advpl') === 'tbrowsebutton' && isElementStateActive(node));
+    return buttons.length === 1 ? buttons[0] : null;
+  }
+
+  async function ensureSantanderProtheusBaseDate(doc, expectedDate, options) {
+    const source = doc || document;
+    const opts = options || {};
+    const signal = opts.signal;
+    const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : () => {};
+    const onLog = typeof opts.onLog === 'function' ? opts.onLog : () => {};
+    const trustedClick = opts.onTrustedClick;
+    const trustedKey = opts.onTrustedKey;
+    const wanted = parseSantanderProtheusBaseDate(expectedDate);
+    if (!wanted) throw new Error('Santander COR: data selecionada inválida; rotina bloqueada.');
+    if (typeof trustedClick !== 'function' || typeof trustedKey !== 'function')
+      throw new Error('Santander COR: clique ou digitação confiável indisponíveis para corrigir a data-base.');
+    throwIfAborted(signal);
+    const state = getSantanderBankMovementReadiness(source);
+    if (state.bankReady || state.accountsPayableOpen)
+      throw new Error('Santander COR: volte à página inicial antes de ajustar a data-base.');
+    const dateVisible = await waitForCondition(() => !!findSantanderProtheusBaseDateButton(source),
+      6000, 120, signal);
+    if (!dateVisible) {
+      // Diagnostico compacto para diferenciar controle ausente de seletor antigo.
+      const found = listSantanderProtheusHeaderDateButtons(source);
+      const raw = [];
+      try {
+        for (const root of collectRoots(source)) {
+          for (const node of Array.from(root.querySelectorAll('wa-button')).filter((el) =>
+            el.id === 'COMP3078' || /\d{2}\/\d{2}\/\d{4}/.test(String(el.getAttribute('caption') || ''))).slice(0, 5)) {
+            raw.push({ id: node.id || '', caption: String(node.getAttribute('caption') || '').slice(0, 40),
+              advpl: node.getAttribute('data-advpl') || '',
+              rect: typeof node.getBoundingClientRect === 'function' ?
+                (() => { const r = node.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() : null });
+          }
+        }
+      } catch (_) {}
+      emitDiagnostic(onLog, 'SANTANDER_BASE_DATE_NOT_FOUND',
+        'Botao da data-base nao encontrado; verificando WA-BUTTON real da barra superior.',
+        { eligibleCount: found.length, rawCandidates: raw.slice(0, 10) });
+      throw new Error('Santander COR: data-base da barra superior não localizada na página inicial.');
+    }
+    const current = readSantanderProtheusBaseDate(source);
+    emitDiagnostic(onLog, 'SANTANDER_BASE_DATE_CHECK', 'Conferindo data-base do Protheus antes das duas etapas.',
+      {currentDate:current,expectedDate:wanted});
+    if (current === wanted) return {ok:true,changed:false,date:wanted};
+    if (findSantanderProtheusBaseDateDialog(source))
+      throw new Error('Santander COR: janela de data-base já estava aberta; confira manualmente antes de continuar.');
+    onStatus('SANTANDER COR — ajustando data-base do Protheus para '+wanted+'...');
+    const button = findSantanderProtheusBaseDateButton(source);
+    if (!button || !await Promise.resolve(trustedClick(button)))
+      throw new Error('Santander COR: clique no botão da data-base recusado.');
+    const opened = await waitForCondition(() =>
+      !!findSantanderProtheusBaseDateField(source) && !!findSantanderProtheusBaseDateConfirm(source),
+      8500, 100, signal);
+    if (!opened) throw new Error('Santander COR: janela de alteração da data-base não abriu corretamente.');
+    const field = findSantanderProtheusBaseDateField(source);
+    // Não alterar Grupo, Filial, Ambiente ou Papel de Trabalho.
+    if (readIssFilterTextControl(field) !== wanted) {
+      const written = await dispatchIssFilterDateControl(field, wanted, {
+        signal,onTrustedClick:trustedClick,onTrustedKey:trustedKey,onLog,
+        resolveControl: () => findSantanderProtheusBaseDateField(source)
+      });
+      if (!written && readIssFilterTextControl(findSantanderProtheusBaseDateField(source)) !== wanted)
+        throw new Error('Santander COR: data-base não foi preenchida corretamente. Confirmar bloqueado.');
+    }
+    // Confirmação independente, inclusive se a máscara atualizou o campo sozinha.
+    const confirmedField = await waitForStableCondition(() =>
+      readIssFilterTextControl(findSantanderProtheusBaseDateField(source)) === wanted,
+      2500, 80, 200, signal);
+    if (!confirmedField) throw new Error('Santander COR: data-base divergente após digitação; Confirmar bloqueado.');
+    const confirm = findSantanderProtheusBaseDateConfirm(source);
+    if (!confirm || !await Promise.resolve(trustedClick(confirm)))
+      throw new Error('Santander COR: botão Confirmar da data-base não foi acionado.');
+    // Não repetir confirmação: observar resultado real na barra superior.
+    const updated = await waitForStableCondition(() =>
+      !findSantanderProtheusBaseDateDialog(source) && readSantanderProtheusBaseDate(source) === wanted,
+      12000, 130, 300, signal);
+    if (!updated)
+      throw new Error('Santander COR: Protheus não confirmou a nova data-base; rotina interrompida.');
+    emitDiagnostic(onLog, 'SANTANDER_BASE_DATE_UPDATED', 'Data-base do Protheus confirmada.',
+      {previousDate:current,date:wanted,changed:true});
+    return {ok:true,changed:true,date:wanted,previousDate:current};
+  }
+
+  // Movimento Bancário tem cabeçalhos e marcador próprios. Reutilize a
+  // criação CONFIÁVEL do filtro, não a validação de Contas a Pagar.
+  function findSantanderBankGrid(doc) {
+    const grids=listIssActiveNodes(doc || document, node=>String(node.tagName||'').toUpperCase()==='WA-TGRID');
+    const matching=grids.filter(grid=>{
+      if(!grid.shadowRoot)return false;
+      const heads=Array.from(grid.shadowRoot.querySelectorAll('thead th')).map(th=>normalizeText(th.innerText||th.textContent||''));
+      return heads.includes('natureza') && heads.some(h=>h==='dt movimen'||h==='dt movimento') &&
+        heads.some(h=>h==='numerario'||h==='numerari') && heads.some(h=>h.startsWith('vlr.movim'));
+    });
+    return matching.length===1?matching[0]:null;
+  }
+
+  function findSantanderBankFilterButton(doc) {
+    if(!getSantanderBankMovementReadiness(doc).bankReady)return null;
+    const candidates=listIssActiveNodes(doc||document,node=>{
+      const tag=String(node.tagName||'').toUpperCase();
+      return tag==='WA-BUTTON' || tag==='WA-TEXT-VIEW';
+    }).filter(node=>normalizeSantanderBankProtheusCaption(node.getAttribute('title')||node.getAttribute('caption'))==='filtrar');
+    return chooseIssReadyControl(candidates);
+  }
+
+  function getSantanderBankFilterRules(date) {
+    const day=String(date||'').trim();
+    if(!/^\d{2}\/\d{2}\/\d{4}$/.test(day)||!isSantanderBankDocumentDateConsistent(day,day.slice(6)+day.slice(3,5)+day.slice(0,2)))
+      throw new Error('Movimento Bancário COR: data do extrato inválida.');
+    return [
+      {field:'DT Movimen',operator:'Igual a',value:day,valueType:'date'},
+      {field:'Numerario',operator:'Diferente de',value:'01'}
+    ];
+  }
+
+  // Movimento Bancario tambem remove completamente a WA-TGRID quando o
+  // filtro nao encontra lancamentos. A mensagem "Sem registros" indica um
+  // browse vazio valido, desde que a rotina bancaria e o banner estejam
+  // ativos e nenhum gerenciador/modal de filtro esteja aberto.
+  function isSantanderBankBrowseEmpty(doc) {
+    const source=doc||document;
+    if (!getSantanderBankMovementReadiness(source).bankReady) return false;
+    if (findIssFilterManagerMarker(source) || findIssFilterCreateDialog(source)) return false;
+    const marker=findActiveTextMarker(source,'sem registros para o filtro selecionado',{preferLeaf:true});
+    if (!marker) return false;
+    const grid=findSantanderBankGrid(source);
+    if (!grid || !grid.shadowRoot) return true;
+    return !Array.from(grid.shadowRoot.querySelectorAll('tbody tr')).some(row=>
+      Array.from(row.querySelectorAll('td')).some(cell=>{
+        const content=String(cell.textContent||'').trim();
+        return content && !/^(?:nenhum|sem registros|nao ha|não há|no records|no data)/i.test(content);
+      }));
+  }
+
+  function isSantanderBankEmptyFilterState(doc) {
+    const source=doc||document;
+    return !!findIssFilterBanner(source) && isSantanderBankBrowseEmpty(source);
+  }
+
+  function isSantanderBankFilterApplied(doc,rules) {
+    if(!findIssFilterBanner(doc)) return false;
+    if(isSantanderBankEmptyFilterState(doc)) return true;
+    if(!findSantanderBankGrid(doc))return false;
+    // Confirma valores reais do browse, sem depender do nome abreviado do
+    // cabeçalho ("DT Movimen" e "Numerari" variam conforme a versão).
+    const grid=findSantanderBankGrid(doc);
+    const trs=grid&&grid.shadowRoot&&grid.shadowRoot.querySelectorAll('tbody tr');
+    if(!trs)return false;
+    const data=String(rules[0]&&rules[0].value||'');
+    const entries=readSantanderBankGridPage(doc);
+    if(entries.length)return entries.every(row=>row.date===data&&String(row.type||'').trim()!=='01');
+    // Se a grade está completamente vazia, o filtro continua válido.
+    return !Array.from(trs).some(row=>Array.from(row.querySelectorAll('td')).some(td=>String(td.textContent||'').trim()));
+  }
+
+  function parseSantanderBankProtheusMoney(value) {
+    const text=String(value||'').replace(/\s/g,'').replace(/R\$/gi,'').replace(/\./g,'').replace(',','.');
+    if(!/^-?\d+(?:\.\d{1,2})?$/.test(text))throw new Error('Movimento Bancário COR: valor ilegível na grade: '+String(value));
+    const cents=Math.round(Number(text)*100);
+    if(!Number.isSafeInteger(cents))throw new Error('Movimento Bancário COR: valor fora do limite seguro.');
+    return Math.abs(cents);
+  }
+
+  function readSantanderBankGridPage(doc) {
+    const grid=findSantanderBankGrid(doc);
+    if(!grid||!grid.shadowRoot) {
+      if(isSantanderBankEmptyFilterState(doc)) return [];
+      throw new Error('Movimento Bancário COR: grade filtrada não disponível.');
+    }
+    const root=grid.shadowRoot;
+    const headers=Array.from(root.querySelectorAll('thead th')).map(th=>normalizeText(th.innerText||th.textContent||''));
+    const index=(...options)=>headers.findIndex(h=>options.some(opt=>h===normalizeText(opt)||h.startsWith(normalizeText(opt))));
+    const indices={date:index('DT Movimen','DT Movimento'),type:index('Numerario','Numerari'),
+      value:index('Vlr.Movim','Vlr.Movimento'),nature:index('Natureza'),bank:index('Banco'),
+      agency:index('Agencia','Agência'),account:index('Conta Banco'),
+      cheque:index('Num Cheque'),document:index('Documento'),history:index('Historico','Histórico')};
+    if(Object.values(indices).some(i=>i<0))throw new Error('Movimento Bancário COR: colunas necessárias ausentes da grade ('+JSON.stringify(indices)+').');
+    const rows=[];
+    for(const tr of root.querySelectorAll('tbody tr')){
+      const cells=Array.from(tr.querySelectorAll('td'));
+      if(cells.length<=Math.max(...Object.values(indices)))continue;
+      const val=(field)=>String(cells[indices[field]].innerText||cells[indices[field]].textContent||'').trim();
+      const date=val('date');
+      if(!/^\d{2}\/\d{2}\/\d{4}$/.test(date))continue;
+      const result={date,type:val('type'),valueCents:parseSantanderBankProtheusMoney(val('value')),
+        nature:val('nature'),bank:val('bank'),agency:val('agency'),account:val('account'),
+        cheque:val('cheque'),document:val('document'),history:val('history')};
+      result.identity=[result.date,result.type,result.valueCents,result.nature,result.bank,result.agency,
+        result.account,result.cheque,result.document,result.history].join('|');
+      rows.push(result);
+    }
+    return rows;
+  }
+
+  async function collectSantanderBankGridRecords(doc,options) {
+    const source=doc||document,opts=options||{};
+    const first=readSantanderBankGridPage(source);
+    if(!first.length)return [];
+    return collectIssProtheusGridRecords(source,{...opts,
+      readPage:()=>readSantanderBankGridPage(source),gridResolver:findSantanderBankGrid});
+  }
+
+  function correlateSantanderBankWithProtheus(report,records) {
+    const source=report||{},list=Array.isArray(records)?records:[];
+    const entries=source.identified||[];
+    const norm=value=>normalizeSantanderBankHistory(String(value||''));
+    // Uma linha existente não pode quitar dois lançamentos iguais: usa cada
+    // registro no máximo uma vez, inclusive quando duas tarifas são idênticas.
+    const used=new Set();
+    const matched=entries.map(entry=>{
+      const m=entry.model;
+      const targetDoc=String(entry.documentNumber||'');
+      const rows=list.map((row,index)=>({row,index})).filter(({row})=>
+        row.date===source.statementDate &&
+        (String(row.cheque||'').trim()===targetDoc || String(row.document||'').trim()===targetDoc));
+      const onSide=row=>{
+        if(m.category==='tarifa')return !!m.targetBank &&
+          row.bank===m.targetBank && (!m.targetAgency||row.agency===m.targetAgency) &&
+          (!m.targetAccount||row.account===m.targetAccount) &&
+          (!m.targetNature||row.nature===m.targetNature);
+        return [[m.sourceBank,m.sourceAgency,m.sourceAccount,m.sourceNature],
+          [m.targetBank,m.targetAgency,m.targetAccount,m.targetNature]].some(([bank,ag,acct,nature])=>
+          bank&&row.bank===bank&&(!ag||row.agency===ag)&&(!acct||row.account===acct)&&(!nature||row.nature===nature));
+      };
+      const kind=m.category==='tarifa'?'M1':'TB';
+      const exact=rows.filter(({row,index})=>!used.has(index) &&
+        row.valueCents===Math.abs(entry.valueCents) &&
+        norm(row.history)===norm(m.alias) && onSide(row) && norm(row.type)===kind);
+      if(exact.length)used.add(exact[0].index);
+      const occupied=rows.some(({row})=>norm(row.type)===kind &&
+        (m.category==='tarifa'
+          // Uma tarifa com mesma data/documento/histórico/valor e conta
+          // diferente é CONFERIR, nunca autorização para gravar duplicata.
+          ? norm(row.history)===norm(m.alias)&&row.valueCents===Math.abs(entry.valueCents)
+          : onSide(row)));
+      return {...entry,bankStatus:exact.length?'JA_LANCADO':occupied?'CONFERIR':'PENDENTE',
+        existingCount:exact.length,documentConflict:occupied&&!exact.length};
+    });
+    return {entries:matched,already:matched.filter(x=>x.bankStatus==='JA_LANCADO'),
+      pending:matched.filter(x=>x.bankStatus==='PENDENTE'),review:matched.filter(x=>x.bankStatus==='CONFERIR'),
+      gridCount:list.length};
+  }
+
+
+  // Tarifas são lançadas exclusivamente pelo +Pagar, depois de todas as
+  // transferências. Os dados vêm da linha APROVADA na conferência inicial.
+  const SANTANDER_BANK_PAY_FIELDS=Object.freeze([
+    ['E5_DATA','date'],['E5_MOEDA','numerario'],['E5_VALOR','value'],
+    ['E5_NATUREZ','nature'],['E5_BANCO','bank'],['E5_AGENCIA','agency'],
+    ['E5_CONTA','account'],['E5_DOCUMEN','document'],['E5_HISTOR','history']
+  ]);
+  function getSantanderBankFeePlan(report) {
+    const entry=report&&Array.isArray(report.identified)&&report.identified[0];
+    if(!entry||entry.category!=='tarifa'||entry.status!=='identificado'||!entry.model||
+       !Number.isSafeInteger(entry.valueCents)||entry.valueCents>=0)
+      throw new Error('Tarifas COR: lançamento não é uma tarifa negativa identificada no relatório.');
+    const m=validateSantanderBankModels([entry.model])[0];
+    const date=String(report.statementDate||'');
+    const document=String(entry.documentNumber||'');
+    if(!isSantanderBankDocumentDateConsistent(date,document) ||
+       !m.targetBank||!m.targetAgency||!m.targetAccount||!m.targetNature)
+      throw new Error('Tarifas COR: data, documento ou regra de conta bancária incompletos.');
+    return {rowNumber:entry.rowNumber,date,valueCents:Math.abs(entry.valueCents),
+      values:{E5_DATA:date,E5_MOEDA:'M1',E5_VALOR:Math.abs(entry.valueCents),
+        E5_NATUREZ:m.targetNature,E5_BANCO:m.targetBank,E5_AGENCIA:m.targetAgency,
+        E5_CONTA:m.targetAccount,E5_DOCUMEN:document,E5_HISTOR:m.alias}};
+  }
+  // Uma única leitura do DOM/Shadow DOM por conferência, evitando dezenas
+  // de varreduras em cada campo e as demoras do Protheus sob carga.
+  // O Protheus pode montar o cabeçalho e os inputs +Pagar em momentos
+  // diferentes. Observar o estado parcial evita clicar no botão outra vez
+  // quando uma abertura já foi iniciada (COR ou ADM).
+  function inspectSantanderBankPayOpeningState(doc) {
+    const source=doc||document;
+    const nodes=listIssActiveNodes(source,node=>
+      ['WA-TEXT-INPUT','WA-TEXT-VIEW','WA-BUTTON'].includes(String(node.tagName||'').toUpperCase()));
+    const markers=nodes.filter(node=>
+      String(node.tagName||'').toUpperCase()==='WA-TEXT-VIEW'&&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('caption')||node.getAttribute('title'))
+        .includes('movimentacao bancaria - pagar'));
+    const payDialogs=listIssActiveNodes(source,node=>
+      String(node.tagName||'').toUpperCase()==='WA-DIALOG'&&
+      node.hasAttribute&&node.hasAttribute('opened')&&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('title')).includes('movimentacao bancaria - pagar'));
+    const fields={},missing=[],ambiguous=[];
+    for(const [name] of SANTANDER_BANK_PAY_FIELDS){
+      const matches=nodes.filter(node=>String(node.tagName||'').toUpperCase()==='WA-TEXT-INPUT'&&
+        String(node.getAttribute('name')||'').replace(/^M->/,'')===name);
+      fields[name]=chooseIssReadyControl(matches);
+      if(!matches.length)missing.push(name);
+      else if(matches.length>1||!fields[name])ambiguous.push(name);
+    }
+    const buttons=nodes.filter(node=>String(node.tagName||'').toUpperCase()==='WA-BUTTON'&&
+      node.getAttribute('data-advpl')==='tbrowsebutton');
+    const saves=buttons.filter(node=>normalizeSantanderBankProtheusCaption(node.getAttribute('caption'))==='salvar');
+    const cancels=buttons.filter(node=>normalizeSantanderBankProtheusCaption(node.getAttribute('caption'))==='cancelar');
+    const ready=missing.length===0&&ambiguous.length===0&&saves.length>0&&cancels.length>0;
+    // Nove nomes E5_ únicos identificam a ficha com segurança mesmo quando
+    // o título ainda não apareceu (ou o ERP varia a grafia do título).
+    const partial=markers.length>0||payDialogs.length>0||SANTANDER_BANK_PAY_FIELDS.length-missing.length>0;
+    return {source,nodes,markers,payDialogs,fields,buttons,ready,partial,missing,ambiguous,
+      saveCount:saves.length,cancelCount:cancels.length};
+  }
+  function inspectSantanderBankPayForm(doc) {
+    const state=inspectSantanderBankPayOpeningState(doc);
+    if(!state.ready)return null;
+    return {source:state.source,marker:state.markers[0]||state.fields.E5_MOEDA,
+      fields:state.fields,buttons:state.buttons};
+  }
+  function summarizeSantanderBankPayOpeningState(doc) {
+    const s=inspectSantanderBankPayOpeningState(doc);
+    return {ready:s.ready,partial:s.partial,markerCount:s.markers.length,payDialogCount:s.payDialogs.length,
+      identifiedFields:SANTANDER_BANK_PAY_FIELDS.length-s.missing.length,
+      missingFields:s.missing,ambiguousFields:s.ambiguous,
+      saveCount:s.saveCount,cancelCount:s.cancelCount,
+      transferOpen:!!findSantanderBankTransferDialog(doc),
+      blockingAlert:hasSantanderBankBlockingAlert(doc)};
+  }
+  function findSantanderBankPayField(doc,name) {
+    const form=inspectSantanderBankPayForm(doc);
+    return form&&form.fields[name]||null;
+  }
+  function findSantanderBankPayForm(doc) {
+    return inspectSantanderBankPayForm(doc);
+  }
+  function findSantanderBankPayButton(doc,caption) {
+    const form=inspectSantanderBankPayForm(doc);
+    if(!form)return null;
+    const expected=normalizeSantanderBankProtheusCaption(caption);
+    const candidates=form.buttons.filter(node=>normalizeSantanderBankProtheusCaption(node.getAttribute('caption'))===expected);
+    const exact=candidates.filter(node=>node.id===(expected==='salvar'?'COMP6047':'COMP6048'));
+    if(exact.length)return chooseIssReadyControl(exact);
+    let parent=form.marker.parentElement;
+    for(let depth=0;parent&&depth<12;depth++){
+      if(typeof parent.contains==='function'){
+        const inside=candidates.filter(node=>parent.contains(node));
+        if(inside.length===1)return chooseIssReadyControl(inside);
+        if(inside.length>1)return null;
+      }
+      parent=parent.parentElement||(parent.getRootNode&&parent.getRootNode().host);
+    }
+    return null;
+  }
+  function findSantanderBankPayLauncher(doc) {
+    if(!getSantanderBankMovementReadiness(doc).bankReady || findSantanderBankTransferDialog(doc)) return null;
+    const matches=listIssActiveNodes(doc||document,node=>
+      String(node.tagName||'').toUpperCase()==='WA-BUTTON'&&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('caption'))==='pagar'&&
+      node.getAttribute('data-advpl')==='tbrowsebutton');
+    return chooseIssReadyControl(matches);
+  }
+  function readSantanderBankPayForm(doc) {
+    const form=inspectSantanderBankPayForm(doc);
+    if(!form)return null;
+    const values={};
+    for(const [name] of SANTANDER_BANK_PAY_FIELDS)
+      values[name]=readIssSettlementFieldValue(form.fields[name]);
+    return values;
+  }
+  function getSantanderBankPayMismatches(plan,form) {
+    if(!plan||!form)return ['formulario indisponivel'];
+    return SANTANDER_BANK_PAY_FIELDS.map(([name])=>name).filter(name=>{
+      const expected=plan.values[name];
+      if(name==='E5_VALOR')return parseSantanderSettlementFieldCents(form[name])!==plan.valueCents;
+      return String(form[name]||'').trim()!==String(expected);
+    });
+  }
+  function isSantanderBankPayEmpty(doc,date) {
+    const form=readSantanderBankPayForm(doc);
+    if(!form||hasSantanderBankBlockingAlert(doc))return false;
+    // A data pode ser conservada. O numerário e valor devem ser zerados após
+    // a gravação; nunca aceitar só um modal desaparecido como sucesso.
+    return form.E5_MOEDA.trim()==='' &&
+      (form.E5_VALOR.trim()==='' || parseSantanderSettlementFieldCents(form.E5_VALOR)===0) &&
+      parseSantanderProtheusBaseDate(form.E5_DATA)===parseSantanderProtheusBaseDate(date);
+  }
+  async function cancelSantanderBankTransferForFees(doc,date,options) {
+    const opts=options||{},signal=opts.signal;
+    const dialog=findSantanderBankTransferDialog(doc);
+    if(!dialog)return;
+    if(!await waitForStableCondition(()=>isSantanderBankTransferFormEmpty(doc,date),6000,90,300,signal))
+      throw new Error('Tarifas COR: transferência possui dados; não pode ser descartada para abrir +Pagar.');
+    const button=findSantanderBankTransferCancelButton(dialog);
+    if(!button||!await Promise.resolve(opts.onTrustedClick(button)))
+      throw new Error('Tarifas COR: não foi possível cancelar transferência vazia.');
+    if(!await waitForStableCondition(()=>!findSantanderBankTransferDialog(doc),8000,90,250,signal))
+      throw new Error('Tarifas COR: transferência não fechou após Cancelar.');
+  }
+  async function openSantanderBankPayForm(doc,date,options) {
+    const opts=options||{},signal=opts.signal,click=opts.onTrustedClick;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=opts.onLog;
+    if(typeof click!=='function')throw new Error('Tarifas COR/ADM: clique confiável indisponível.');
+    const existing=findSantanderBankPayForm(doc);
+    if(existing){
+      if(!isSantanderBankPayEmpty(doc,date))
+        throw new Error('Tarifas COR/ADM: formulário +Pagar já contém dados; não sobrescrever.');
+      return {alreadyOpen:true};
+    }
+    await cancelSantanderBankTransferForFees(doc,date,opts);
+    // O clique pode ser aceito pelo Edge sem que o Protheus abra a ficha.
+    // Repetir só quando NENHUM indício da janela estiver visível.
+    const maxAttempts=3;
+    for(let attempt=1;attempt<=maxAttempts;attempt++){
+      throwIfAborted(signal);
+      if(findSantanderBankPayForm(doc)){
+        if(!isSantanderBankPayEmpty(doc,date))
+          throw new Error('Tarifas COR/ADM: formulário +Pagar contém dados; não sobrescrever.');
+        return {alreadyOpen:attempt===1,attempts:attempt-1};
+      }
+      let state=summarizeSantanderBankPayOpeningState(doc);
+      if(state.blockingAlert)
+        throw new Error('Tarifas COR/ADM: o Protheus exibiu um aviso; confira a janela antes de tentar novamente.');
+      if(state.transferOpen)
+        throw new Error('Tarifas COR/ADM: janela de transferência reapareceu; +Pagar bloqueado.');
+      if(state.partial){
+        // Título ou campos E5 montados: nunca clicar de novo nessa situação.
+        emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN_PARTIAL',
+          'Janela +Pagar detectada parcialmente; aguardando sem repetir o clique.',{attempt,...state});
+        if(await waitForStableCondition(()=>!!findSantanderBankPayForm(doc),12000,120,300,signal)){
+          emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN',
+            'Ficha +Pagar ficou pronta sem novo clique.',{attempt,...summarizeSantanderBankPayOpeningState(doc)});
+          return {alreadyOpen:true,attempts:attempt-1};
+        }
+        throw new Error('Tarifas COR/ADM: +Pagar abriu parcialmente, mas nem todos os campos ficaram prontos. Confira a janela (nenhum clique repetido).');
+      }
+      // Após a primeira tentativa, o Protheus pode estar remontando a
+      // barra do browse. Aguardar reaparecer, em vez de desistir de imediato.
+      if(!findSantanderBankPayLauncher(doc) && !state.partial){
+        await waitForCondition(()=>!!findSantanderBankPayLauncher(doc)||
+          summarizeSantanderBankPayOpeningState(doc).partial,4000,170,signal);
+      }
+      if(findSantanderBankPayForm(doc)){
+        if(!isSantanderBankPayEmpty(doc,date))throw new Error('Tarifas COR/ADM: formulário +Pagar já contém dados; não sobrescrever.');
+        return {alreadyOpen:true,attempts:attempt-1};
+      }
+      state=summarizeSantanderBankPayOpeningState(doc);
+      if(state.partial){
+        if(await waitForStableCondition(()=>!!findSantanderBankPayForm(doc),12000,120,350,signal))
+          return {alreadyOpen:true,attempts:attempt-1};
+        throw new Error('Tarifas COR/ADM: +Pagar abriu parcialmente enquanto a barra carregava; não repetir clique.');
+      }
+      if(state.blockingAlert||state.transferOpen)
+        throw new Error('Tarifas COR/ADM: outra janela ativa impediu a abertura do +Pagar.');
+      const launcher=findSantanderBankPayLauncher(doc);
+      if(!launcher)
+        throw new Error('Tarifas COR/ADM: botão +Pagar não encontrado/indisponível na Movimentação Bancária.');
+      onStatus('MOVIMENTO BANCÁRIO — abrindo +Pagar (tentativa '+attempt+'/'+maxAttempts+')...');
+      emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN_ATTEMPT',
+        'Tentativa de abertura da ficha +Pagar, sem lançamentos.',{attempt,maxAttempts,...state});
+      const clicked=!!await Promise.resolve(click(launcher));
+      emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN_CLICK',
+        'Clique de abertura retornou; aguardando resultado no Protheus.',{attempt,clicked});
+      if(await waitForStableCondition(()=>!!findSantanderBankPayForm(doc),9000,120,350,signal)){
+        emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN',
+          'Janela específica +Pagar com campos identificados.',{attempt,...summarizeSantanderBankPayOpeningState(doc)});
+        return {alreadyOpen:false,attempts:attempt};
+      }
+      // A resposta do clique é apenas um sinal de transporte; confira o DOM
+      // antes de decidir se é seguro fazer uma nova tentativa.
+      state=summarizeSantanderBankPayOpeningState(doc);
+      emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN_RECHECK',
+        'Formulário não ficou completo após o clique; verificando se há abertura parcial.',
+        {attempt,clicked,...state});
+      if(state.partial){
+        if(await waitForStableCondition(()=>!!findSantanderBankPayForm(doc),12000,120,350,signal)){
+          emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN',
+            'Abertura tardia da ficha +Pagar confirmada.',{attempt,...summarizeSantanderBankPayOpeningState(doc)});
+          return {alreadyOpen:false,attempts:attempt};
+        }
+        throw new Error('Tarifas COR/ADM: janela +Pagar parcialmente aberta; não repetir clique para não fechar ou duplicar a ação.');
+      }
+      if(state.blockingAlert||state.transferOpen)
+        throw new Error('Tarifas COR/ADM: Protheus mudou de estado durante +Pagar; nova tentativa bloqueada.');
+      if(attempt<maxAttempts){
+        await abortableSleep(750,signal);
+        const beforeRetry=summarizeSantanderBankPayOpeningState(doc);
+        if(beforeRetry.partial||beforeRetry.blockingAlert||beforeRetry.transferOpen)
+          continue; // próximo ciclo apenas revalida; nunca clica às cegas
+        emitDiagnostic(onLog,'SANTANDER_BANK_PAY_OPEN_RETRY_SAFE',
+          'Nenhum elemento +Pagar apareceu; nova tentativa autorizada.',{attempt,nextAttempt:attempt+1});
+      }
+    }
+    throw new Error('Tarifas COR/ADM: +Pagar não abriu após 3 tentativas verificadas; nenhum Salvar foi enviado.');
+  }
+  async function saveSantanderBankFee(doc,report,options) {
+    const opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick,text=opts.onTrustedText,key=opts.onTrustedKey;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=opts.onLog;
+    if(![click,text,key].every(fn=>typeof fn==='function'))
+      throw new Error('Tarifas COR: comandos confiáveis incompletos; Salvar bloqueado.');
+    const plan=getSantanderBankFeePlan(report);
+    throwIfAborted(signal);
+    await openSantanderBankPayForm(doc,plan.date,opts);
+    const read=()=>readSantanderBankPayForm(doc);
+    const field=name=>findSantanderBankPayField(doc,name);
+    if(!read())throw new Error('Tarifas COR: formulário +Pagar não disponível.');
+    async function repair(name){
+      throwIfAborted(signal);
+      const control=field(name);
+      if(!control)throw new Error('Tarifas COR: campo '+name+' indisponível; Salvar bloqueado.');
+      if(name==='E5_DATA'){
+        await dispatchIssFilterDateControl(control,plan.date,{signal,onTrustedClick:click,
+          onTrustedKey:key,onLog,resolveControl:()=>field(name)});
+      } else if(name==='E5_VALOR'){
+        if(!await Promise.resolve(click(control))||!focusIssFilterTextControl(control))
+          throw new Error('Tarifas COR: valor não recebeu foco; Salvar bloqueado.');
+        await Promise.resolve(text((plan.valueCents/100).toFixed(2).replace('.',','),control));
+        if(field(name)&&hasIssInputFocus(field(name))) await Promise.resolve(key('Tab',field(name)));
+      } else {
+        await dispatchIssFilterTextControl(control,String(plan.values[name]),{
+          signal,onTrustedClick:click,onTrustedText:text,onLog,resolveControl:()=>field(name)});
+        if(field(name)&&hasIssInputFocus(field(name))) await Promise.resolve(key('Tab',field(name)));
+      }
+      return !!await waitForStableCondition(()=>{
+        const form=read();return form&&!getSantanderBankPayMismatches(plan,form).includes(name);
+      },3000,90,180,signal);
+    }
+    // Preenche na ordem natural do formulário. Reajusta APENAS os campos
+    // divergentes, sem repetir Salvar nem descartar os dados parcialmente digitados.
+    onStatus('MOVIMENTO BANCÁRIO COR — preenchendo tarifa da linha '+plan.rowNumber+' via +Pagar...');
+    for(const [name] of SANTANDER_BANK_PAY_FIELDS){
+      // O Protheus desmonta o painel por instantes quando valida códigos.
+      // Esperar a ficha reaparecer antes de considerar que a digitação falhou.
+      if(!await waitForStableCondition(()=>!!read(),4500,90,180,signal))
+        throw new Error('Tarifas COR: formulário não reapareceu durante digitação.');
+      const current=read();
+      if(!current)throw new Error('Tarifas COR: formulário mudou durante digitação.');
+      if(!getSantanderBankPayMismatches(plan,current).includes(name))continue;
+      let ok=false;
+      for(let attempt=1;attempt<=3&&!ok;attempt++){
+        emitDiagnostic(onLog,'SANTANDER_BANK_PAY_REPAIR','Corrigindo campo da tarifa.',{name,attempt,rowNumber:plan.rowNumber});
+        ok=await repair(name);
+        if(!ok)await abortableSleep(250,signal);
+      }
+      if(!ok)throw new Error('Tarifas COR: '+name+' divergente após 3 tentativas; nenhum Salvar enviado.');
+    }
+    // Releitura global: o ERP pode preencher automaticamente conta/natureza
+    // ao completar o banco. Ajustar diferenças sem perder as demais validações.
+    for(let pass=0;pass<2;pass++){
+      const differences=getSantanderBankPayMismatches(plan,read());
+      if(!differences.length)break;
+      for(const name of differences)if(!await repair(name))
+        throw new Error('Tarifas COR: '+name+' divergente na conferência final; Salvar bloqueado.');
+    }
+    if(getSantanderBankPayMismatches(plan,read()).length)
+      throw new Error('Tarifas COR: dados divergentes antes de Salvar; nenhum lançamento feito.');
+    const save=findSantanderBankPayButton(doc,'Salvar');
+    if(!save)throw new Error('Tarifas COR: botão Salvar indisponível ou ambíguo.');
+    throwIfAborted(signal);
+    if(getSantanderBankPayMismatches(plan,read()).length)
+      throw new Error('Tarifas COR: formulário mudou antes do Salvar; operação bloqueada.');
+    emitDiagnostic(onLog,'SANTANDER_BANK_PAY_READY','Nove campos e valores da regra conferidos antes do Salvar.',
+      {rowNumber:plan.rowNumber,date:plan.date,valueCents:plan.valueCents,modelDocument:plan.values.E5_DOCUMEN});
+    onStatus('MOVIMENTO BANCÁRIO COR — salvando tarifa da linha '+plan.rowNumber+'...');
+    const dispatched=await Promise.resolve(click(save));
+    emitDiagnostic(onLog,'SANTANDER_BANK_PAY_SAVE_SENT','Salvar de tarifa enviado uma única vez; sem repetição.',
+      {rowNumber:plan.rowNumber,dispatched:!!dispatched});
+    if(!dispatched)throw new Error('Tarifas COR: clique Salvar incerto; confira antes de repetir.');
+    // Pode ficar invisível enquanto o Protheus processa: aguardar o Numerário
+    // reaparecer vazio e a ficha zerada por dois ciclos; não repetir o clique.
+    const cleared=await waitForStableCondition(()=>isSantanderBankPayEmpty(doc,plan.date),65000,2000,2500,signal);
+    if(!cleared)throw new Error('Tarifas COR: Salvar enviado, mas ficha +Pagar não reapareceu vazia; confira antes de repetir.');
+    emitDiagnostic(onLog,'SANTANDER_BANK_PAY_SAVED','+Pagar reapareceu zerado após Salvar; próxima tarifa liberada.',
+      {rowNumber:plan.rowNumber,valueCents:plan.valueCents});
+    return {ok:true,rowNumber:plan.rowNumber,saved:true,valueCents:plan.valueCents};
+  }
+  async function finishSantanderBankFees(doc,date,options) {
+    const opts=options||{},signal=opts.signal;
+    if(!findSantanderBankPayForm(doc))return {closed:false};
+    if(!await waitForStableCondition(()=>isSantanderBankPayEmpty(doc,date),7000,110,450,signal))
+      throw new Error('Tarifas COR: ficha +Pagar contém dados; Cancelar bloqueado.');
+    const cancel=findSantanderBankPayButton(doc,'Cancelar');
+    if(!cancel||!await Promise.resolve(opts.onTrustedClick(cancel)))
+      throw new Error('Tarifas COR: falha ao cancelar ficha +Pagar zerada.');
+    if(!await waitForStableCondition(()=>!findSantanderBankPayForm(doc),10000,110,400,signal))
+      throw new Error('Tarifas COR: +Pagar não fechou após Cancelar.');
+    emitDiagnostic(opts.onLog,'SANTANDER_BANK_PAY_FINISHED','Formulário +Pagar zerado fechado; retornando ao Movimento Bancário.',{});
+    return {closed:true};
+  }
+
+  // Santander COR - Movimento Bancário: preparação do primeiro movimento, sem OK
+  // nesta fase. A confirmação separada confere e grava com UM clique único.
+  const SANTANDER_BANK_DRAFT_FIELDS = Object.freeze([
+    ['cBcoOrig', 'sourceBank'], ['cAgenOrig', 'sourceAgency'],
+    ['cCtaOrig', 'sourceAccount'], ['cNaturOri', 'sourceNature'],
+    ['cBcoDest', 'targetBank'], ['cAgenDest', 'targetAgency'],
+    ['cCtaDest', 'targetAccount'], ['cNaturDes', 'targetNature']
+  ]);
+
+  function normalizeSantanderBankProtheusCaption(value) {
+    return String(value == null ? '' : value)
+      .replace(/<[^>]*>/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function findSantanderBankTransferDialog(doc) {
+    const dialogs = listIssActiveNodes(doc || document, (node) =>
+      String(node.tagName || '').toUpperCase() === 'WA-DIALOG' &&
+      node.hasAttribute && node.hasAttribute('opened') &&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('title')) === 'movimentacao bancaria'
+    );
+    return dialogs.length === 1 ? dialogs[0] : null;
+  }
+
+  function findSantanderBankTransferMenuItem(doc) {
+    const matches = listIssActiveNodes(doc || document, (node) =>
+      String(node.tagName || '').toUpperCase() === 'WA-MENU-POPUP-ITEM' &&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('caption')) === 'transferencia entre c/c'
+    );
+    return chooseIssReadyControl(matches);
+  }
+
+  function findSantanderBankOtherActionsButton(doc) {
+    if (!getSantanderBankMovementReadiness(doc).bankReady) return null;
+    const matches = listIssActiveNodes(doc || document, (node) =>
+      String(node.tagName || '').toUpperCase() === 'WA-BUTTON' &&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('caption')) === 'outras acoes'
+    );
+    // A própria rotina bancária pode viver dentro de um WA-DIALOG principal.
+    // Excluir apenas botões de popups de TRANSFERÊNCIA antigos/filhos.
+    return chooseIssReadyControl(matches.filter((node) => {
+      let parent = node.parentElement || (node.getRootNode && node.getRootNode().host);
+      for (let depth = 0; parent && depth < 40; depth++) {
+        if (String(parent.tagName || '').toUpperCase() === 'WA-DIALOG' &&
+            normalizeSantanderBankProtheusCaption(parent.getAttribute('title')) === 'movimentacao bancaria') return false;
+        parent = parent.parentElement || (parent.getRootNode && parent.getRootNode().host);
+      }
+      return true;
+    }));
+  }
+
+  function findSantanderBankDraftField(dialog, name) {
+    if (!dialog || !name) return null;
+    const matches = listIssActiveNodes(dialog, (node) =>
+      String(node.tagName || '').toUpperCase() === 'WA-TEXT-INPUT' &&
+      node.getAttribute && node.getAttribute('name') === name
+    );
+    return chooseIssReadyControl(matches);
+  }
+
+  function getSantanderBankDraftValues(dialog) {
+    if (!dialog) return null;
+    const names = [...SANTANDER_BANK_DRAFT_FIELDS.map((x) => x[0]),
+      'dDataCred', 'cTipoTran', 'cDocTran', 'nValorTran', 'cHist100', 'cBenef100'];
+    const result = {};
+    for (const name of names) {
+      const field = findSantanderBankDraftField(dialog, name);
+      if (!field) return null;
+      result[name] = readIssSettlementFieldValue(field);
+    }
+    return result;
+  }
+
+  // Depois de OK o Protheus reabre automaticamente o formulário vazio.
+  // Não interpretar um simples fechamento como autorização para novo lançamento.
+  function hasSantanderBankBlockingAlert(doc) {
+    // A mensagem "Help: 100DOCEXIS" sinaliza que o OK NÃO foi gravado.
+    // Nunca interpretar formulário vazio atrás de um aviso como sucesso.
+    const alerts=listIssActiveNodes(doc || document, node => {
+      if (String(node.tagName || '').toUpperCase() !== 'WA-DIALOG' ||
+          !node.hasAttribute || !node.hasAttribute('opened')) return false;
+      const title=normalizeSantanderBankProtheusCaption(node.getAttribute('title'));
+      return /(?:^|\s)(?:help|erro|error|problema|aviso|atencao)(?:\b|:)/.test(title) ||
+        /100docexis/.test(title);
+    });
+    if (alerts.length) return true;
+    const markers=listIssActiveNodes(doc || document, node => {
+      if (String(node.tagName || '').toUpperCase() !== 'WA-TEXT-VIEW') return false;
+      const caption=normalizeSantanderBankProtheusCaption(node.getAttribute('caption'));
+      return /100docexis|ja existe documento com essa numeracao/.test(caption);
+    });
+    return markers.length>0;
+  }
+
+  function isSantanderBankTransferFormEmpty(doc, expectedDate) {
+    const dialog = findSantanderBankTransferDialog(doc);
+    if (!dialog || hasSantanderBankBlockingAlert(doc)) return false;
+    const values = getSantanderBankDraftValues(dialog);
+    if (!values) return false;
+    const blankFields = [...SANTANDER_BANK_DRAFT_FIELDS.map(([name]) => name),
+      'cTipoTran', 'cDocTran', 'cHist100', 'cBenef100'];
+    if (blankFields.some(name => String(values[name] || '').trim() !== '')) return false;
+    if (parseSantanderSettlementFieldCents(values.nValorTran) !== 0) return false;
+    // A data não é zerada pelo Protheus; deve manter a competência escolhida.
+    return parseSantanderProtheusBaseDate(values.dDataCred) ===
+      parseSantanderProtheusBaseDate(expectedDate);
+  }
+
+  function findSantanderBankTransferCancelButton(dialog) {
+    if (!dialog) return null;
+    const buttons = listIssActiveNodes(dialog, node =>
+      String(node.tagName || '').toUpperCase() === 'WA-BUTTON' &&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('caption') || node.getAttribute('title')) === 'cancelar'
+    );
+    return chooseIssReadyControl(buttons);
+  }
+
+  // Exclusivamente ao término de TODOS os pendentes. Fecha o diálogo pelo
+  // botão Cancelar, e depois volta à página principal com ESC.
+  async function finishSantanderBankMovement(doc, expectedDate, options) {
+    const opts=options || {}, signal=opts.signal;
+    const click=opts.onTrustedClick, key=opts.onTrustedKey;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=typeof opts.onLog==='function'?opts.onLog:()=>{};
+    if (typeof click!=='function' || typeof key!=='function')
+      throw new Error('Movimento Bancário COR: comandos seguros indisponíveis para finalizar.');
+    throwIfAborted(signal);
+    const dialog=findSantanderBankTransferDialog(doc);
+    if (dialog) {
+      onStatus('MOVIMENTO BANCÁRIO COR — aguardando formulário zerado para sair...');
+      const reset=await waitForStableCondition(
+        ()=>isSantanderBankTransferFormEmpty(doc,expectedDate),14000,90,350,signal);
+      if (!reset) throw new Error('Movimento Bancário COR: formulário não zerou; Cancelar e ESC bloqueados para evitar perda ou duplicação.');
+      const cancel=findSantanderBankTransferCancelButton(findSantanderBankTransferDialog(doc));
+      if (!cancel) throw new Error('Movimento Bancário COR: botão Cancelar não encontrado no formulário zerado.');
+      // Reconfere imediatamente antes do clique — nunca descartar edição em andamento.
+      if (!isSantanderBankTransferFormEmpty(doc,expectedDate))
+        throw new Error('Movimento Bancário COR: formulário mudou antes de Cancelar; ação bloqueada.');
+      emitDiagnostic(onLog,'SANTANDER_BANK_EMPTY_CONFIRMED',
+        'Formulário vazio confirmado, podendo encerrar sem descartar um movimento.',{date:expectedDate});
+      if (!await Promise.resolve(click(cancel)))
+        throw new Error('Movimento Bancário COR: clique em Cancelar recusado.');
+      if (!await waitForStableCondition(
+        ()=>!findSantanderBankTransferDialog(doc),8000,90,250,signal))
+        throw new Error('Movimento Bancário COR: Cancelar enviado, mas o formulário permanece aberto.');
+      emitDiagnostic(onLog,'SANTANDER_BANK_EMPTY_CANCELLED','Formulário vazio fechado pelo botão Cancelar.',{});
+    }
+    // Aguarda a navegação estabilizar antes de pressionar ESC.
+    await abortableSleep(850,signal);
+    onStatus('MOVIMENTO BANCÁRIO COR — saindo da movimentação bancária...');
+    const home=await runSantanderBankReturnHome(doc,{
+      signal,onTrustedClick:click,onTrustedKey:key,onStatus,onLog
+    });
+    if (getSantanderBankMovementReadiness(doc).bankReady)
+      throw new Error('Movimento Bancário COR: ESC não retornou à página inicial.');
+    emitDiagnostic(onLog,'SANTANDER_BANK_PHASE_FINISHED',
+      'Movimento Bancário encerrado e tela principal confirmada.',{date:expectedDate,home});
+    return {ok:true,closedEmptyForm:!!dialog,home};
+  }
+
+  function getSantanderBankFirstDraftPlan(report) {
+    if (!report || !Array.isArray(report.identified) || !report.identified.length)
+      throw new Error('Movimento Bancário COR: nenhum movimento com modelo identificado.');
+    const entry = report.identified[0];
+    if (!entry || entry.status !== 'identificado' || !entry.model ||
+        !Number.isSafeInteger(entry.valueCents) || entry.valueCents === 0 ||
+        !/^[0-9]{8,15}$/.test(String(entry.documentNumber || '')) ||
+        !/^\d{2}\/\d{2}\/\d{4}$/.test(String(report.statementDate || '')))
+      throw new Error('Movimento Bancário COR: primeiro movimento inválido; formulário não será preenchido.');
+    const model = validateSantanderBankModels([entry.model])[0];
+    if (model.category === 'comissao' || !['movimento', 'tarifa'].includes(model.category))
+      throw new Error('Movimento Bancário COR: tipo de movimento sem modelo válido.');
+    const absCents = Math.abs(entry.valueCents);
+    if (!Number.isSafeInteger(absCents) || absCents <= 0)
+      throw new Error('Movimento Bancário COR: valor inválido.');
+    const values = {};
+    for (const [fieldName, property] of SANTANDER_BANK_DRAFT_FIELDS)
+      values[fieldName] = model[property];
+    return {
+      rowNumber: entry.rowNumber,
+      history: entry.history,
+      date: report.statementDate,
+      valueCents: absCents,
+      values: {
+        ...values, dDataCred: report.statementDate, cTipoTran: 'TB',
+        cDocTran: String(entry.documentNumber), nValorTran: absCents,
+        cHist100: model.alias
+      },
+      // Beneficiário não será alterado, conforme a regra da rotina.
+      beneficiaryIsExcluded: true
+    };
+  }
+
+  // A data de crédito precisa ser a MESMA data contida nos primeiros oito
+  // dígitos do número documento (AAAAMMDD). Sufixos IUGU são preservados.
+  function isSantanderBankDocumentDateConsistent(date, documentNumber) {
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(date || ''));
+    const docNumber = String(documentNumber || '');
+    if (!match || !/^\d{8,15}$/.test(docNumber)) return false;
+    const day=+match[1], month=+match[2], year=+match[3];
+    const check = new Date(year, month - 1, day);
+    if (check.getFullYear() !== year || check.getMonth() !== month-1 || check.getDate() !== day) return false;
+    return docNumber.slice(0,8) === match[3]+match[2]+match[1];
+  }
+
+  const SANTANDER_BANK_CHECK_FIELDS = Object.freeze([
+    ...SANTANDER_BANK_DRAFT_FIELDS.map(([name]) => name),
+    'dDataCred', 'cTipoTran', 'cDocTran', 'nValorTran', 'cHist100'
+  ]);
+
+  function getSantanderBankDraftMismatches(plan, form) {
+    if (!plan || !plan.values || !form ||
+        !isSantanderBankDocumentDateConsistent(plan.date, plan.values.cDocTran))
+      return ['data/documento do extrato'];
+    const mismatches = [];
+    for (const name of SANTANDER_BANK_CHECK_FIELDS) {
+      const expected = plan.values[name];
+      if (name === 'nValorTran') {
+        if (parseSantanderSettlementFieldCents(form[name]) !== plan.valueCents) mismatches.push(name);
+      } else if (name === 'dDataCred') {
+        if (String(form[name] || '').trim() !== plan.date) mismatches.push(name);
+      } else if (name === 'cDocTran') {
+        if (String(form[name] || '').trim() !== expected ||
+            !isSantanderBankDocumentDateConsistent(form.dDataCred, form.cDocTran)) mismatches.push(name);
+      } else if (expected && String(form[name] || '').trim() !== expected) {
+        // Modelos de tarifa podem deixar campos de origem sem preenchimento.
+        mismatches.push(name);
+      }
+    }
+    return mismatches;
+  }
+
+  function verifySantanderBankFirstDraft(plan, form) {
+    return getSantanderBankDraftMismatches(plan, form).length === 0;
+  }
+
+  function findSantanderBankTransferOkButton(dialog) {
+    if (!dialog) return null;
+    const buttons = listIssActiveNodes(dialog, node =>
+      String(node.tagName || '').toUpperCase() === 'WA-BUTTON' &&
+      normalizeSantanderBankProtheusCaption(node.getAttribute('caption') || node.getAttribute('title')) === 'ok'
+    );
+    return chooseIssReadyControl(buttons);
+  }
+
+  // A última conferência faz uma passada rápida, corrige SOMENTE divergências,
+  // relê todos os campos e só então envia UM clique em OK. Não há retry de OK.
+  async function confirmSantanderBankFirstDraft(doc, report, options) {
+    const opts=options || {};
+    const signal=opts.signal;
+    const click=opts.onTrustedClick;
+    const text=opts.onTrustedText;
+    const key=opts.onTrustedKey;
+    const onLog=opts.onLog;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    if (![click,text,key].every(fn=>typeof fn==='function'))
+      throw new Error('Movimento Bancário COR: comandos confiáveis indisponíveis; OK bloqueado.');
+    const plan=getSantanderBankFirstDraftPlan(report);
+    if (!isSantanderBankDocumentDateConsistent(plan.date,plan.values.cDocTran))
+      throw new Error('Movimento Bancário COR: documento e data do extrato divergem; OK bloqueado.');
+    const dialog=()=>findSantanderBankTransferDialog(doc);
+    if (!dialog()) throw new Error('Movimento Bancário COR: janela de transferência não está aberta; OK bloqueado.');
+    const field=name=>findSantanderBankDraftField(dialog(),name);
+    const read=()=>getSantanderBankDraftValues(dialog());
+    if (!read()) throw new Error('Movimento Bancário COR: campos não encontrados; OK bloqueado.');
+    const fixed=[];
+    onStatus('MOVIMENTO BANCÁRIO COR — conferência rápida dos campos...');
+    for (const name of SANTANDER_BANK_CHECK_FIELDS) {
+      throwIfAborted(signal);
+      const current=read();
+      if (!current || !dialog()) throw new Error('Movimento Bancário COR: formulário mudou durante conferência; OK bloqueado.');
+      if (!getSantanderBankDraftMismatches(plan,current).includes(name)) continue;
+      const control=field(name);
+      if (!control) throw new Error('Movimento Bancário COR: '+name+' indisponível; OK bloqueado.');
+      const expected=plan.values[name];
+      emitDiagnostic(onLog,'SANTANDER_BANK_FIELD_REPAIR','Divergência identificada; ajustando apenas o campo.',{field:name});
+      if (name==='dDataCred') {
+        await dispatchIssFilterDateControl(control,plan.date,{
+          signal,onTrustedClick:click,onTrustedKey:key,onLog,resolveControl:()=>field(name)
+        });
+      } else if (name==='nValorTran') {
+        if (!await Promise.resolve(click(control)) || !focusIssFilterTextControl(control))
+          throw new Error('Movimento Bancário COR: não foi possível focar Valor; OK bloqueado.');
+        await Promise.resolve(text((plan.valueCents/100).toFixed(2).replace('.',','),control));
+        if (hasIssInputFocus(field(name)) && !await Promise.resolve(key('Tab',field(name))))
+          throw new Error('Movimento Bancário COR: Valor não confirmado; OK bloqueado.');
+      } else {
+        await dispatchIssFilterTextControl(control,expected,{
+          signal,onTrustedClick:click,onTrustedText:text,onLog,resolveControl:()=>field(name)
+        });
+        if (hasIssInputFocus(field(name)) && !await Promise.resolve(key('Tab',field(name))))
+          throw new Error('Movimento Bancário COR: '+name+' não confirmado; OK bloqueado.');
+      }
+      const repaired=await waitForCondition(()=>{
+        const form=read();
+        return form && !getSantanderBankDraftMismatches(plan,form).includes(name);
+      },1800,65,signal);
+      if (!repaired) throw new Error('Movimento Bancário COR: '+name+' continua divergente; OK bloqueado.');
+      fixed.push(name);
+    }
+    // Conferência INDEPENDENTE após percorrer todos: alterações de um campo
+    // podem modificar automaticamente outros campos do formulário.
+    const complete=read();
+    const differences=getSantanderBankDraftMismatches(plan,complete);
+    if (differences.length) throw new Error('Movimento Bancário COR: conferência final falhou ('+differences.join(', ')+'); OK bloqueado.');
+    await abortableSleep(100,signal);
+    throwIfAborted(signal);
+    const beforeClick=read();
+    if (getSantanderBankDraftMismatches(plan,beforeClick).length)
+      throw new Error('Movimento Bancário COR: Protheus alterou campos antes do OK; lançamento bloqueado.');
+    const ok=findSantanderBankTransferOkButton(dialog());
+    if (!ok) throw new Error('Movimento Bancário COR: botão OK não encontrado ou ambíguo; lançamento bloqueado.');
+    emitDiagnostic(onLog,'SANTANDER_BANK_FINAL_CHECK','Todos os campos e data/documento confirmados antes do OK.',{
+      rowNumber:plan.rowNumber,checked:SANTANDER_BANK_CHECK_FIELDS.length,repaired:fixed,
+      date:plan.date,documentNumber:plan.values.cDocTran,valueCents:plan.valueCents
+    });
+    onStatus('MOVIMENTO BANCÁRIO COR — campos conferidos; salvando movimento da linha '+plan.rowNumber+'...');
+    // Ponto de commit: um único clique por movimento; sem retentativa de OK.
+    const clicked=await Promise.resolve(click(ok));
+    emitDiagnostic(onLog,'SANTANDER_BANK_OK_SENT','Clique único em OK enviado; aguardando fechamento da janela.',{
+      clicked:!!clicked,rowNumber:plan.rowNumber,documentNumber:plan.values.cDocTran
+    });
+    if (!clicked) throw new Error('Movimento Bancário COR: envio do OK incerto; confirme manualmente antes de repetir.');
+    // O Protheus fecha o formulário e abre outro vazio automaticamente.
+    // A baixa só segue para a próxima linha após a limpeza ESTÁVEL de todos
+    // os campos — jamais repetir OK num estado incerto.
+    const reset=await waitForStableCondition(
+      ()=>isSantanderBankTransferFormEmpty(doc,plan.date),16000,100,400,signal);
+    if (!reset) throw new Error('Movimento Bancário COR: OK enviado, porém o Protheus não retornou ao formulário zerado (ou apresentou aviso). Confira manualmente; não repita OK.');
+    if (!getSantanderBankMovementReadiness(doc).bankReady)
+      throw new Error('Movimento Bancário COR: formulário zerou, mas a rotina bancária não está confirmada.');
+    emitDiagnostic(onLog,'SANTANDER_BANK_OK_RESET','Após OK, formulário reaberto e 13 campos zerados; próximo movimento liberado.',{
+      rowNumber:plan.rowNumber,repaired:fixed,checked:SANTANDER_BANK_CHECK_FIELDS.length
+    });
+    return {ok:true,firstRow:plan.rowNumber,documentNumber:plan.values.cDocTran,
+      date:plan.date,valueCents:plan.valueCents,fieldsChecked:SANTANDER_BANK_CHECK_FIELDS.length,
+      fieldsRepaired:fixed,saved:true,dialogReset:true};
+  }
+
+  async function prepareSantanderBankFirstDraft(doc, report, options) {
+    const opts = options || {};
+    const signal = opts.signal;
+    const trustedClick = opts.onTrustedClick;
+    const trustedText = opts.onTrustedText;
+    const trustedKey = opts.onTrustedKey;
+    const onLog = opts.onLog;
+    const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : () => {};
+    if (![trustedClick, trustedText, trustedKey].every((fn) => typeof fn === 'function'))
+      throw new Error('Movimento Bancário COR: interação confiável indisponível.');
+    const plan = getSantanderBankFirstDraftPlan(report);
+    throwIfAborted(signal);
+    if (!getSantanderBankMovementReadiness(doc).bankReady)
+      throw new Error('Movimento Bancário COR: tela do banco não está pronta; não abrir transferência.');
+    const existing=findSantanderBankTransferDialog(doc);
+    if (existing) {
+      const reset=await waitForStableCondition(
+        ()=>isSantanderBankTransferFormEmpty(doc,plan.date),3500,85,250,signal);
+      if (!reset)
+        throw new Error('Movimento Bancário COR: há formulário com dados; não sobrescrever nem abrir outra transferência.');
+      emitDiagnostic(onLog,'SANTANDER_BANK_EMPTY_REUSED',
+        'Formulário reaberto e zerado pelo Protheus, reutilizado para o próximo lançamento.',{rowNumber:plan.rowNumber});
+    } else {
+      onStatus('MOVIMENTO BANCÁRIO COR — abrindo Outras Ações...');
+      await abortableSleep(500, signal); // estabiliza o menu da rotina
+      let menu = findSantanderBankTransferMenuItem(doc);
+      for (let attempt = 1; !menu && attempt <= 5; attempt++) {
+      throwIfAborted(signal);
+      const other = findSantanderBankOtherActionsButton(doc);
+      if (!other) throw new Error('Movimento Bancário COR: Outras Ações não encontrado na grade.');
+      // Componente pode abrir com atraso; verificar ANTES de clicar evita fechar menu já aberto.
+      if (!findSantanderBankTransferMenuItem(doc)) {
+        const clicked = await Promise.resolve(trustedClick(other));
+        emitDiagnostic(onLog, 'SANTANDER_BANK_MENU_CLICK', 'Outras Ações solicitado para transferência.', {attempt,clicked});
+        if (!clicked) throw new Error('Movimento Bancário COR: clique em Outras Ações recusado.');
+      }
+      await waitForCondition(() => !!findSantanderBankTransferMenuItem(doc), 3000, 80, signal);
+      menu = findSantanderBankTransferMenuItem(doc);
+      // A espera acima cobre o intervalo entre tentativas (3 segundos).
+    }
+    if (!menu) throw new Error('Movimento Bancário COR: menu Transferência entre C/C não abriu em 5 tentativas.');
+    throwIfAborted(signal);
+    onStatus('MOVIMENTO BANCÁRIO COR — abrindo Transferência entre C/C...');
+    if (!await Promise.resolve(trustedClick(menu)))
+      throw new Error('Movimento Bancário COR: Transferência entre C/C não aceitou clique.');
+    const opened = await waitForCondition(() => !!findSantanderBankTransferDialog(doc), 12000, 90, signal);
+      if (!opened) throw new Error('Movimento Bancário COR: janela Movimentação Bancária não abriu.');
+    }
+    const dialog = findSantanderBankTransferDialog(doc);
+    if (!dialog) throw new Error('Movimento Bancário COR: janela de transferência ambígua.');
+    emitDiagnostic(onLog, 'SANTANDER_BANK_DRAFT_OPEN', 'Formulário aberto para preencher; OK somente após conferência independente.', {
+      rowNumber: plan.rowNumber, valueCents: plan.valueCents, date: plan.date
+    });
+
+    async function setText(name, value) {
+      throwIfAborted(signal);
+      if (!value) return; // modelo indica campo não utilizado; manter sem escrever.
+      const resolve = () => findSantanderBankDraftField(findSantanderBankTransferDialog(doc), name);
+      const field = resolve();
+      if (!field) throw new Error('Movimento Bancário COR: campo ' + name + ' não encontrado.');
+      const read = () => readIssSettlementFieldValue(resolve());
+      if (read() === value) return;
+      await dispatchIssFilterTextControl(field, value, {
+        signal, onTrustedClick: trustedClick, onTrustedText: trustedText,
+        onLog, resolveControl: resolve
+      });
+      if (!await waitForCondition(() => read() === value, 2500, 80, signal))
+        throw new Error('Movimento Bancário COR: ' + name + ' não recebeu o valor esperado. OK não acionado.');
+      const active = resolve();
+      if (active && hasIssInputFocus(active) && !await Promise.resolve(trustedKey('Tab', active)))
+        throw new Error('Movimento Bancário COR: falha ao confirmar ' + name + '. OK não acionado.');
+      if (!await waitForStableCondition(() => read() === value, 2500, 80, 160, signal))
+        throw new Error('Movimento Bancário COR: ' + name + ' mudou após confirmação. OK não acionado.');
+      emitDiagnostic(onLog, 'SANTANDER_BANK_DRAFT_FIELD', 'Campo preenchido e conferido.', {field:name});
+    }
+
+    for (const [name] of SANTANDER_BANK_DRAFT_FIELDS) await setText(name, plan.values[name]);
+    const dateName = 'dDataCred';
+    const dateControl = findSantanderBankDraftField(findSantanderBankTransferDialog(doc), dateName);
+    if (!dateControl) throw new Error('Movimento Bancário COR: data de crédito indisponível.');
+    if (readIssSettlementFieldValue(dateControl) !== plan.date) {
+      if (!await dispatchIssFilterDateControl(dateControl, plan.date, {
+        signal, onTrustedClick: trustedClick, onTrustedKey: trustedKey,
+        onLog, resolveControl: () => findSantanderBankDraftField(findSantanderBankTransferDialog(doc), dateName)
+      })) throw new Error('Movimento Bancário COR: data de crédito divergente; OK não acionado.');
+    }
+    await setText('cTipoTran', 'TB');
+    await setText('cDocTran', plan.values.cDocTran);
+    const money = () => findSantanderBankDraftField(findSantanderBankTransferDialog(doc), 'nValorTran');
+    const moneyControl = money();
+    if (!moneyControl) throw new Error('Movimento Bancário COR: valor indisponível.');
+    if (parseSantanderSettlementFieldCents(readIssSettlementFieldValue(moneyControl)) !== plan.valueCents) {
+      const writtenValue = (plan.valueCents / 100).toFixed(2).replace('.', ',');
+      if (!await Promise.resolve(trustedClick(moneyControl)) || !focusIssFilterTextControl(moneyControl))
+        throw new Error('Movimento Bancário COR: não foi possível focar Valor.');
+      await Promise.resolve(trustedText(writtenValue, moneyControl));
+      if (!await waitForCondition(() => parseSantanderSettlementFieldCents(readIssSettlementFieldValue(money())) === plan.valueCents, 3000, 80, signal))
+        throw new Error('Movimento Bancário COR: Valor divergente. OK não acionado.');
+      const current = money();
+      if (current && hasIssInputFocus(current) && !await Promise.resolve(trustedKey('Tab', current)))
+        throw new Error('Movimento Bancário COR: valor não confirmado.');
+    }
+    await setText('cHist100', plan.values.cHist100);
+    const finalForm = getSantanderBankDraftValues(findSantanderBankTransferDialog(doc));
+    if (!finalForm) throw new Error('Movimento Bancário COR: formulário desapareceu após preencher; OK bloqueado.');
+    // Eventuais mudanças automáticas entre campos serão corrigidas pela segunda
+    // passagem rápida, imediatamente antes de confirmar o lançamento.
+    const mismatches = getSantanderBankDraftMismatches(plan, finalForm);
+    emitDiagnostic(onLog, 'SANTANDER_BANK_FIRST_DRAFT_READY',
+      'Primeiro movimento preenchido; conferência independente será executada antes do OK.', {
+        rowNumber:plan.rowNumber, valueCents:plan.valueCents, date:plan.date, doc:plan.values.cDocTran,
+        type:'TB', fieldsChecked:13, mismatches, okClicked:false
+      });
+    onStatus('MOVIMENTO BANCÁRIO COR — preenchimento concluído; conferindo antes de gravar...');
+    return { ok:true, firstRow:plan.rowNumber, valueCents:plan.valueCents,
+      date:plan.date, documentNumber:plan.values.cDocTran, saved:false };
   }
 
   function findIssCorretoraUpdatesButton(doc) {
@@ -2459,6 +5482,89 @@
     return false;
   }
 
+  // Fluxo independente de Receber. O menu Baixas contém o submenu Baixar;
+  // a opção Baixa Manual usada no ISS NÃO existe nesta rotina.
+  async function openSantanderReceivablesSettlementMenu(options) {
+    const opts=options||{}, wait=opts.wait;
+    if(typeof wait!=='function'||typeof opts.trustedClick!=='function'||
+       typeof opts.trustedHover!=='function')
+      throw new Error('Recebimentos: comandos de menu indisponíveis.');
+    const log=(code,msg,data)=>emitDiagnostic(opts.onLog,code,msg,data);
+    const group=()=>opts.findBaixas&&opts.findBaixas();
+    const action=()=>opts.findBaixar&&opts.findBaixar();
+    if(!await wait(()=>!!(opts.findOther&&opts.findOther())||!!group(),5000))
+      throw new Error('Recebimentos: Outras Ações não foi localizado na grade.');
+    // Abrir o menu só se Baixas não estiver visível. Evita cliques de
+    // alternância que fecham o menu já aberto.
+    if(!group()){
+      // Um clique 200 ms após selecionar a linha pode anteceder a atualização
+      // do menu pelo Protheus. Espera a opção ficar utilizável; se nenhum
+      // popup apareceu, tenta abrir UMA vez mais, com seleção revalidada.
+      for(let attempt=1;attempt<=2&&!group();attempt++){
+        throwIfAborted(opts.signal);
+        if(attempt>1 && typeof opts.canRetryMenu==='function' && !opts.canRetryMenu())
+          throw new Error('Recebimentos: seleção mudou antes da nova tentativa de abrir o menu.');
+        const button=opts.findOther&&opts.findOther();
+        if(!button||!await Promise.resolve(opts.trustedClick(button)))
+          throw new Error('Recebimentos: Outras Ações não respondeu ao clique.');
+        if(await wait(()=>!!group(),4500))break;
+        const visiblyOpen=!!(opts.isMenuVisible&&opts.isMenuVisible());
+        log('SANTANDER_RECEIVABLES_MENU_WAIT',
+          'Opção Baixas ainda não ficou pronta após Outras Ações.',{attempt,visiblyOpen});
+        if(visiblyOpen){
+          if(await wait(()=>!!group(),3500))break;
+          throw new Error('Recebimentos: menu aberto mas Baixas indisponível; nenhuma baixa iniciada.');
+        }
+        // Somente tentar novo clique quando não houver popup aberto.
+        if(attempt===1)await abortableSleep(400,opts.signal);
+      }
+      if(!group())throw new Error('Recebimentos: menu Outras Ações não exibiu Baixas após tentativa verificada.');
+    }
+    log('SANTANDER_RECEIVABLES_MENU_GROUP',
+      'Menu Baixas encontrado; expandindo o submenu de Contas a Receber.',
+      {caption:'Baixas',action:'Baixar'});
+    // Hover é necessário para abrir o submenu sem disparar a ação financeira.
+    // Se já expandido, não alternar nem clicar novamente no menu.
+    for(let attempt=1;attempt<=2;attempt++){
+      throwIfAborted(opts.signal);
+      const expanded=group()&&group().classList&&group().classList.contains('expanded');
+      if(expanded&&action())break;
+      const item=group();
+      if(!item)throw new Error('Recebimentos: menu Baixas desapareceu.');
+      if(!await Promise.resolve(opts.trustedHover(item)))
+        throw new Error('Recebimentos: hover no menu Baixas foi recusado.');
+      if(await wait(()=>{
+        const item=group();return !!(item&&item.classList&&item.classList.contains('expanded')&&action());
+      },2000))break;
+    }
+    const submenu=group();
+    if(!submenu||!submenu.classList||!submenu.classList.contains('expanded')||!action())
+      throw new Error('Recebimentos: submenu Baixas > Baixar não abriu; nenhuma baixa iniciada.');
+    log('SANTANDER_RECEIVABLES_SUBMENU_READY',
+      'Submenu Baixas > Baixar identificado no Contas a Receber.');
+    const item=action();
+    if(!await Promise.resolve(opts.trustedHover(item)))
+      throw new Error('Recebimentos: não foi possível posicionar em Baixar.');
+    const selected=await wait(()=>{
+      const target=action();
+      return !!(target&&target.classList&&target.classList.contains('selected'));
+    },1800);
+    if(!selected)throw new Error('Recebimentos: opção Baixar não foi selecionada; operação cancelada por segurança.');
+    // Baixa é operação financeira: clique ÚNICO; nunca repetir sem ler o estado.
+    if(!await Promise.resolve(opts.trustedClick(action())))
+      throw new Error('Recebimentos: clique Baixar recusado; verifique o Protheus antes de repetir.');
+    const opened=await wait(()=>!!opts.dialog(),10000);
+    if(!opened){
+      log('SANTANDER_RECEIVABLES_DIALOG_NOT_CONFIRMED',
+        'Baixar acionado, mas a janela de baixa não pôde ser identificada. Não repetir clique.',
+        {group:'Baixas',action:'Baixar'});
+      return null;
+    }
+    log('SANTANDER_RECEIVABLES_DIALOG_CONFIRMED',
+      'Baixa a Receber aberta por Outras Ações > Baixas > Baixar.');
+    return opts.dialog();
+  }
+
   async function openIssSettlementMenu(options) {
     const opts = options || {};
     const wait = opts.wait;
@@ -2535,7 +5641,19 @@
       !/^\d{2}\/\d{2}\/\d{4}$/.test(String(item.settlementDate || '').trim())) || null;
   }
 
-  function planIssSettlementBatch(records) {
+  // Exceção Santander restrita a títulos selecionados manualmente e
+  // expressamente autorizados após o alerta de DT Baixa anterior.
+  function isAuthorizedSantanderPriorSettlement(record, options) {
+    const opts = options || {};
+    const date = String(record && record.settlementDate || '').trim();
+    return !!(record && opts.allowPreviouslySettled === true &&
+      /^\d{2}\/\d{2}\/\d{4}$/.test(String(opts.expectedPaymentDate || '')) &&
+      record.manualOverride === true && record.allowPriorSettlement === true &&
+      /^\d{2}\/\d{2}\/\d{4}$/.test(date) &&
+      record.previousSettlementDate === date && date !== opts.expectedPaymentDate);
+  }
+
+  function planIssSettlementBatch(records, options) {
     const pending = [];
     const alreadyPaid = [];
     const seen = new Set();
@@ -2549,14 +5667,14 @@
       const hasDate = date.replace(/[\s/]/g, '') !== '';
       if (hasDate && !/^\d{2}\/\d{2}\/\d{4}$/.test(date))
         throw new Error('ISS Corretora: DT Baixa ilegível para ' + record.identity + '; lote bloqueado.');
-      (hasDate ? alreadyPaid : pending).push(record);
+      (hasDate && !isAuthorizedSantanderPriorSettlement(record, options) ? alreadyPaid : pending).push(record);
     }
     return { pending, alreadyPaid, totalCents: pending.reduce((sum, record) => sum + record.titleValueCents, 0) };
   }
 
   async function runIssSettlementBatch(records, options) {
     const opts = options || {};
-    const plan = planIssSettlementBatch(records);
+    const plan = planIssSettlementBatch(records, opts);
     const result = { ...plan, settled: [], cancelled: false };
     if (!plan.pending.length) return result;
     if (typeof opts.confirm !== 'function' || typeof opts.settle !== 'function')
@@ -2592,37 +5710,98 @@
     return String(inner && inner.value != null ? inner.value : control.value == null ? '' : control.value).trim();
   }
 
-  function getIssSettlementIdentityDifferences(record, form) {
+  // Ajustes só podem vir da escolha SIM feita manualmente na conferência Santander.
+  // Centesimos inteiros evitam arredondamento em operação financeira.
+  function getSantanderCorSettlementAdjustment(record, options) {
+    if (!record || !options || options.allowSettlementAdjustments !== true ||
+        !/^\d{2}\/\d{2}\/\d{4}$/.test(String(options.expectedPaymentDate || '')) ||
+        record.manualOverride !== true || !record.manualAdjustment) return null;
+    const item = record.manualAdjustment;
+    if (!Number.isSafeInteger(item.fineCents) || item.fineCents < 0 ||
+        !Number.isSafeInteger(item.discountCents) || item.discountCents < 0 ||
+        (!item.fineCents && !item.discountCents)) return null;
+    return item;
+  }
+
+  function parseSantanderSettlementFieldCents(raw) {
+    const text = String(raw == null ? '' : raw).trim();
+    if (!text) return null;
+    if (/^-?\d+\.\d{1,2}$/.test(text)) return Math.round(Number(text) * 100);
+    if (/^-?\d+$/.test(text)) return Number(text) * 100;
+    if (!/^-?[\d.,]+$/.test(text)) return null;
+    const cents = parseIssProtheusCurrencyCents(text);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+
+  // Valor Pago deve refletir EXATAMENTE: restante antes da baixa + multa - desconto.
+  function verifySantanderCorSettlementAdjustment(record, form, options) {
+    const adjustment = getSantanderCorSettlementAdjustment(record, options);
+    if (!adjustment) return true;
+    const originalBase = record.settlementBasePaymentValueCents;
+    const expected = originalBase + adjustment.fineCents - adjustment.discountCents;
+    return Number.isSafeInteger(originalBase) && originalBase > 0 &&
+      Number.isSafeInteger(expected) && expected > 0 &&
+      form && form.fineCents === adjustment.fineCents &&
+      form.discountCents === adjustment.discountCents && form.paymentValueCents === expected;
+  }
+
+  function getIssSettlementIdentityDifferences(record, form, options) {
     const keys = ['prefix', 'title', 'installment', 'type', 'supplier'];
     const differences = keys.filter((key) => !form || String(form[key] || '').trim() !== String(record && record[key] || '').trim());
-    if (!form || !record || !Number.isSafeInteger(record.titleValueCents) || record.titleValueCents <= 0 ||
-        form.paymentValueCents !== record.titleValueCents) differences.push('paymentValueCents');
+    const original = record && record.titleValueCents;
+    const paidNow = form && form.paymentValueCents;
+    const authorizedPartial = isAuthorizedSantanderPriorSettlement(record, options);
+    const adjustment = getSantanderCorSettlementAdjustment(record, options);
+    const adjustedPayment = adjustment && Number.isSafeInteger(record.settlementBasePaymentValueCents) ?
+      record.settlementBasePaymentValueCents + adjustment.fineCents - adjustment.discountCents : null;
+    // O Protheus já desconta Pagtos.Parciais do campo Valor Pago: por
+    // exemplo, original 7.800,00 e pagamento anterior 3.900,00 => 3.900,00.
+    // Somente a seleção manual de título com DT Baixa ANTERIOR pode usar
+    // esse valor parcial (ou integral se ainda exibido assim). Exige confirmação
+    // explícita do usuário; jamais se aplica ao ISS ou à baixa automática.
+    const correctValue = Number.isSafeInteger(original) && original > 0 &&
+      Number.isSafeInteger(paidNow) && paidNow > 0 &&
+      (adjustedPayment !== null
+        ? paidNow === adjustedPayment && verifySantanderCorSettlementAdjustment(record, form, options)
+        : authorizedPartial
+          ? paidNow <= original && (!record.santanderPayment ||
+              record.santanderPayment.valueCents === paidNow)
+          : paidNow === original);
+    if (!correctValue) differences.push('paymentValueCents');
     return differences;
   }
 
-  function assertIssSettlementForm(record, form) {
-    if (getIssSettlementIdentityDifferences(record, form).length ||
+  function assertIssSettlementForm(record, form, options) {
+    const expectedDate = String(options && options.expectedPaymentDate || '').trim();
+    if (record && record.manualAdjustment &&
+        (!getSantanderCorSettlementAdjustment(record, options) ||
+          !verifySantanderCorSettlementAdjustment(record, form, options)))
+      throw new Error('Santander COR: Multa/Desconto ou Valor Pago divergente; Salvar bloqueado.');
+    if (getIssSettlementIdentityDifferences(record, form, options).length ||
         form.reason !== 'DEBITO CC' || form.bank !== '033' ||
         !/^\d{2}\/\d{2}\/\d{4}$/.test(form.paymentDate || '') ||
-        form.paymentDate !== form.debitDate) {
-      throw new Error('ISS Corretora: formulário de baixa divergente; Salvar bloqueado. Confira título, banco, motivo, datas e valor.');
+        form.paymentDate !== form.debitDate ||
+        (expectedDate && (form.paymentDate !== expectedDate || form.debitDate !== expectedDate))) {
+      throw new Error('Baixa: formulário divergente; Salvar bloqueado. Confira título, banco 033, motivo, datas e valor.');
     }
   }
 
   async function runIssSingleSettlement(record, adapter, options) {
     const opts = options || {};
+    const authorizedPartial = isAuthorizedSantanderPriorSettlement(record, opts);
     if (!record || record.shouldSettle !== true || !record.identity ||
-        /^\d{2}\/\d{2}\/\d{4}$/.test(String(record.settlementDate || '').trim()))
+        (/^\d{2}\/\d{2}\/\d{4}$/.test(String(record.settlementDate || '').trim()) && !authorizedPartial))
       throw new Error('ISS Corretora: título para baixa não foi confirmado ou já possui data de baixa.');
     throwIfAborted(opts.signal);
     const located = await adapter.locate(record);
     if (!located || located.identity !== record.identity || located.titleValueCents !== record.titleValueCents ||
-        /^\d{2}\/\d{2}\/\d{4}$/.test(String(located.settlementDate || '').trim()))
+        (authorizedPartial ? String(located.settlementDate || '').trim() !== record.previousSettlementDate :
+          /^\d{2}\/\d{2}\/\d{4}$/.test(String(located.settlementDate || '').trim())))
       throw new Error('ISS Corretora: linha selecionada divergente; nenhuma baixa iniciada.');
     const opened = await adapter.open(record);
     if (!opened) throw new Error('ISS Corretora: janela de baixa não abriu.');
     const prepared = await adapter.configure(record, opened);
-    assertIssSettlementForm(record, prepared);
+    assertIssSettlementForm(record, prepared, opts);
     throwIfAborted(opts.signal);
     if (!await adapter.approve(record, prepared)) {
       if (adapter.cancel && !await adapter.cancel()) throw new Error('ISS Corretora: cancelamento da janela não foi confirmado.');
@@ -2631,16 +5810,182 @@
     // Leia de novo imediatamente antes do clique: a aprovação humana não autoriza
     // uma janela ou um título que mudou durante a confirmação.
     const finalForm = adapter.read ? await adapter.read(record) : prepared;
-    assertIssSettlementForm(record, finalForm);
+    assertIssSettlementForm(record, finalForm, opts);
+    if ((isAuthorizedSantanderPriorSettlement(record, opts) ||
+         getSantanderCorSettlementAdjustment(record, opts)) &&
+        (finalForm.paymentValueCents !== prepared.paymentValueCents ||
+         finalForm.fineCents !== prepared.fineCents ||
+         finalForm.discountCents !== prepared.discountCents))
+      throw new Error('Santander COR: Valor Pago mudou ou multa/desconto foi alterado após a confirmação; Salvar bloqueado.');
     throwIfAborted(opts.signal);
     if (!await adapter.save(record, finalForm)) throw new Error('ISS Corretora: clique em Salvar recusado; não repetir automaticamente.');
     if (!await adapter.verify(record, finalForm)) throw new Error('ISS Corretora: o Protheus não confirmou a baixa; confira manualmente antes de tentar novamente.');
+    // Registrar o Valor Pago REAL do formulário, que pode ser menor do que o
+    // valor original em baixas complementares. Só gravar após confirmação.
+    record.settledPaymentValueCents = finalForm.paymentValueCents;
+    if (getSantanderCorSettlementAdjustment(record, opts)) {
+      record.settledFineCents = finalForm.fineCents;
+      record.settledDiscountCents = finalForm.discountCents;
+    }
     return record;
+  }
+
+  // O CDP confirma a entrega do clique, não a mudança de seleção da grade.
+  // Aguarde a identidade exata e única permanecer selecionada antes de abrir a baixa.
+  function readSelectedIssSettlementTitle(readRows, wanted, options) {
+    const rows = readRows();
+    const matches = rows.filter((entry) => entry.record && entry.record.identity === wanted.identity);
+    const selected = rows.filter((entry) => options && options.admGridSelection === true
+      ? entry.row.classList.contains('selected-row') : isTableRowSelected(entry.row));
+    return matches.length === 1 && selected.length === 1 && selected[0] === matches[0] &&
+      matches[0].record.titleValueCents === wanted.titleValueCents ? matches[0].record : null;
+  }
+
+  async function confirmIssSettlementTitleSelection(readRows, wanted, options) {
+    const opts = options || {};
+    const started = Date.now();
+    let confirmed = null;
+    const stable = await waitForStableCondition(() => {
+      confirmed = readSelectedIssSettlementTitle(readRows, wanted, opts);
+      return !!confirmed;
+    }, 4000, 80, 450, opts.signal);
+    if (!stable || !confirmed) {
+      let selected = [];
+      try {
+        selected = readRows().filter((entry) => isTableRowSelected(entry.row))
+          .map((entry) => entry.record ? entry.record.identity : null);
+      } catch (_) {}
+      emitDiagnostic(opts.onLog, 'ISS_SETTLEMENT_SELECTION_TIMEOUT',
+        'Seleção exata do título não estabilizou; baixa bloqueada.', {
+          identity: wanted.identity, selected, elapsedMs: Date.now() - started
+        });
+      throw new Error('ISS Corretora: Protheus não confirmou a seleção do título.');
+    }
+    emitDiagnostic(opts.onLog, 'ISS_SETTLEMENT_SELECTION_CONFIRMED',
+      'Seleção única do título estabilizada antes da baixa.', {
+        identity: confirmed.identity, elapsedMs: Date.now() - started
+      });
+    return confirmed;
+  }
+
+  // ADM: a grade real usa selection-mode=row, um scroller focável e células
+  // contendo div/label. O primeiro clique pode só devolver foco à grade.
+  // Nunca simular a classe selected-row nem usar o índice como identidade.
+  async function selectAdmSettlementTitle(readRows, wanted, options) {
+    const opts = options || {};
+    const signal = opts.signal;
+    const log = (strategy, data) => emitDiagnostic(opts.onLog, 'SANTANDER_ADM_GRID_SELECTION',
+      'Seleção verificada de título na grade ADM.', { identity: wanted.identity, strategy, ...data });
+    const snapshot = (entry) => ({ identity: entry.record.identity,
+      value: entry.record.titleValueText, settlementDate: entry.record.settlementDate });
+    const getHit = () => {
+      const rows = readRows();
+      const hits = rows.filter((entry) => entry.record && entry.record.identity === wanted.identity);
+      if (hits.length !== 1 || hits[0].record.titleValueCents !== wanted.titleValueCents ||
+          hits[0].record.settlementDate !== wanted.settlementDate)
+        throw new Error('Santander ADM: título, valor ou data de baixa mudou durante a seleção.');
+      return hits[0];
+    };
+    const selected = (rows) => rows.filter((entry) => entry.record && entry.row.classList.contains('selected-row'));
+    const scrollerFor = (entry) => {
+      const scroll = entry.row.closest('.horizontal-scroll[tabindex]');
+      const host = scroll && scroll.getRootNode().host;
+      if (!host || String(host.tagName).toUpperCase() !== 'WA-TGRID' ||
+          host.getAttribute('selection-mode') !== 'row') return null;
+      return scroll;
+    };
+    const focusGrid = (scroll) => {
+      if (!scroll || !scroll.isConnected) return false;
+      try { scroll.focus({ preventScroll: true }); } catch (_) { return false; }
+      return scroll.getRootNode().activeElement === scroll;
+    };
+    const waitSelected = async (timeout) => {
+      const ok = await waitForStableCondition(() => {
+        getHit();
+        return !!readSelectedIssSettlementTitle(readRows, wanted, opts);
+      }, timeout, 80, 350, signal);
+      return ok ? readSelectedIssSettlementTitle(readRows, wanted, opts) : null;
+    };
+    // A cada tentativa resolver novamente a linha, pois o Lit pode reciclá-la.
+    // Priorizar o label que contém o número real e depois sua célula/div.
+    for (const strategy of ['title-label', 'title-div', 'title-cell', 'supplier-label']) {
+      throwIfAborted(signal);
+      let hit = getHit();
+      const scroll = scrollerFor(hit);
+      if (!scroll) throw new Error('Santander ADM: estrutura de seleção da grade não reconhecida.');
+      if (readSelectedIssSettlementTitle(readRows, wanted, opts)) {
+        const ready = await waitSelected(1000);
+        if (ready) { log('already-selected', {}); return ready; }
+      }
+      const focus = focusGrid(scroll);
+      hit = getHit();
+      const cell = strategy === 'supplier-label' ? hit.supplierCell : hit.titleCell;
+      const target = strategy.endsWith('-label') ? cell && cell.querySelector('label') :
+        strategy === 'title-div' ? cell && cell.querySelector('div') : cell;
+      if (!target || !target.isConnected) continue;
+      // Fazer o scroll só na célula e não recentralizar o host inteiro no CDP.
+      try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+      if (getHit().row !== hit.row || !hit.row.contains(target)) continue;
+      log(strategy, { focus, rowId: hit.row.id, before: selected(readRows()).map(e => e.record.identity) });
+      const sent = await opts.onTrustedClick(target, { noScroll: true, settlementGridRow: snapshot(hit) });
+      const ready = await waitSelected(2200);
+      if (ready) { log(strategy + '-confirmed', { sent }); return ready; }
+      log(strategy + '-unconfirmed', { sent, selected: selected(readRows()).map(e => e.record.identity) });
+    }
+    // Se o mouse não mudar a seleção, navegar pelo teclado no scroller real.
+    // Cada seta deve mover exatamente para a linha vizinha conhecida; se não,
+    // parar. O índice é apenas direção, nunca uma autorização de baixa.
+    const maxSteps = readRows().length;
+    for (let step = 0; step < maxSteps; step++) {
+      throwIfAborted(signal);
+      let hit = getHit();
+      const scroll = scrollerFor(hit);
+      if (!focusGrid(scroll)) break;
+      const rows = readRows();
+      const active = selected(rows);
+      hit = getHit();
+      if (active.length !== 1) break;
+      const from = rows.findIndex(entry => entry.row === active[0].row);
+      const to = rows.findIndex(entry => entry.row === hit.row);
+      if (from < 0 || to < 0) break;
+      if (from === to) {
+        const ready = await waitSelected(1000);
+        if (ready) { log('keyboard-confirmed', { steps: step }); return ready; }
+        break;
+      }
+      const direction = to > from ? 1 : -1;
+      const next = rows[from + direction];
+      if (!next || !next.record || scrollerFor(next) !== scroll) break;
+      const expected = snapshot(next);
+      const key = direction > 0 ? 'ArrowDown' : 'ArrowUp';
+      log('keyboard-step', { key, from: active[0].record.identity, expected: expected.identity });
+      const sent = await opts.onTrustedKey(key, scroll, { settlementGridRow: snapshot(active[0]), gridNavigation: true });
+      if (!sent) break;
+      const moved = await waitForStableCondition(() => {
+        getHit();
+        const current = selected(readRows());
+        return current.length === 1 && current[0].record.identity === expected.identity &&
+          current[0].record.titleValueText === expected.value && current[0].record.settlementDate === expected.settlementDate;
+      }, 3000, 80, 180, signal);
+      if (!moved) break;
+      const ready = readSelectedIssSettlementTitle(readRows, wanted, opts);
+      if (ready) {
+        const stable = await waitSelected(1000);
+        if (stable) { log('keyboard-confirmed', { steps: step + 1 }); return stable; }
+        break;
+      }
+    }
+    // Última validação (sem enviar outra ação) e falha segura com diagnóstico.
+    getHit();
+    return confirmIssSettlementTitleSelection(readRows, wanted, opts);
   }
 
   async function settleIssRecordInProtheus(doc, record, options) {
     const opts = options || {};
     const signal = opts.signal;
+    const expectedPaymentDate = String(opts.expectedPaymentDate || '').trim();
+    if (expectedPaymentDate && !/^\d{2}\/\d{2}\/\d{4}$/.test(expectedPaymentDate))
+      throw new Error('Santander COR: data do banco inválida; baixa bloqueada.');
     const trustedClick = opts.onTrustedClick;
     const trustedHover = opts.onTrustedHover;
     const trustedText = opts.onTrustedText;
@@ -2672,7 +6017,9 @@
         type: value('cTipo'), supplier: value('SE2->E2_FORNECE'),
         reason: readIssFilterComboboxText(reason).toUpperCase(), bank: value('cBanco'),
         paymentDate: value('dBaixa'), debitDate: value('dDebito'),
-        paymentValueCents: parseIssProtheusCurrencyCents(value('nValPgto'))
+        paymentValueCents: parseIssProtheusCurrencyCents(value('nValPgto')),
+        discountCents: parseSantanderSettlementFieldCents(value('nDescont')),
+        fineCents: parseSantanderSettlementFieldCents(value('nMulta'))
       } : null;
     };
     const readRows = () => {
@@ -2682,9 +6029,18 @@
       const headers = Array.from(root.querySelectorAll('thead th')).map((th) => String(th.innerText || th.textContent || '').trim());
       if (!headers.some((header) => normalizeText(header) === 'dt baixa'))
         throw new Error('ISS Corretora: coluna DT Baixa ausente; não é seguro prosseguir.');
-      return Array.from(root.querySelectorAll('tbody tr')).map((row) => ({
-        row, record: parseIssProtheusGridMatrix(headers, [Array.from(row.querySelectorAll('td')).map((cell) => String(cell.innerText || cell.textContent || '').trim())])[0]
-      }));
+      const titleColumns = headers.map((header, index) => normalizeText(header) === 'no. titulo' ? index : -1)
+        .filter((index) => index >= 0);
+      if (titleColumns.length !== 1)
+        throw new Error('ISS Corretora: coluna No. Titulo não identificada de forma única; baixa bloqueada.');
+      const supplierColumn = headers.findIndex(header => normalizeText(header) === 'fornecedor');
+      return Array.from(root.querySelectorAll('tbody tr')).map((row) => {
+        const cells = Array.from(row.querySelectorAll('td'));
+        return {
+          row, titleCell: cells[titleColumns[0]], supplierCell: cells[supplierColumn],
+          record: parseIssProtheusGridMatrix(headers, [cells.map((cell) => String(cell.innerText || cell.textContent || '').trim())])[0]
+        };
+      });
     };
     const adapter = {
       locate: async (wanted) => {
@@ -2692,14 +6048,15 @@
         for (let page = 0; page < 500; page++) {
           throwIfAborted(signal);
           const rows = readRows();
-          const hit = rows.find((entry) => entry.record && entry.record.identity === wanted.identity);
-          if (hit) {
-            const cell = hit.row.querySelectorAll('td')[2];
+          const hits = rows.filter((entry) => entry.record && entry.record.identity === wanted.identity);
+          if (hits.length) {
+            if (hits.length !== 1 || hits[0].record.titleValueCents !== wanted.titleValueCents)
+              throw new Error('ISS Corretora: identidade ou valor do título divergente na grade; baixa bloqueada.');
+            if (opts.admGridSelection === true) return selectAdmSettlementTitle(readRows, wanted, opts);
+            const cell = hits[0].titleCell;
             if (!cell || !await trustedClick(cell)) throw new Error('ISS Corretora: seleção do título recusada.');
-            const selected = readRows().filter((entry) => isTableRowSelected(entry.row));
-            if (selected.length !== 1 || selected[0].record.identity !== wanted.identity)
-              throw new Error('ISS Corretora: Protheus não confirmou a seleção do título.');
-            return selected[0].record;
+            // Não repita o clique às cegas: apenas espere a seleção real.
+            return confirmIssSettlementTitleSelection(readRows, wanted, opts);
           }
           const fingerprint = getIssProtheusPageFingerprint(rows.map((entry) => entry.record));
           if (seen.has(fingerprint)) break;
@@ -2711,7 +6068,9 @@
         }
         throw new Error('ISS Corretora: título indicado como SIM não localizado na grade; nenhuma baixa efetuada.');
       },
-      open: async () => {
+      open: async (wanted) => {
+        if (!readSelectedIssSettlementTitle(readRows, wanted, opts))
+          throw new Error('ISS Corretora: seleção mudou antes de abrir a baixa; operação bloqueada.');
         // O Protheus mantém componentes de janelas antigas no DOM. Um botão
         // ainda visível dentro de wa-dialog[blocked] não pode receber CDP.
         const findOther = () => unique(doc, 'wa-button', (node) => caption(node) === 'outras acoes', true);
@@ -2727,9 +6086,15 @@
       },
       configure: async () => {
         const initial = readForm();
-        const differences = getIssSettlementIdentityDifferences(record, initial);
+        const adjustment = getSantanderCorSettlementAdjustment(record, opts);
+        const originalRecord = adjustment ? { ...record, manualAdjustment: null } : record;
+        const differences = getIssSettlementIdentityDifferences(originalRecord, initial, opts);
         if (differences.length)
           throw new Error('ISS Corretora: dados da janela divergentes (' + differences.join(', ') + '); Salvar bloqueado.');
+        if (record.manualAdjustment && !adjustment)
+          throw new Error('Santander COR: ajuste de multa/desconto não autorizado.');
+        if (adjustment && (initial.fineCents !== 0 || initial.discountCents !== 0))
+          throw new Error('Santander COR: formulário já contém multa ou desconto; confira manualmente.');
         const reason = field('cMotBx');
         if (!reason || !setIssFilterComboboxByText(reason, 'DEBITO CC')) throw new Error('ISS Corretora: motivo DÉBITO CC não confirmado.');
         const bank = field('cBanco');
@@ -2737,7 +6102,78 @@
           signal, onTrustedClick: trustedClick, onTrustedText: trustedText, onTrustedKey: trustedKey,
           resolveControl: () => field('cBanco')
         })) throw new Error('ISS Corretora: banco 033 não confirmado.');
-        return readForm();
+        if (expectedPaymentDate) {
+          // No ISS as datas predefinidas são preservadas. No Santander devem
+          // coincidir EXATAMENTE com a data do pagamento do Excel.
+          for (const name of ['dBaixa', 'dDebito']) {
+            throwIfAborted(signal);
+            const control = field(name);
+            if (!control) throw new Error('Santander COR: campo ' + name + ' indisponível; Salvar bloqueado.');
+            if (readIssSettlementFieldValue(control) !== expectedPaymentDate) {
+              const accepted = await dispatchIssFilterDateControl(control, expectedPaymentDate, {
+                signal, onTrustedClick: trustedClick, onTrustedKey: trustedKey,
+                onLog: opts.onLog, resolveControl: () => field(name)
+              });
+              if (!accepted) throw new Error('Santander COR: data ' + name +
+                ' não foi aceita pelo Protheus (' + expectedPaymentDate + '); Salvar bloqueado.');
+            }
+          }
+          const datesReady = await waitForStableCondition(() => {
+            const form = readForm();
+            return !!form && form.paymentDate === expectedPaymentDate && form.debitDate === expectedPaymentDate;
+          }, 3500, 80, 250, signal);
+          if (!datesReady) throw new Error('Santander COR: datas de baixa e débito não conferem com o Excel; Salvar bloqueado.');
+          emitDiagnostic(opts.onLog, 'SANTANDER_COR_SETTLEMENT_DATES_READY',
+            'Data de baixa e débito verificadas contra o pagamento efetivado.', {
+              identity: record.identity, paymentDate: expectedPaymentDate
+            });
+        }
+        // O saldo antes dos ajustes deve permanecer o mesmo após banco e datas.
+        const beforeAdjustments = readForm();
+        if (!beforeAdjustments || beforeAdjustments.paymentValueCents !== initial.paymentValueCents)
+          throw new Error('Santander COR: Valor Pago mudou antes de preencher multa/desconto; Salvar bloqueado.');
+        if (adjustment) {
+          record.settlementBasePaymentValueCents = beforeAdjustments.paymentValueCents;
+          const expectedPaid = record.settlementBasePaymentValueCents +
+            adjustment.fineCents - adjustment.discountCents;
+          if (!Number.isSafeInteger(expectedPaid) || expectedPaid <= 0)
+            throw new Error('Santander COR: valor calculado após multa/desconto inválido; Salvar bloqueado.');
+          for (const [fieldName, amount] of [['nMulta', adjustment.fineCents], ['nDescont', adjustment.discountCents]]) {
+            if (!amount) continue;
+            const target = field(fieldName);
+            if (!target || !isIssControlReady(target))
+              throw new Error('Santander COR: campo ' + fieldName + ' indisponível; Salvar bloqueado.');
+            const fmt = (amount / 100).toFixed(2).replace('.', ',');
+            if (!await trustedClick(target) || !focusIssFilterTextControl(target))
+              throw new Error('Santander COR: não foi possível focar ' + fieldName + '; Salvar bloqueado.');
+            // A máscara numérica pode mudar o foco durante a digitação:
+            // confirme o campo pela LEITURA, não apenas pelo retorno do CDP.
+            await trustedText(fmt, target);
+            const typed = await waitForCondition(() => {
+              const form = readForm();
+              return form && form[fieldName === 'nMulta' ? 'fineCents' : 'discountCents'] === amount;
+            }, 2500, 70, signal);
+            if (!typed) throw new Error('Santander COR: ' + fieldName + ' não recebeu o valor solicitado; Salvar bloqueado.');
+            // O Protheus calcula Valor Pago após a saída do campo (blur).
+            await trustedKey('Tab', target);
+            if (!await waitForStableCondition(() => {
+              const updated = readForm();
+              return updated && updated[fieldName === 'nMulta' ? 'fineCents' : 'discountCents'] === amount;
+            }, 4500, 80, 220, signal))
+              throw new Error('Santander COR: ' + fieldName + ' não corresponde ao valor informado; Salvar bloqueado.');
+          }
+          if (!await waitForStableCondition(() => verifySantanderCorSettlementAdjustment(record, readForm(), opts),
+              4500, 80, 250, signal))
+            throw new Error('Santander COR: Valor Pago não refletiu multa/desconto; Salvar bloqueado.');
+          emitDiagnostic(opts.onLog, 'SANTANDER_COR_ADJUSTMENT_VERIFIED',
+            'Multa/Desconto e Valor Pago calculado confirmados na janela do Protheus.', {
+              identity: record.identity, baseCents: record.settlementBasePaymentValueCents,
+              fineCents: adjustment.fineCents, discountCents: adjustment.discountCents,
+              finalCents: expectedPaid
+            });
+        }
+        const prepared = readForm();
+        return prepared;
       },
       read: readForm,
       approve: opts.onApprove,
@@ -2749,7 +6185,7 @@
       save: async () => {
         const button = dialog() && unique(dialog(), 'wa-button', (node) => caption(node) === 'salvar', true);
         if (!button || !isIssControlReady(button)) return false;
-        const guard = armIssClickValidation(button, () => assertIssSettlementForm(record, readForm()));
+        const guard = armIssClickValidation(button, () => assertIssSettlementForm(record, readForm(), opts));
         try { return !!(await trustedClick(button)) && !guard.error(); }
         finally { guard.release(); }
       },
@@ -2805,7 +6241,7 @@
     return parseIssProtheusGridMatrix(headers, rows);
   }
 
-  function findIssGridNavigationButton(doc, action) {
+  function findIssGridNavigationButton(doc, action, gridResolver) {
     const fileByAction = {
       top: 'fwskin_scroll_top.png',
       bottom: 'fwskin_scroll_btm.png',
@@ -2814,7 +6250,7 @@
     const expected = fileByAction[action];
     if (!expected) return null;
     const source = doc || document;
-    const grid = findIssProtheusGrid(source);
+    const grid = typeof gridResolver === 'function' ? gridResolver(source) : findIssProtheusGrid(source);
     let scope = grid;
     for (let depth = 0; scope && depth < 60 && String(scope.tagName || '').toUpperCase() !== 'WA-DIALOG'; depth++) {
       scope = scope.parentElement || (scope.getRootNode && scope.getRootNode().host);
@@ -2858,7 +6294,7 @@
       if (source) assertIssGridUnblocked(source);
       let target = null;
       const ready = await waitForStableCondition(() => {
-        target = findIssGridNavigationButton(source, action);
+        target = findIssGridNavigationButton(source, action, opts.gridResolver);
         return !!target && isIssControlReady(target);
       }, 5000, 80, 180, signal);
       if (!ready && target && isControlLocked(target)) return action === 'top';
@@ -2911,7 +6347,7 @@
       ? opts.waitForNavigationReady
       : (source
         ? () => waitForStableCondition(() => {
-            const top = findIssGridNavigationButton(source, 'top');
+            const top = findIssGridNavigationButton(source, 'top', opts.gridResolver);
             return !!top && isIssControlReady(top);
           }, 8000, 80, 250, signal)
         : async () => true);
@@ -2992,13 +6428,35 @@
       if (!field) return false;
       const values = getIssGridColumnValues(doc || document, field);
       const wanted = normalizeText(expected);
-      return values.length > 0 && values.every((value) => normalizeText(value) === wanted);
+      const operator = normalizeText(rule && rule.operator || 'Igual a');
+      if (operator !== 'igual a' && operator !== 'diferente de') return false;
+      return values.length > 0 && values.every((value) =>
+        operator === 'diferente de' ? normalizeText(value) !== wanted : normalizeText(value) === wanted
+      );
     });
+  }
+
+  function getSantanderCorFilterRules(report) {
+    const date = String(report && report.paymentDate || '').trim();
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date);
+    if (!match) throw new Error('Santander COR: data do extrato ausente ou inválida.');
+    const real = new Date(+match[3], +match[2] - 1, +match[1]);
+    if (real.getFullYear() !== +match[3] || real.getMonth() !== +match[2] - 1 || real.getDate() !== +match[1])
+      throw new Error('Santander COR: data de pagamento inválida para o filtro.');
+    // A imagem de referência mostra 20505, que é a natureza do ISS a excluir.
+    return [
+      { field: 'Natureza', operator: 'Diferente de', value: '20505' },
+      { field: 'Vencto Real', operator: 'Igual a', value: date, valueType: 'date' }
+    ];
   }
 
   async function runIssCorretoraDynamicFilter(doc, options) {
     const source = doc || document;
     const opts = options || {};
+    const bankMode=opts.bankMovement===true;
+    const receivablesMode=opts.receivables===true;
+    const findFilterButton=receivablesMode?findSantanderReceivablesFilterButton:(bankMode?findSantanderBankFilterButton:findIssCorretoraFilterButton);
+    const filterApplied=(doc)=>receivablesMode?isSantanderReceivablesFilterApplied(doc,opts.rules):(bankMode?isSantanderBankFilterApplied(doc,opts.rules):isIssGridFilteredByRules(doc,opts.rules));
     const signal = opts.signal;
     const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : function () {};
     const onLog = typeof opts.onLog === 'function' ? opts.onLog : function () {};
@@ -3006,6 +6464,7 @@
     const onTrustedText = typeof opts.onTrustedText === 'function' ? opts.onTrustedText : null;
     const onTrustedKey = typeof opts.onTrustedKey === 'function' ? opts.onTrustedKey : null;
     const onManualDatePause = typeof opts.onManualDatePause === 'function' ? opts.onManualDatePause : null;
+    const stepDelayMs = Number.isFinite(Number(opts.stepDelayMs)) ? normalizeSoomarStepDelayMs(opts.stepDelayMs) : 0;
     const rules = Array.isArray(opts.rules) ? opts.rules : [];
     if (!rules.length) throw new Error('ISS Corretora: ao menos uma regra é necessária para criação dinâmica do filtro.');
     if (!onTrustedClick || !onTrustedText || (rules.some((rule) => String(rule && rule.valueType || '').toLowerCase() === 'date') && !onTrustedKey)) throw new Error('ISS Corretora: interação confiável não foi disponibilizada para criar o filtro.');
@@ -3030,12 +6489,13 @@
     };
 
     onStatus('ISS CORRETORA — aguardando Contas a Pagar carregar...');
-    const accountsPayableReady = await waitForIssCorretoraAccountsPayableReady(source, {
-      signal,
-      timeoutMs: 60000,
-      pollMs: 100
-    });
-    if (!accountsPayableReady.ready) {
+    const accountsPayableReady=(bankMode||receivablesMode)
+      ? await waitForCondition(()=>receivablesMode
+          ? getSantanderReceivablesNavigationReadiness(source).ready
+          : (!!findSantanderBankGrid(source)||isSantanderBankBrowseEmpty(source))&&!!findFilterButton(source),60000,100,signal)
+      : await waitForIssCorretoraAccountsPayableReady(source, { signal, timeoutMs:60000, pollMs:100 });
+    if ((bankMode||receivablesMode) ? !accountsPayableReady : !accountsPayableReady.ready) {
+      if(bankMode||receivablesMode)throw new Error('Santander COR: grade ou Filtrar não ficou disponível.');
       emitDiagnostic(onLog, 'ISS_CORRETORA_ACCOUNTS_PAYABLE_NOT_READY', 'Contas a Pagar não concluiu a prontidão semântica dentro da trava de segurança.', accountsPayableReady);
       throw new Error(
         'ISS Corretora: Contas a Pagar não ficou pronta ' +
@@ -3044,7 +6504,8 @@
         ', Filtrar=' + (accountsPayableReady.filterReady ? 'sim' : 'não') + ').'
       );
     }
-    emitDiagnostic(onLog, 'ISS_CORRETORA_ACCOUNTS_PAYABLE_READY', 'Contas a Pagar ficou pronta por marcadores semânticos antes do filtro.', accountsPayableReady);
+    emitDiagnostic(onLog, bankMode?'SANTANDER_BANK_FILTER_SCREEN_READY':'ISS_CORRETORA_ACCOUNTS_PAYABLE_READY',
+      'Rotina e grade ficaram prontas antes do filtro.', accountsPayableReady);
 
     if (findIssFilterBanner(source)) {
       onStatus('ISS CORRETORA — removendo filtros anteriores do browse...');
@@ -3074,13 +6535,13 @@
     const managerCondition = (currentDoc) => !!findIssFilterManagerMarker(currentDoc) && !!findIssFilterManagerCreateButton(currentDoc);
     const managerReady = await performVerifiedAction(source, {
       label: 'ISS Corretora — Abrir Gerenciador de Filtros',
-      findTarget: findIssCorretoraFilterButton,
+      findTarget: findFilterButton,
       execute: trustedClick,
       isSuccess: managerCondition,
       inspectRetryState: (currentDoc) => {
         if (managerCondition(currentDoc)) return { state: 'success', reason: 'Gerenciador de Filtros visível' };
         if (findIssFilterManagerMarker(currentDoc)) return { state: 'processing', reason: 'Gerenciador apareceu parcialmente' };
-        if (findIssCorretoraFilterButton(currentDoc)) return { state: 'previous', reason: 'Filtrar continua disponível e o gerenciador não apareceu' };
+        if (findFilterButton(currentDoc)) return { state: 'previous', reason: 'Filtrar continua disponível e o gerenciador não apareceu' };
         return { state: 'processing', reason: 'Filtrar saiu de cena e o gerenciador ainda está carregando' };
       },
       retryPolicy: VERIFIED_ACTION_RETRY_POLICIES.VERIFY_BEFORE_RETRY,
@@ -3152,6 +6613,7 @@
     if (!nameReady) throw new Error('ISS Corretora: não foi possível preencher e confirmar o nome automático do filtro.');
 
     for (let ruleIndex = 0; ruleIndex < rules.length; ruleIndex += 1) {
+      if (stepDelayMs) await abortableSleep(stepDelayMs, signal);
       const rule = rules[ruleIndex];
       let conditionCaption = conditionCaptions[ruleIndex];
 
@@ -3207,6 +6669,7 @@
       });
       if (!fieldReady) throw new Error('ISS Corretora: campo do filtro não pôde ser selecionado semanticamente: ' + String(rule.field || ''));
 
+      if (stepDelayMs) await abortableSleep(stepDelayMs, signal);
       const operatorReady = await performVerifiedAction(source, {
         label: 'ISS Corretora — Selecionar operador ' + String(rule.operator || ''),
         findTarget: findIssFilterOperatorControl,
@@ -3230,6 +6693,7 @@
       });
       if (!operatorReady) throw new Error('ISS Corretora: operador do filtro não pôde ser selecionado semanticamente: ' + String(rule.operator || ''));
 
+      if (stepDelayMs) await abortableSleep(stepDelayMs, signal);
       let expectedExpression = String(rule.value == null ? '' : rule.value);
       const isDateRule = String(rule.valueType || '').toLowerCase() === 'date';
 
@@ -3440,9 +6904,9 @@
       label: 'ISS Corretora — Aplicar filtros selecionados',
       findTarget: findIssFilterApplyButton,
       execute: trustedClick,
-      isSuccess: (currentDoc) => !!findIssFilterBanner(currentDoc) && isIssGridFilteredByRules(currentDoc, rules),
+      isSuccess: (currentDoc) => !!findIssFilterBanner(currentDoc) && filterApplied(currentDoc),
       inspectRetryState: (currentDoc) => {
-        if (findIssFilterBanner(currentDoc) && isIssGridFilteredByRules(currentDoc, rules)) {
+        if (findIssFilterBanner(currentDoc) && filterApplied(currentDoc)) {
           return { state: 'success', reason: 'banner e grade confirmados' };
         }
         if (findIssFilterBanner(currentDoc)) return { state: 'processing', reason: 'banner apareceu; grade ainda está atualizando' };
@@ -3458,18 +6922,714 @@
       processingTimeoutMs: 20000,
       effectPollMs: 100,
       retryDelayMs: 300,
+      successStabilityMs: receivablesMode ? 300 : 0,
       onStatus,
       onLog,
       signal
     });
     if (!applied) throw new Error('ISS Corretora: o filtro não foi confirmado pelo banner e pela grade após retry seguro.');
+    if (bankMode && isSantanderBankEmptyFilterState(source)) {
+      emitDiagnostic(onLog, 'SANTANDER_BANK_FILTER_EMPTY_CONFIRMED',
+        'Movimento Bancario: filtro aplicado com zero registros; a conferencia continuara sem grade.',
+        {filterName, conditionCaptions, renderedRows:0});
+    }
+    if (receivablesMode && isSantanderReceivablesEmptyFilterState(source)) {
+      emitDiagnostic(onLog, 'SANTANDER_RECEIVABLES_FILTER_EMPTY_CONFIRMED',
+        'Filtro aplicado no Ctas a Receber e Protheus confirmou zero registros; a conferencia prosseguira com grade vazia.',
+        {filterName, conditionCaptions, renderedRows:0});
+    }
 
-    const values = getIssGridColumnValues(source, 'Natureza');
+    const values = receivablesMode
+      ? readSantanderReceivablesGridPage(source).map((row)=>row.date)
+      : getIssGridColumnValues(source,bankMode?'DT Movimen':'Natureza');
     emitDiagnostic(onLog, 'ISS_CORRETORA_FILTER_APPLIED', 'Filtro dinâmico criado e aplicado; grade validada em todas as regras.', {
       filterName, conditionCaptions, renderedRows: values.length, rules: rules.map((rule) => ({ field: String(rule.field || ''), operator: String(rule.operator || ''), value: String(rule.value == null ? '' : rule.value), valueType: String(rule.valueType || '') }))
     });
     onStatus('ISS CORRETORA — filtro aplicado e validado (' + values.length + ' linha(s) visíveis).');
     return { ok: true, filterName, conditionCaption: conditionCaptions[0], conditionCaptions, renderedRows: values.length };
+  }
+
+  // 5.20.10 - Preparo, confirmacao, impressao e salvamento mensal.
+  // O preparo isolado nao imprime; a segunda etapa confirma OK e Imprimir.
+  function normalizeMonthlyStatementLabel(value) {
+    return String(value == null ? '' : value)
+      .replace(/<[^>]*>/g, '').replace(/\u00a0/g, ' ').replace(/^[\s•·-]+/, '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function getMonthlyStatementPreviousPeriod(referenceDate, environment) {
+    const env = String(environment || '').toLowerCase();
+    if (!['administradora', 'corretora'].includes(env))
+      throw new Error('Extrato Bancario: ambiente ADM/COR nao identificado.');
+    const current = referenceDate instanceof Date ? new Date(referenceDate.getTime()) : new Date();
+    if (!Number.isFinite(current.getTime())) throw new Error('Extrato Bancario: data local invalida.');
+    const first = new Date(current.getFullYear(), current.getMonth() - 1, 1, 12);
+    const last = new Date(current.getFullYear(), current.getMonth(), 0, 12);
+    const br = date => String(date.getDate()).padStart(2,'0')+'/'+String(date.getMonth()+1).padStart(2,'0')+'/'+date.getFullYear();
+    const bank = env === 'administradora'
+      ? { bank:'033',agency:'3409',account:'13065321' }
+      : { bank:'033',agency:'4268',account:'13005212' };
+    return { environment:env, ...bank, from:br(first), to:br(last), currency:'1',
+      month:String(first.getMonth()+1).padStart(2,'0')+'/'+first.getFullYear() };
+  }
+
+  function monthlyStatementCandidates(source, selector) {
+    const seen=new Set(), found=[];
+    for (const root of collectRoots(source || document)) {
+      let nodes=[];
+      try { nodes=Array.from(root.querySelectorAll(selector)); } catch (_) {}
+      for(const node of nodes){
+        if (!seen.has(node) && isElementActive(node) && !isControlLocked(node)) {
+          seen.add(node); found.push(node);
+        }
+      }
+    }
+    return found;
+  }
+
+  function monthlyStatementCaption(node) {
+    if(!node) return '';
+    const parts=[node.getAttribute&&node.getAttribute('caption'),node.getAttribute&&node.getAttribute('title')];
+    try { parts.push(node.innerText,node.textContent); } catch (_) {}
+    return parts.map(normalizeMonthlyStatementLabel).find(Boolean)||'';
+  }
+
+  function findMonthlyStatementModuleToggle(source) {
+    const buttons=monthlyStatementCandidates(source,'wa-button[data-advpl="tbutton"],wa-button')
+      .filter(x=>normalizeMonthlyStatementLabel(x.getAttribute('caption'))==='trocar modulo');
+    return buttons.length===1?buttons[0]:null;
+  }
+
+  function getMonthlyStatementSearchButton(control) {
+    if(!control||String(control.tagName||'').toUpperCase()!=='WA-TEXT-INPUT')return null;
+    // O campo cGet tem o botão real como filho do LIGHT DOM; o input fica
+    // no Shadow DOM. O placeholder muda para vazio após uma pesquisa.
+    const matches=[];
+    const add=(node)=>{
+      if(!node||matches.includes(node)||isControlLocked(node))return;
+      if(String(node.tagName||'').toLowerCase()!=='button')return;
+      if(!String(node.className||node.getAttribute?.('class')||'').split(/\s+/).includes('button-image'))return;
+      if(!/fwskin_icon_lookup/i.test(String(node.getAttribute?.('style')||'')))return;
+      // Para o filho direto do cGet, não depender de getComputedStyle herdado:
+      // o botão pode estar no slot e ainda receber cliques normalmente.
+      const rect=node.getBoundingClientRect?.();
+      if(rect&&(rect.width<=0||rect.height<=0))return;
+      matches.push(node);
+    };
+    for(const root of [control,control.shadowRoot]){
+      if(!root||typeof root.querySelectorAll!=='function')continue;
+      for(const node of Array.from(root.querySelectorAll('button.button-image')))add(node);
+    }
+    return matches.length===1?matches[0]:null;
+  }
+
+  function findMonthlyStatementSearchControl(source) {
+    const controls=monthlyStatementCandidates(source,'wa-text-input').filter(node=>{
+      const inner=node.shadowRoot?.querySelector('input:not([disabled])');
+      return !!inner&&String(node.getAttribute('type')||'').toLowerCase()!=='date';
+    });
+    // Identidade estável fornecida pelo Protheus. O placeholder pode ser "".
+    const cGet=controls.filter(node=>node.getAttribute('name')==='cGet');
+    if(cGet.length===1)return cGet[0];
+    const semantic=controls.filter(node=>/pesquis|buscar|procura|search|localiz/i.test(
+      [node.getAttribute('name'),node.getAttribute('title'),node.getAttribute('placeholder'),
+       node.getAttribute('aria-label'),node.shadowRoot?.querySelector('input')?.getAttribute('placeholder')].join(' ')));
+    const withLookup=controls.filter(node=>!!getMonthlyStatementSearchButton(node));
+    const combined=withLookup.filter(node=>semantic.includes(node));
+    if(combined.length===1)return combined[0];
+    if(withLookup.length===1)return withLookup[0];
+    return semantic.length===1?semantic[0]:null;
+  }
+
+  function findMonthlyStatementModuleItem(source, environment) {
+    const categories=monthlyStatementCandidates(source,'wa-menu-item[data-advpl="tmenuitem"],wa-menu-item');
+    const caption=node=>monthlyStatementCaption(node).replace(/\s*\(\d+\)$/,'');
+    // A categoria da PESQUISA e "Administradora de Beneficios (1)" mesmo no
+    // site COR (confirmado na gravacao manual). Ela nao identifica a empresa
+    // logada; o endereco do Protheus ja determinou ADM/COR anteriormente.
+    const adm=categories.filter(node=>caption(node)==='administradora de beneficios');
+    const cor=categories.filter(node=>caption(node)==='corretora de seguros');
+    if(environment==='administradora')return adm.length===1?adm[0]:null;
+    if(environment==='corretora'){
+      if(adm.length===1)return adm[0];
+      return cor.length===1?cor[0]:null;
+    }
+    return null;
+  }
+
+  function findMonthlyStatementReportOption(source) {
+    const matches=monthlyStatementCandidates(source,'wa-text-view[data-advpl="tsay"],wa-text-view')
+      .filter(node=>{
+        const title=normalizeMonthlyStatementLabel(node.getAttribute('title'));
+        const cap=String(node.getAttribute('caption')||'').trim();
+        return /^\s*[•·]/.test(cap)&&
+          (title==='extrato bancario'||normalizeMonthlyStatementLabel(cap)==='extrato bancario');
+      });
+    return matches.length===1?matches[0]:null;
+  }
+
+  function findMonthlyStatementReportActions(source) {
+    const buttons=monthlyStatementCandidates(source,'wa-button[data-advpl="tbrowsebutton"],wa-button')
+      .filter(node=>normalizeMonthlyStatementLabel(node.getAttribute('caption'))==='outras acoes');
+    if(buttons.length===1)return buttons[0];
+    const linked=buttons.filter(button=>{
+      let parent=button;
+      for(let i=0;parent&&i<12;i++,parent=parent.parentElement){
+        const labels=Array.from(parent.querySelectorAll?.('wa-text-view,wa-button')||[])
+          .map(node=>normalizeMonthlyStatementLabel(node.getAttribute('caption')));
+        if(labels.includes('extrato bancario')&&labels.includes('imprimir'))return true;
+      }
+      return false;
+    });
+    return linked.length===1?linked[0]:null;
+  }
+
+  function findMonthlyStatementParametersMenuItem(source) {
+    const matches=monthlyStatementCandidates(source,'wa-menu-popup-item')
+      .filter(node=>normalizeMonthlyStatementLabel(node.getAttribute('caption'))==='parametros');
+    return matches.length===1?matches[0]:null;
+  }
+
+  function findMonthlyStatementParametersOkButton(source) {
+    const dialog=findMonthlyStatementParametersDialog(source);
+    if(!dialog)return null;
+    // Somente OK da janela de Parametros; nunca clicar em um OK global.
+    const candidates=Array.from(dialog.querySelectorAll('wa-button[data-advpl="tbrowsebutton"],wa-button'))
+      .filter(node=>isElementActive(node)&&!isControlLocked(node)
+        && normalizeMonthlyStatementLabel(node.getAttribute('caption'))==='ok');
+    return candidates.length===1?candidates[0]:null;
+  }
+
+  function findMonthlyStatementPrintButton(source) {
+    // A presenca do botao Outras Acoes identifica a janela do relatorio.
+    const actions=findMonthlyStatementReportActions(source);
+    if(!actions||findMonthlyStatementParametersDialog(source))return null;
+    const candidates=monthlyStatementCandidates(source,'wa-button[data-advpl="tbrowsebutton"],wa-button')
+      .filter(node=>normalizeMonthlyStatementLabel(node.getAttribute('caption'))==='imprimir');
+    if(candidates.length===1)return candidates[0];
+    // Mais de um botao Imprimir: escolher APENAS se for unico no painel
+    // especifico do Extrato Bancario que contem Outras Acoes.
+    let parent=actions.parentElement;
+    for(let i=0;parent&&i<10;i++,parent=parent.parentElement){
+      const inPanel=candidates.filter(node=>typeof parent.contains==='function'&&parent.contains(node));
+      if(inPanel.length===1)return inPanel[0];
+      if(inPanel.length>1)return null;
+    }
+    return null;
+  }
+
+  // O nome temporario da impressao nao e o nome do PDF final. O Protheus
+  // reutiliza FINR470 no spool; gerar outro nome antes de cada tentativa.
+  function makeMonthlyStatementSpoolName(date = new Date()) {
+    const pad = (value, length = 2) => String(value).padStart(length, '0');
+    const stamp = pad(date.getFullYear(), 4) + pad(date.getMonth() + 1) + pad(date.getDate())
+      + pad(date.getHours()) + pad(date.getMinutes()) + pad(date.getSeconds())
+      + pad(date.getMilliseconds(), 3);
+    const suffix = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(3)),
+      value => value.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return 'FINR470' + stamp + suffix;
+  }
+
+  function findMonthlyStatementSpoolControl(source) {
+    if (!findMonthlyStatementReportActions(source) || findMonthlyStatementParametersDialog(source)) return null;
+    const candidates = monthlyStatementCandidates(source, 'wa-text-input[name="cFile"][data-advpl="tget"]')
+      .filter(node => node.getAttribute('maxlength') === '30' &&
+        !!node.shadowRoot?.querySelector('input:not([disabled]):not([readonly])') &&
+        monthlyStatementClickExposure(node).ok);
+    return candidates.length === 1 ? candidates[0] : null;
+  }
+
+  async function setMonthlyStatementSpoolName(source, options) {
+    const opts = options || {}, signal = opts.signal;
+    const resolve = () => findMonthlyStatementSpoolControl(source);
+    const name = makeMonthlyStatementSpoolName();
+    if (!/^[A-Z0-9]{30}$/.test(name)) throw new Error('Extrato Bancario: nome temporario invalido.');
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      throwIfAborted(signal);
+      if (attempt > 1) await abortableSleep(2000, signal);
+      if (!await waitForStableCondition(() => !!resolve(), 6000, 100, 250, signal)) continue;
+      const control = resolve();
+      if (!control) continue;
+      try {
+        if (!await dispatchIssFilterTextControl(control, name, opts)) continue;
+        const current = resolve();
+        if (!current || monthlyStatementReadField(current) !== name) continue;
+        // Confirma a saida do campo para o ADVPL persistir o nome digitado.
+        if (hasIssInputFocus(current) && !await opts.onTrustedKey('Tab', current)) continue;
+        if (!await waitForStableCondition(() => {
+          const fresh = resolve();
+          return !!fresh && !hasIssInputFocus(fresh) && monthlyStatementReadField(fresh) === name;
+        }, 2500, 80, 250, signal)) continue;
+        emitDiagnostic(opts.onLog, 'EXTRATO_MENSAL_SPOOL_NAME', 'Nome temporario de impressao confirmado.', { name, attempt });
+        return name;
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        emitDiagnostic(opts.onLog, 'EXTRATO_MENSAL_SPOOL_RETRY', 'Nome temporario ainda nao confirmado.',
+          { attempt, message: String(error?.message || error) });
+      }
+    }
+    throw new Error('Extrato Bancario: campo Impressao (cFile) nao confirmado. Impressao bloqueada para evitar reutilizar FINR470.');
+  }
+
+  // Renderizado nao significa clicavel: o Protheus conserva janelas atras de modais.
+  function monthlyStatementClickExposure(control) {
+    const anchor=getNativeActionTarget(control), doc=control?.ownerDocument;
+    if(!anchor||!doc||typeof doc.elementFromPoint!=='function')return {ok:false,reason:'no-hit-test'};
+    const rect=anchor.getBoundingClientRect();
+    const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    if(rect.width<=0||rect.height<=0||x<0||y<0||x>=doc.documentElement.clientWidth||y>=doc.documentElement.clientHeight)
+      return {ok:false,reason:'outside-viewport'};
+    let hit=doc.elementFromPoint(x,y);
+    while(hit?.shadowRoot&&typeof hit.shadowRoot.elementFromPoint==='function'){
+      const inner=hit.shadowRoot.elementFromPoint(x,y);
+      if(!inner||inner===hit)break;
+      hit=inner;
+    }
+    const blocker=hit;
+    for(let depth=0;hit&&depth<60;depth++,hit=getComposedParentForState(hit)){
+      if(hit===anchor)return {ok:true};
+    }
+    const chain=[];
+    for(let node=blocker,depth=0;node&&depth<10;node=getComposedParentForState(node),depth++){
+      chain.push({tag:String(node.tagName||''),id:String(node.id||''),caption:String(node.getAttribute?.('caption')||''),title:String(node.getAttribute?.('title')||'')});
+    }
+    return {ok:false,reason:'target-occluded',chain};
+  }
+
+  function monthlyStatementOutputCandidates(source) {
+    return monthlyStatementCandidates(source,'wa-button[data-advpl="sbutton"]')
+      .filter(node=>normalizeMonthlyStatementLabel(node.getAttribute('title'))==='imprimir'
+        &&normalizeMonthlyStatementLabel(node.getAttribute('caption'))==='imprimir'
+        && !!node.shadowRoot?.querySelector('button:not([disabled])'));
+  }
+
+  function logMonthlyStatementPrintBlockers(doc,onLog) {
+    emitDiagnostic(onLog,'EXTRATO_MENSAL_PRINT_BLOCKERS','Estado dos botoes e modais na impressao final.',{
+      candidates:monthlyStatementOutputCandidates(doc).map(node=>({target:describeActionTarget(node),exposure:monthlyStatementClickExposure(node)})),
+      dialogs:monthlyStatementCandidates(doc,'wa-dialog,wa-window').map(node=>({title:String(node.getAttribute('title')||node.getAttribute('caption')||''),
+        labels:Array.from(node.querySelectorAll('wa-text-view,wa-button')).filter(el=>isElementActive(el)).slice(0,20).map(el=>String(el.getAttribute('caption')||el.getAttribute('title')||'').slice(0,200))})).slice(-8)
+    });
+  }
+
+  function findMonthlyStatementPrintConfirmationYes(source) {
+    const matches=monthlyStatementCandidates(source,'wa-button[data-advpl="tbrowsebutton"],wa-button')
+      .filter(node=>normalizeMonthlyStatementLabel(node.getAttribute('caption'))==='sim'&&monthlyStatementClickExposure(node).ok);
+    if(matches.length!==1)return null;
+    const yes=matches[0];
+    // Impede clicar Sim numa confirmacao nao relacionada: etapa do extrato
+    // ja deve ter sido acionada e o botao secundario ainda nao pode existir.
+    if(findMonthlyStatementOutputPrintButton(source))return null;
+    return yes;
+  }
+
+  function findMonthlyStatementOutputPrintButton(source) {
+    const matches=monthlyStatementOutputCandidates(source).filter(node=>monthlyStatementClickExposure(node).ok);
+    return matches.length===1?matches[0]:null;
+  }
+
+  // O visualizador FINR470 possui sua propria lista de impressoras (nao e o
+  // preview do Edge). Nunca enviar o extrato a uma impressora fisica.
+  function isMonthlyStatementPdfPrinter(label) {
+    return ['microsoft print to pdf','microsoft imprimir em pdf','microsoft impressao em pdf',
+      'salvar como pdf','save as pdf'].includes(normalizeMonthlyStatementLabel(label));
+  }
+
+  function findMonthlyStatementPrinterSelect(source) {
+    const print=findMonthlyStatementOutputPrintButton(source);
+    if(!print)return null;
+    const selects=monthlyStatementCandidates(source,'select')
+      .filter(node=>node.ownerDocument===print.ownerDocument&&monthlyStatementClickExposure(node).ok);
+    const candidates=selects.filter(node=>Array.from(node.options||[]).some(option=>
+      !option.disabled&&isMonthlyStatementPdfPrinter(getIssOptionText(option))));
+    return candidates.length===1?candidates[0]:null;
+  }
+
+  function monthlyStatementPrinterChoice(source) {
+    const select=findMonthlyStatementPrinterSelect(source);
+    if(!select)return null;
+    const options=Array.from(select.options||[]).filter(option=>!option.disabled&&isMonthlyStatementPdfPrinter(getIssOptionText(option)));
+    const microsoft=options.filter(option=>normalizeMonthlyStatementLabel(getIssOptionText(option)).startsWith('microsoft '));
+    const preferred=microsoft.length?microsoft:options;
+    if(preferred.length!==1)return null;
+    return {select,label:getIssOptionText(preferred[0])};
+  }
+
+  async function selectMonthlyStatementPdfPrinter(source,opts) {
+    const signal=opts.signal;
+    if(!await waitForStableCondition(()=>!!monthlyStatementPrinterChoice(source),6000,100,300,signal)){
+      emitDiagnostic(opts.onLog,'EXTRATO_MENSAL_PRINTER_LIST','Lista de impressoras PDF nao identificada.',{
+        selects:monthlyStatementCandidates(source,'select').filter(node=>monthlyStatementClickExposure(node).ok).map(node=>({
+          target:describeActionTarget(node),selected:readIssFilterComboboxText(node),
+          options:Array.from(node.options||[]).map(getIssOptionText).slice(0,40)
+        }))
+      });
+      throw new Error('Extrato Bancario: impressora PDF nao localizada na visualizacao. Impressao fisica bloqueada.');
+    }
+    const choice=monthlyStatementPrinterChoice(source);
+    if(!choice)throw new Error('Extrato Bancario: lista de impressoras mudou.');
+    const previous=readIssFilterComboboxText(choice.select);
+    if(normalizeMonthlyStatementLabel(previous)!==normalizeMonthlyStatementLabel(choice.label)){
+      if(!setIssFilterComboboxByText(choice.select,choice.label))
+        throw new Error('Extrato Bancario: nao foi possivel selecionar a impressora PDF.');
+    }
+    const confirmed=()=>{
+      const current=monthlyStatementPrinterChoice(source);
+      return !!current&&normalizeMonthlyStatementLabel(readIssFilterComboboxText(current.select))===normalizeMonthlyStatementLabel(choice.label);
+    };
+    if(!await waitForStableCondition(confirmed,5000,100,800,signal))
+      throw new Error('Extrato Bancario: selecao da impressora PDF nao persistiu. Impressao bloqueada.');
+    emitDiagnostic(opts.onLog,'EXTRATO_MENSAL_PDF_PRINTER','Impressora PDF selecionada e conferida.',{previous,selected:choice.label});
+    return {label:choice.label,confirmed};
+  }
+
+  async function finalizeMonthlyStatementPrintDialog(source,environment,options) {
+    const doc=source||document,opts=options||{},signal=opts.signal;
+    const click=opts.onTrustedClick;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=typeof opts.onLog==='function'?opts.onLog:()=>{};
+    if(typeof click!=='function')throw new Error('Extrato Bancario: clique confiavel indisponivel.');
+    if(!opts.printed||opts.printed.printRequested!==true||opts.printed.environment!==environment)
+      throw new Error('Extrato Bancario: primeira impressao nao confirmada; a etapa seguinte foi bloqueada.');
+    onStatus('EXTRATO MENSAL — aguardando confirmacao Sim...');
+    // O dialogo pode nao aparecer em algumas versoes do Protheus. Somente
+    // ignorar se o botao de impressao do relatorio final ja estiver pronto.
+    const offered=await waitForStableCondition(()=>
+      !!findMonthlyStatementPrintConfirmationYes(doc)||!!findMonthlyStatementOutputPrintButton(doc),12000,100,250,signal);
+    if(!offered){logMonthlyStatementPrintBlockers(doc,onLog);throw new Error('Extrato Bancario: confirmacao Sim ou Imprimir final nao esta acessivel. Confira se existe uma janela sobreposta.');}
+    if(!findMonthlyStatementOutputPrintButton(doc)){
+      try { await clickMonthlyStatementStep({
+        description:'confirmar Sim do extrato',signal,waitMs:6500,click,
+        findTarget:()=>findMonthlyStatementPrintConfirmationYes(doc),
+        isDone:()=>!!findMonthlyStatementOutputPrintButton(doc),
+        onRetry:(label,attempt,reason)=>emitDiagnostic(onLog,'EXTRATO_MENSAL_RETRY',
+          'Aguardando confirmacao apos Sim.',{label,attempt,reason})
+      }); } catch(error) { logMonthlyStatementPrintBlockers(doc,onLog); throw error; }
+    }
+    const ready=await waitForStableCondition(()=>!!findMonthlyStatementOutputPrintButton(doc),12000,100,300,signal);
+    if(!ready){logMonthlyStatementPrintBlockers(doc,onLog);throw new Error('Extrato Bancario: janela final Imprimir nao esta acessivel.');}
+    // Folga solicitada para renderizacao do relatorio antes de imprimir.
+    await abortableSleep(1200,signal);
+    onStatus('EXTRATO MENSAL — selecionando impressora PDF...');
+    const printer=await selectMonthlyStatementPdfPrinter(doc,opts);
+    // Inicia o observador nativo ANTES do clique: window.print pode bloquear a pagina.
+    if(!findMonthlyStatementOutputPrintButton(doc)){logMonthlyStatementPrintBlockers(doc,onLog);throw new Error('Extrato Bancario: Imprimir final foi encoberto antes do clique.');}
+    if(typeof opts.onBeforeFinalPrint==='function')await opts.onBeforeFinalPrint(printer.label);
+    onStatus('EXTRATO MENSAL — imprimindo relatorio final...');
+    let clicked=false;
+    for(let attempt=1;attempt<=3&&!clicked;attempt++){
+      throwIfAborted(signal);
+      if(attempt>1){await abortableSleep(2000,signal);}
+      if(!printer.confirmed())throw new Error('Extrato Bancario: impressora PDF mudou antes do clique.');
+      const button=findMonthlyStatementOutputPrintButton(doc);
+      if(!button){logMonthlyStatementPrintBlockers(doc,onLog);throw new Error('Extrato Bancario: janela de impressao mudou ou foi encoberta; nao repetir clique.');}
+      emitDiagnostic(onLog,'EXTRATO_MENSAL_PRINT_FINAL_TARGET','Botao sbutton Imprimir da visualizacao final.',{
+        attempt,target:describeActionTarget(button),exposure:monthlyStatementClickExposure(button)
+      });
+      try{clicked=!!(await Promise.resolve(click(button,{noScroll:true})));}
+      catch(error){emitDiagnostic(onLog,'EXTRATO_MENSAL_PRINT_FINAL_FAIL',
+        'Edge nao confirmou o clique no relatorio final.',{attempt,message:String(error?.message||error)});}
+      // Nao dar clique duplo quando o primeiro pode ter aberto o preview.
+      if(!clicked){await abortableSleep(650,signal);
+        if(!findMonthlyStatementOutputPrintButton(doc)){
+          logMonthlyStatementPrintBlockers(doc,onLog);
+          throw new Error('Extrato Bancario: botao mudou apos o clique; confira se abriu a impressao.');
+        }}
+    }
+    if(!clicked){logMonthlyStatementPrintBlockers(doc,onLog);throw new Error('Extrato Bancario: botao Imprimir final nao confirmado em 3 tentativas.');}
+    emitDiagnostic(onLog,'EXTRATO_MENSAL_PRINT_PREVIEW','Clique final recebido; aguardando dialogo de salvamento PDF do Windows/Edge.',
+      {environment,month:opts.printed.month,printer:printer.label});
+    return {ok:true,previewRequested:true};
+  }
+
+  function findMonthlyStatementParametersDialog(source) {
+    const candidateDialogs=monthlyStatementCandidates(source,'wa-dialog,wa-window')
+      .filter(node=>{
+        const title=normalizeMonthlyStatementLabel(node.getAttribute('caption')||node.getAttribute('title'));
+        const hasTitle=title==='parametros'||Array.from(node.querySelectorAll('wa-text-view')).some(x=>
+          normalizeMonthlyStatementLabel(x.getAttribute('caption'))==='parametros');
+        return hasTitle&&node.querySelectorAll('wa-text-input').length>=6;
+      });
+    // O wa-dialog PRINCIPAL do Protheus engloba todos os outros dialogs. Se
+    // ambos contiverem "Parametros", selecionar somente a janela INTERNA.
+    // A gravação confirma os seis campos MV_PAR01..MV_PAR06 nessa janela.
+    const innermost=candidateDialogs.filter(node=>!candidateDialogs.some(other=>
+      other!==node&&typeof node.contains==='function'&&node.contains(other)));
+    if(innermost.length===1)return innermost[0];
+    if(innermost.length>1)return null;
+    // Fallback para builds que montam os parametros como painel modal.
+    const headers=monthlyStatementCandidates(source,'wa-text-view')
+      .filter(node=>normalizeMonthlyStatementLabel(node.getAttribute('caption'))==='parametros');
+    if(headers.length!==1)return null;
+    let parent=headers[0].parentElement;
+    for(let i=0;parent&&i<14;i++,parent=parent.parentElement){
+      const fields=parent.querySelectorAll('wa-text-input');
+      if(fields.length>=6 && fields.length<=16)return parent;
+    }
+    return null;
+  }
+
+  function getMonthlyStatementParametersFields(source) {
+    const dialog=findMonthlyStatementParametersDialog(source);
+    if(!dialog)return null;
+    const names=['bank','agency','account','from','to','currency'];
+    const classify=text=>{
+      const s=normalizeMonthlyStatementLabel(text).replace(/[?]/g,'').trim();
+      if(/^do banco$/.test(s))return 'bank';
+      if(/^da agencia$/.test(s))return 'agency';
+      if(/^da conta$/.test(s))return 'account';
+      if(/^da data$/.test(s))return 'from';
+      if(/^ate (a )?data$/.test(s))return 'to';
+      if(/^qual moeda$/.test(s))return 'currency';
+      return '';
+    };
+    const controls=Array.from(dialog.querySelectorAll('wa-text-input')).filter(isElementActive);
+    const mapped={}, ambiguous=new Set();
+    let mostRecent='';
+    for(const element of Array.from(dialog.querySelectorAll('label,wa-text-view,wa-text-input'))){
+      const tag=String(element.tagName||'').toLowerCase();
+      if(tag==='label'||tag==='wa-text-view'){
+        const label=element.getAttribute('caption')||element.innerText||element.textContent||'';
+        const role=classify(label);
+        if(role)mostRecent=role;
+      }else if(tag==='wa-text-input'&&controls.includes(element)){
+        if(mostRecent){if(mapped[mostRecent])ambiguous.add(mostRecent);else mapped[mostRecent]=element;}
+        mostRecent='';
+      }
+    }
+    if(ambiguous.size)return null;
+    const complete=names.every(name=>mapped[name])&&new Set(Object.values(mapped)).size===6;
+    if(complete)return {dialog,fields:mapped,method:'labels'};
+    // Fallback: apenas se o formulario contiver EXATAMENTE os 6 campos conhecidos.
+    // Em formulários com campos extras, nunca adivinhar posicoes.
+    if(controls.length!==6)return null;
+    const fields={};
+    for(let i=0;i<names.length;i++) fields[names[i]]=controls[i];
+    return {dialog,fields,method:'six-controls'};
+  }
+
+  function monthlyStatementReadField(control) {
+    return readIssSettlementFieldValue(control);
+  }
+
+  async function clickMonthlyStatementStep(opts) {
+    const p=opts||{},signal=p.signal;
+    if(typeof p.isDone!=='function'||typeof p.findTarget!=='function'||typeof p.click!=='function')
+      throw new Error('Extrato Bancario: configuracao de clique incompleta.');
+    const description=String(p.description||'clique');
+    const timeout=Math.max(100,Number(p.waitMs)||6000);
+    let lastReason='';
+    for(let attempt=1;attempt<=3;attempt++){
+      throwIfAborted(signal);
+      if(p.isDone())return {ok:true,attempts:attempt-1,alreadyDone:true};
+      if(attempt>1){
+        p.onRetry?.(description,attempt,lastReason);
+        await abortableSleep(2000,signal);
+        if(p.isDone())return {ok:true,attempts:attempt-1,alreadyDone:true};
+      }
+      const target=p.findTarget();
+      if(!target){lastReason='controle nao encontrado';}
+      else{
+        try {
+          const accepted=!!(await Promise.resolve(p.click(target)));
+          lastReason=accepted?'efeito do clique nao apareceu':'clique nao confirmado';
+        }catch(error){lastReason=String(error?.message||error||'falha de clique');}
+      }
+      if(await waitForStableCondition(()=>!!p.isDone(),timeout,100,250,signal))
+        return {ok:true,attempts:attempt,alreadyDone:false};
+    }
+    throw new Error('Extrato Bancario: '+description+' falhou apos 3 tentativas ('+lastReason+').');
+  }
+
+  async function prepareMonthlyBankStatementParameters(source,environment,options) {
+    const doc=source||document,opts=options||{},signal=opts.signal;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=typeof opts.onLog==='function'?opts.onLog:()=>{};
+    const click=opts.onTrustedClick,text=opts.onTrustedText,key=opts.onTrustedKey;
+    if([click,text,key].some(fn=>typeof fn!=='function'))
+      throw new Error('Extrato Bancario: comandos confiaveis do Edge indisponiveis.');
+    const expected=getMonthlyStatementPreviousPeriod(opts.referenceDate,environment);
+    const act=async(target)=>!!(await Promise.resolve(click(target)));
+    const announce=(message)=>{onStatus(message);emitDiagnostic(onLog,'EXTRATO_MENSAL_ETAPA',message,{environment:expected.environment});};
+    const retry=(label,attempt,reason)=>{
+      announce('EXTRATO MENSAL — '+label+': tentativa '+attempt+'/3 (intervalo de 2s)...');
+      emitDiagnostic(onLog,'EXTRATO_MENSAL_RETRY','Tentativa segura apos verificar estado.',{step:label,attempt,reason});
+    };
+    const step=async(label,findTarget,isDone,waitMs=6000)=>clickMonthlyStatementStep({
+      description:label,findTarget,isDone,waitMs,click:act,signal,onRetry:retry
+    });
+    throwIfAborted(signal);
+
+    // É sempre permitido retomar uma janela já aberta: sem cliques duplicados.
+    if(!findMonthlyStatementParametersDialog(doc)&&!findMonthlyStatementReportActions(doc)){
+      let option=findMonthlyStatementReportOption(doc);
+      if(!option){
+        if(!findMonthlyStatementSearchControl(doc)){
+          announce('EXTRATO MENSAL — abrindo pesquisa do Protheus...');
+          await step('Trocar modulo',()=>findMonthlyStatementModuleToggle(doc),
+            ()=>!!findMonthlyStatementSearchControl(doc),7000);
+        }
+        let search=findMonthlyStatementSearchControl(doc);
+        if(!search)throw new Error('Extrato Bancario: busca nao identificada com seguranca.');
+        announce('EXTRATO MENSAL — procurando Extrato Bancario...');
+        for(let attempt=1;attempt<=3;attempt++){
+          if(monthlyStatementReadField(search)==='Extrato Bancario')break;
+          if(attempt>1){retry('texto da pesquisa',attempt,'valor nao confirmado');await abortableSleep(2000,signal);}
+          search=findMonthlyStatementSearchControl(doc);
+          if(!search)continue;
+          try{
+            await dispatchIssFilterTextControl(search,'Extrato Bancario',{
+              signal,onTrustedClick:click,onTrustedText:text,onLog
+            });
+          }catch(error){emitDiagnostic(onLog,'EXTRATO_MENSAL_TEXT_RETRY','Digitação nao confirmada.',{attempt,message:String(error?.message||error)});}
+          if(await waitForStableCondition(()=>monthlyStatementReadField(findMonthlyStatementSearchControl(doc))==='Extrato Bancario',1600,80,180,signal))break;
+        }
+        if(monthlyStatementReadField(findMonthlyStatementSearchControl(doc))!=='Extrato Bancario')
+          throw new Error('Extrato Bancario: busca nao aceitou o texto apos 3 tentativas.');
+        // O botao .button-image está no light DOM do wa-text-input[name=cGet].
+        // O clique CDP usa guard especial para validar esse filho do host.
+        await step('Pesquisar',()=>getMonthlyStatementSearchButton(findMonthlyStatementSearchControl(doc)),
+          ()=>!!findMonthlyStatementModuleItem(doc,expected.environment)||!!findMonthlyStatementReportOption(doc),7000);
+        option=findMonthlyStatementReportOption(doc);
+        if(!option){
+          announce('EXTRATO MENSAL — abrindo modulo do relatorio...');
+          await step('modulo do relatorio',()=>findMonthlyStatementModuleItem(doc,expected.environment),
+            ()=>!!findMonthlyStatementReportOption(doc),7000);
+        }
+      }
+      announce('EXTRATO MENSAL — abrindo relatorio bancario...');
+      await step('abrir Extrato Bancario',()=>findMonthlyStatementReportOption(doc),
+        ()=>!!findMonthlyStatementReportActions(doc)||!!findMonthlyStatementParametersDialog(doc),9000);
+    }
+    if(!findMonthlyStatementParametersDialog(doc)){
+      announce('EXTRATO MENSAL — abrindo Outras Acoes > Parametros...');
+      if(!findMonthlyStatementParametersMenuItem(doc))
+        await step('Outras Acoes',()=>findMonthlyStatementReportActions(doc),
+          ()=>!!findMonthlyStatementParametersMenuItem(doc),5000);
+      await step('Parametros',()=>findMonthlyStatementParametersMenuItem(doc),
+        ()=>!!findMonthlyStatementParametersDialog(doc),7000);
+    }
+    const required=['bank','agency','account','from','to','currency'];
+    const values={bank:expected.bank,agency:expected.agency,account:expected.account,
+      from:expected.from,to:expected.to,currency:expected.currency};
+    const read=name=>{
+      const plan=getMonthlyStatementParametersFields(doc);
+      return plan?.fields?.[name]?monthlyStatementReadField(plan.fields[name]):'';
+    };
+    if(!getMonthlyStatementParametersFields(doc))
+      throw new Error('Extrato Bancario: janela Parametros aberta, mas seis campos nao foram identificados. Nenhum OK foi acionado.');
+    announce('EXTRATO MENSAL — preenchendo '+expected.month+' ('+expected.environment+')...');
+    for(const name of required){
+      throwIfAborted(signal);
+      if(read(name)===values[name])continue;
+      let ok=false;
+      for(let attempt=1;attempt<=3&&!ok;attempt++){
+        if(attempt>1){retry('campo '+name,attempt,'valor divergente');await abortableSleep(2000,signal);}
+        if(read(name)===values[name]){ok=true;break;}
+        const plan=getMonthlyStatementParametersFields(doc);
+        const control=plan?.fields?.[name];
+        if(!control)continue;
+        const isDate=name==='from'||name==='to';
+        const settings={signal,onTrustedClick:click,onTrustedText:text,onTrustedKey:key,onLog};
+        try{
+          if(isDate){
+            const picture=String(control.getAttribute('picture')||'');
+            if(control.getAttribute('type')==='date'&&picture.includes('99/99/9999'))
+              await dispatchIssFilterDateControl(control,values[name],settings);
+            else await dispatchIssFilterTextControl(control,values[name],settings);
+          }else await dispatchIssFilterTextControl(control,values[name],settings);
+        }catch(error){emitDiagnostic(onLog,'EXTRATO_MENSAL_FIELD_RETRY',
+          'Campo nao confirmado; aguardando para conferir novamente.',{name,attempt,message:String(error?.message||error)});}
+        ok=await waitForStableCondition(()=>read(name)===values[name],1700,80,180,signal);
+      }
+      if(!ok)throw new Error('Extrato Bancario: '+name+' divergente apos 3 tentativas; nenhum OK acionado.');
+      emitDiagnostic(onLog,'EXTRATO_MENSAL_CAMPO','Campo preparado e conferido.',{name,value:values[name]});
+    }
+    if(!required.every(name=>read(name)===values[name]))
+      throw new Error('Extrato Bancario: parametro mudou apos preencher; OK bloqueado.');
+    emitDiagnostic(onLog,'EXTRATO_MENSAL_PARAMETROS_PRONTOS',
+      'Parametros conferidos; janela aberta, sem OK e sem impressao.',{...expected});
+    announce('EXTRATO MENSAL — parametros prontos! Confira a janela; OK nao foi acionado.');
+    return {ok:true,prepared:true,clickedOk:false,printed:false,...expected};
+  }
+
+
+  async function confirmAndPrintMonthlyBankStatement(source,environment,options) {
+    const doc=source||document,opts=options||{},signal=opts.signal;
+    const onStatus=typeof opts.onStatus==='function'?opts.onStatus:()=>{};
+    const onLog=typeof opts.onLog==='function'?opts.onLog:()=>{};
+    const click=opts.onTrustedClick;
+    if([click,opts.onTrustedText,opts.onTrustedKey].some(fn=>typeof fn!=='function'))
+      throw new Error('Extrato Bancario: comandos confiaveis do Edge indisponiveis.');
+    const expected=opts.prepared;
+    const period=getMonthlyStatementPreviousPeriod(opts.referenceDate,environment);
+    if(!expected||expected.ok!==true||expected.prepared!==true||
+       ['bank','agency','account','from','to','month','environment'].some(k=>expected[k]!==period[k]))
+      throw new Error('Extrato Bancario: preparacao anterior nao corresponde ao ambiente/mes. OK bloqueado.');
+    const names=['bank','agency','account','from','to','currency'];
+    const wanted={bank:period.bank,agency:period.agency,account:period.account,
+      from:period.from,to:period.to,currency:period.currency};
+    const verify=()=>{
+      const plan=getMonthlyStatementParametersFields(doc);
+      return !!plan&&names.every(name=>monthlyStatementReadField(plan.fields[name])===wanted[name]);
+    };
+    if(!verify())throw new Error('Extrato Bancario: parametros alterados desde a conferencia; nenhum OK acionado.');
+    onStatus('EXTRATO MENSAL — confirmando parametros do extrato...');
+    await clickMonthlyStatementStep({
+      description:'OK dos Parametros',signal,waitMs:7000,click,
+      findTarget:()=>verify()?findMonthlyStatementParametersOkButton(doc):null,
+      isDone:()=>!findMonthlyStatementParametersDialog(doc),
+      onRetry:(label,attempt,reason)=>{
+        onStatus('EXTRATO MENSAL — '+label+': tentativa '+attempt+'/3...');
+        emitDiagnostic(onLog,'EXTRATO_MENSAL_RETRY','OK ainda nao fechou a janela.',{label,attempt,reason});
+      }
+    });
+    if(findMonthlyStatementParametersDialog(doc))
+      throw new Error('Extrato Bancario: janela Parametros permaneceu aberta; impressao bloqueada.');
+    emitDiagnostic(onLog,'EXTRATO_MENSAL_OK','Parametros confirmados; janela fechou.',{...period});
+    onStatus('EXTRATO MENSAL — aguardando botao Imprimir...');
+    const printReady=await waitForStableCondition(()=>!!findMonthlyStatementPrintButton(doc),9000,100,300,signal);
+    if(!printReady)throw new Error('Extrato Bancario: OK confirmado, mas o botao Imprimir nao apareceu.');
+    // Uma impressao pode iniciar download sem modificar o DOM. NUNCA repetir
+    // apos clique confiavel aceito, mesmo se o botao continuar visivel.
+    onStatus('EXTRATO MENSAL — acionando Imprimir...');
+    let issued=false;
+    for(let attempt=1;attempt<=3&&!issued;attempt++){
+      throwIfAborted(signal);
+      if(attempt>1){
+        onStatus('EXTRATO MENSAL — Imprimir: tentativa '+attempt+'/3...');
+        emitDiagnostic(onLog,'EXTRATO_MENSAL_RETRY','Clique Imprimir nao foi confirmado pelo Edge.',{attempt});
+        await abortableSleep(2000,signal);
+      }
+      // A cada tentativa real, grava outro nome e confirma a persistencia.
+      onStatus('EXTRATO MENSAL — preparando nome unico de impressao...');
+      const spoolName=await setMonthlyStatementSpoolName(doc,opts);
+      const button=findMonthlyStatementPrintButton(doc);
+      const spoolControl=findMonthlyStatementSpoolControl(doc);
+      if(!button||!spoolControl||monthlyStatementReadField(spoolControl)!==spoolName){
+        throw new Error('Extrato Bancario: tela ou nome mudou durante impressao; nao repetir automaticamente.');
+      }
+      onStatus('EXTRATO MENSAL — acionando Imprimir...');
+      try{issued=!!(await Promise.resolve(click(button)));}
+      catch(error){
+        emitDiagnostic(onLog,'EXTRATO_MENSAL_PRINT_FAIL',
+          'Edge nao confirmou clique Imprimir.',{attempt,message:String(error?.message||error)});
+      }
+      if(!issued){
+        // Um clique nao confirmado pode ter produzido um dialogo/download;
+        // se houve mudanca de estado, falhar em vez de imprimir duas vezes.
+        await abortableSleep(600,signal);
+        if(!findMonthlyStatementPrintButton(doc))
+          throw new Error('Extrato Bancario: Imprimir mudou a tela sem confirmacao; nao repetir.');
+      }
+    }
+    if(!issued)throw new Error('Extrato Bancario: clique Imprimir nao confirmado apos 3 tentativas.');
+    emitDiagnostic(onLog,'EXTRATO_MENSAL_IMPRIMIR',
+      'Clique Imprimir confirmado pelo Edge; arquivo gerado ainda depende do Protheus.',
+      {environment:period.environment,month:period.month,printRequested:true});
+    onStatus('EXTRATO MENSAL — Imprimir acionado! Confira o arquivo gerado.');
+    return {ok:true,prepared:true,clickedOk:true,printRequested:true,
+      downloadVerified:false,...period};
   }
 
   function findSoomarUpdatesButton(doc) {
@@ -9116,6 +13276,75 @@
     getMenuDefinition,
     resolveProtheusEnvironment,
     getRoutineDefinitions,
+    getMonthlyStatementPreviousPeriod,
+    findMonthlyStatementModuleToggle,
+    findMonthlyStatementSearchControl,
+    getMonthlyStatementSearchButton,
+    findMonthlyStatementModuleItem,
+    findMonthlyStatementReportOption,
+    findMonthlyStatementReportActions,
+    findMonthlyStatementParametersMenuItem,
+    findMonthlyStatementParametersDialog,
+    getMonthlyStatementParametersFields,
+    findMonthlyStatementParametersOkButton,
+    findMonthlyStatementPrintButton,
+    makeMonthlyStatementSpoolName,
+    findMonthlyStatementSpoolControl,
+    setMonthlyStatementSpoolName,
+    findMonthlyStatementPrintConfirmationYes,
+    findMonthlyStatementOutputPrintButton,
+    isMonthlyStatementPdfPrinter,
+    findMonthlyStatementPrinterSelect,
+    selectMonthlyStatementPdfPrinter,
+    finalizeMonthlyStatementPrintDialog,
+    prepareMonthlyBankStatementParameters,
+    confirmAndPrintMonthlyBankStatement,
+    clickMonthlyStatementStep,
+    validateSantanderCorReport,
+    validateSantanderAdmReport,
+    planSantanderCorSettlementBatch,
+    planSantanderCorManualSettlementBatch,
+    getSantanderBankDefaultModels,
+    getSantanderAdmDefaultModels,
+    normalizeSantanderBankHistory,
+    validateSantanderBankModels,
+    validateSantanderBankStatement,
+    correlateSantanderBankStatement,
+    getSantanderCorCommissionRows,
+    formatSantanderCorCommissionsForTeams,
+    getSantanderReceivablesMutuoDefaultModel,
+    validateSantanderReceivablesMutuoModel,
+    planSantanderReceivablesMutuoDraft,
+    inspectSantanderReceivablesIncludeForm,
+    findSantanderReceivablesIncludeDialog,
+    findSantanderReceivablesMutuoField,
+    getSantanderReceivablesMutuoDraftDifferences,
+    prepareSantanderReceivablesMutuoDraft,
+    saveSantanderReceivablesMutuoDraft,
+    closeSantanderReceivablesInclude,
+    findSantanderReceivablesMutuoExactMatches,
+    settleSantanderReceivablesMutuo,
+    extractSantanderCorMutuoReceipts,
+    findSantanderReceivablesOption,
+    findSantanderReceivablesBrowseButton,
+    findSantanderReceivablesGrid,
+    isSantanderReceivablesBrowseEmpty,
+    getSantanderReceivablesNavigationReadiness,
+    isSantanderReceivablesEmptyFilterState,
+    isSantanderReceivablesFilterApplied,
+    findSantanderReceivablesFilterButton,
+    getSantanderReceivablesFilterRules,
+    readSantanderReceivablesGridPage,
+    collectSantanderReceivablesGridRecords,
+    correlateSantanderCorMutuoReceipts,
+    canFinalizeSantanderReceivablesWithoutDtBaixa,
+    runSantanderReceivablesNavigation,
+    runSantanderPayablesReturnHome,
+    openSantanderReceivablesInclude,
+    runSantanderReceivablesReturnHome,
+    normalizeSantanderCorName,
+    scoreSantanderCorName,
+    correlateSantanderCorPayments,
     normalizeSoomarHistory,
     getSoomarPeriodInfo,
     extractJorgeReimbursementFromPdfBase64,
@@ -9143,6 +13372,52 @@
     fillSoomarParameterCodeReliably,
     runSoomarEntryPreparation,
     findIssCorretoraAccountsPayableOption,
+    findSantanderBankMovementOption,
+    getSantanderBankMovementReadiness,
+    runSantanderBankMovementNavigation,
+    runSantanderBankReturnHome,
+    parseSantanderProtheusBaseDate,
+    findSantanderProtheusBaseDateButton,
+    readSantanderProtheusBaseDate,
+    findSantanderProtheusBaseDateDialog,
+    findSantanderProtheusBaseDateField,
+    findSantanderProtheusBaseDateConfirm,
+    ensureSantanderProtheusBaseDate,
+    findSantanderBankGrid,
+    findSantanderBankFilterButton,
+    isSantanderBankBrowseEmpty,
+    isSantanderBankEmptyFilterState,
+    isSantanderBankFilterApplied,
+    getSantanderBankFilterRules,
+    readSantanderBankGridPage,
+    collectSantanderBankGridRecords,
+    correlateSantanderBankWithProtheus,
+    getSantanderBankFeePlan,
+    findSantanderBankPayForm,
+    findSantanderBankPayField,
+    findSantanderBankPayLauncher,
+    readSantanderBankPayForm,
+    getSantanderBankPayMismatches,
+    isSantanderBankPayEmpty,
+    openSantanderBankPayForm,
+    saveSantanderBankFee,
+    finishSantanderBankFees,
+    getSantanderBankFirstDraftPlan,
+    verifySantanderBankFirstDraft,
+    findSantanderBankTransferDialog,
+    findSantanderBankTransferMenuItem,
+    findSantanderBankOtherActionsButton,
+    findSantanderBankDraftField,
+    getSantanderBankDraftValues,
+    prepareSantanderBankFirstDraft,
+    isSantanderBankDocumentDateConsistent,
+    getSantanderBankDraftMismatches,
+    findSantanderBankTransferOkButton,
+    findSantanderBankTransferCancelButton,
+    hasSantanderBankBlockingAlert,
+    isSantanderBankTransferFormEmpty,
+    finishSantanderBankMovement,
+    confirmSantanderBankFirstDraft,
     findIssCorretoraUpdatesButton,
     runIssCorretoraAccountsPayableNavigation,
     findIssCorretoraAccountsPayableMarker,
@@ -9158,6 +13433,7 @@
     armIssInputEventGuard,
     dispatchIssFilterTextControl,
     confirmIssSettlementBank,
+    assertIssSettlementForm,
     dispatchIssFilterDateControl,
     findIssFilterFieldControl,
     findIssFilterOperatorControl,
@@ -9184,6 +13460,7 @@
     getIssRunDisplayOptions,
     chooseIssReadyControl,
     isIssSettlementMenuItemSelected,
+    openSantanderReceivablesSettlementMenu,
     openIssSettlementMenu,
     assertIssPreappliedFilter,
     chooseFirstIssSettlementRecord,
@@ -9193,9 +13470,13 @@
     isIssSettlementGridReady,
     readIssSettlementFieldValue,
     getIssSettlementIdentityDifferences,
+    getSantanderCorSettlementAdjustment,
+    verifySantanderCorSettlementAdjustment,
+    parseSantanderSettlementFieldCents,
     runIssSingleSettlement,
     settleFirstIssRecordInProtheus: settleIssRecordInProtheus,
     settleIssRecordInProtheus,
+    selectAdmSettlementTitle,
     findIssProtheusGrid,
     readIssProtheusGridPage,
     findIssGridNavigationButton,
@@ -9203,6 +13484,7 @@
     collectIssProtheusGridRecords,
     findIssFilterBanner,
     isIssGridFilteredByRules,
+    getSantanderCorFilterRules,
     runIssCorretoraDynamicFilter,
     findSoomarUpdatesButton,
     findSoomarUpdatesOption,

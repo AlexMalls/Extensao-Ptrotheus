@@ -1,5 +1,9 @@
-using System;
+﻿using System;
 using System.Collections;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Reflection;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -16,6 +20,8 @@ public static class PositivaProtheusExcelHost
     private const string DefaultSoomarDirectory = "C:\\Users\\Alexandre Mallorca\\OneDrive - Positiva Administradora de Benef\u00edcios Ltda\\Documentos\\Financeiro\\Outros e POP's\\Soomar";
     private const string DefaultJorgeDirectory = "C:\\Users\\Alexandre Mallorca\\OneDrive - Positiva Administradora de Benef\u00edcios Ltda\\Documentos\\Financeiro\\Outros e POP's\\Arquivos para Automacao\\Reembolso Plano jorge";
     private const string DefaultIssCorretoraDirectory = "C:\\Users\\Alexandre Mallorca\\OneDrive - Positiva Administradora de Benef\u00edcios Ltda\\Documentos\\Financeiro\\Outros e POP's\\Arquivos para Automacao\\ISS Corretora";
+    private const string DefaultSantanderDirectory = "C:\\Users\\Alexandre Mallorca\\OneDrive - Positiva Administradora de Benef\u00edcios Ltda\\Documentos\\Financeiro\\Outros e POP's\\Arquivos para Automacao\\Concilia\u00e7\u00e3o";
+    private const string DefaultSantanderAdmDirectory = "C:\\Users\\Alexandre Mallorca\\OneDrive - Positiva Administradora de Benef\u00edcios Ltda\\" + "\u00c1rea de Trabalho\\";
     private static readonly XNamespace SpreadsheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     private sealed class ExportRow
@@ -75,9 +81,41 @@ public static class PositivaProtheusExcelHost
         }
     }
 
+    // CF_HDROP: copia o arquivo real (como Ctrl+C no Explorador), nao seu texto.
+    private static Dictionary<string, object> CopyErrorLogFile(Dictionary<string, object> request)
+    {
+        string name = GetString(request, "fileName");
+        if (string.IsNullOrEmpty(name) || !Regex.IsMatch(name, @"\AProtheus_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[A-F0-9]{4}\.log\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            throw new InvalidOperationException("Nome de LOG invalido.");
+        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Documents\Projetos TI\ProtheusAutomations\Logs");
+        string path = Path.Combine(directory, name);
+        if (!File.Exists(Path.Combine(directory, ".positiva-protheus-logs")) || !File.Exists(path))
+            throw new FileNotFoundException("LOG nao encontrado na pasta autorizada.", path);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException("LOG nao pode ser um link.");
+        var files = new System.Collections.Specialized.StringCollection();
+        files.Add(path);
+        var data = new System.Windows.Forms.DataObject();
+        data.SetFileDropList(files);
+        // Mantem o arquivo real e inclui texto para destinos que nao aceitam CF_HDROP.
+        if (new FileInfo(path).Length <= 2 * 1024 * 1024)
+            data.SetData(System.Windows.Forms.DataFormats.UnicodeText, File.ReadAllText(path, Encoding.UTF8));
+        System.Windows.Forms.Clipboard.SetDataObject(data, true, 10, 150);
+        var copied = System.Windows.Forms.Clipboard.GetFileDropList();
+        if (!copied.Contains(path))
+            throw new InvalidOperationException("O Windows nao confirmou a copia do arquivo LOG.");
+        return new Dictionary<string, object> { { "ok", true }, { "fileName", name } };
+    }
+
     private static Dictionary<string, object> Process(Dictionary<string, object> request)
     {
         string action = GetString(request, "action");
+        if (string.Equals(action, "copyErrorLogFile", StringComparison.OrdinalIgnoreCase))
+            return CopyErrorLogFile(request);
+        if (string.Equals(action, "prepareMonthlyStatementDestination", StringComparison.OrdinalIgnoreCase))
+            return PrepareMonthlyStatementDestination(request);
+        if (string.Equals(action, "saveMonthlyStatementPrintPreview", StringComparison.OrdinalIgnoreCase))
+            return SaveMonthlyStatementPrintPreview(request);
         if (string.Equals(action, "readSoomarExpenses", StringComparison.OrdinalIgnoreCase))
             return ReadSoomarExpenses(request);
         if (string.Equals(action, "readJorgeReimbursementPdf", StringComparison.OrdinalIgnoreCase))
@@ -86,6 +124,10 @@ public static class PositivaProtheusExcelHost
             return ReadIssCorretoraPdf(request);
         if (string.Equals(action, "readIssCorretoraCsvSources", StringComparison.OrdinalIgnoreCase))
             return ReadIssCorretoraCsvSources(request);
+        if (string.Equals(action, "readSantanderPayments", StringComparison.OrdinalIgnoreCase))
+            return ReadSantanderPayments(request);
+        if (string.Equals(action, "readSantanderBankStatement", StringComparison.OrdinalIgnoreCase))
+            return ReadSantanderBankStatement(request);
 
         if (!string.Equals(action, "syncInternalCommissions", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Ação nativa desconhecida: " + action);
@@ -103,6 +145,385 @@ public static class PositivaProtheusExcelHost
         if (rows.Count == 0) throw new InvalidOperationException("Nenhuma comissão interna foi recebida para atualização.");
 
         return SyncInternalCommissionsOpenXml(workbookPath, paymentDate, rows);
+    }
+
+    // Relatorios Protheus — fluxo de impressao do Microsoft Edge (Windows).
+    // Este helper age somente no dialogo de IMPRESSAO PDF e no Salvar Como do Edge.
+    // Nunca substitui arquivo existente e nao altera o resto da extensao.
+    private static readonly string MonthlyStatementRoot =
+        "C:\\Users\\Alexandre Mallorca\\OneDrive - Positiva Administradora de Benefícios Ltda\\Documentos\\Financeiro\\Fechamento\\Extratos Tânia";
+    private sealed class MonthlyStatementTarget
+    {
+        public DateTime Month;
+        public string Environment;
+        public string Directory;
+        public string Path;
+        public string FileName;
+    }
+
+    private static MonthlyStatementTarget ResolveMonthlyStatementTarget(Dictionary<string, object> request)
+    {
+        string environment = GetString(request, "environment").Trim().ToLowerInvariant();
+        if (environment != "corretora" && environment != "administradora")
+            throw new InvalidOperationException("Extrato mensal: somente ADM/COR são permitidos.");
+        string month = GetString(request, "month").Trim();
+        DateTime parsed;
+        if (!DateTime.TryParseExact(month, "MM/yyyy", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out parsed) ||
+            parsed.ToString("MM/yyyy", CultureInfo.InvariantCulture) != month)
+            throw new InvalidOperationException("Competência inválida; esperado MM/AAAA.");
+        string company = environment == "corretora" ? "Corretora" : "Administradora";
+        string name = parsed.ToString("MMMM", CultureInfo.GetCultureInfo("pt-BR"));
+        name = char.ToUpper(name[0], CultureInfo.GetCultureInfo("pt-BR")) + name.Substring(1);
+        string companyRoot = Path.Combine(MonthlyStatementRoot, company);
+        if (!Directory.Exists(companyRoot))
+            throw new DirectoryNotFoundException("Pasta principal da " + company + " não encontrada: " + companyRoot);
+        string periodFolder = parsed.ToString("MM", CultureInfo.InvariantCulture) + " - Extrato de " + name;
+        string directory = Path.Combine(companyRoot, periodFolder);
+        string fileName = "Positiva " + company + "_" + name + "_Santander_Siga.pdf";
+        return new MonthlyStatementTarget {
+            Month = parsed, Environment = environment, Directory = directory,
+            FileName = fileName, Path = Path.Combine(directory, fileName)
+        };
+    }
+
+    private static Dictionary<string, object> PrepareMonthlyStatementDestination(Dictionary<string, object> request)
+    {
+        var target = ResolveMonthlyStatementTarget(request);
+        Directory.CreateDirectory(target.Directory);
+        if (File.Exists(target.Path))
+            throw new IOException("O extrato mensal já existe; não será substituído: " + target.Path);
+        return new Dictionary<string, object> {
+            { "ok", true }, { "directory", target.Directory }, { "fileName", target.FileName },
+            { "path", target.Path }, { "created", Directory.Exists(target.Directory) }
+        };
+    }
+
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr handle, StringBuilder text, int maxCount);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint processId);
+
+    private static bool EdgeForeground(IntPtr hwnd, bool allowSaveAs)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        uint pid;
+        GetWindowThreadProcessId(hwnd, out pid);
+        try {
+            string proc = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant();
+            if (proc != "msedge" && proc != "chrome") return false;
+        } catch { return false; }
+        var caption = new StringBuilder(512);
+        GetWindowText(hwnd, caption, caption.Capacity);
+        string name = caption.ToString().Trim();
+        if (allowSaveAs && (name.IndexOf("Salvar como", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            name.IndexOf("Save As", StringComparison.OrdinalIgnoreCase) >= 0)) return true;
+        return name.IndexOf("TOTVS", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            name.IndexOf("Protheus", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            name.IndexOf("Imprimir", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            name.IndexOf("Print", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    // Microsoft UI Automation via reflection: no compile-time dependence on
+    // UIAutomationClient/UIAutomationTypes/WindowsBase (not always in the CSC search path).
+    // The native accessibility APIs are still used when available on Windows.
+    private static Type UiaType(string fullName, string assemblyName)
+    {
+        try {
+            Type type = Type.GetType(fullName + ", " + assemblyName, false);
+            if (type != null) return type;
+            var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var gac = Path.Combine(windows, "Microsoft.NET", "assembly", "GAC_MSIL", assemblyName);
+            if (Directory.Exists(gac)) {
+                foreach (string folder in Directory.GetDirectories(gac)) {
+                    string path = Path.Combine(folder, assemblyName + ".dll");
+                    if (!File.Exists(path)) continue;
+                    try {
+                        var loaded = Assembly.LoadFrom(path).GetType(fullName, false);
+                        if (loaded != null) return loaded;
+                    } catch { }
+                }
+            }
+            string refs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Reference Assemblies", "Microsoft", "Framework", ".NETFramework");
+            if (Directory.Exists(refs)) {
+                foreach (string folder in Directory.GetDirectories(refs, "v4*")) {
+                    string path = Path.Combine(folder, assemblyName + ".dll");
+                    if (!File.Exists(path)) continue;
+                    try {
+                        var loaded = Assembly.LoadFrom(path).GetType(fullName, false);
+                        if (loaded != null) return loaded;
+                    } catch { }
+                }
+            }
+        } catch { }
+        return null;
+    }
+
+    private static object UiaStaticMember(Type owner, string name)
+    {
+        if (owner == null) return null;
+        try {
+            FieldInfo f = owner.GetField(name, BindingFlags.Public | BindingFlags.Static);
+            if (f != null) return f.GetValue(null);
+            PropertyInfo p = owner.GetProperty(name, BindingFlags.Public | BindingFlags.Static);
+            return p == null ? null : p.GetValue(null, null);
+        } catch { return null; }
+    }
+
+    private static object UiaProperty(object instance, string name)
+    {
+        if (instance == null) return null;
+        try {
+            PropertyInfo p = instance.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+            return p == null ? null : p.GetValue(instance, null);
+        } catch { return null; }
+    }
+
+    private static object UiaFromHandle(IntPtr hwnd)
+    {
+        var type = UiaType("System.Windows.Automation.AutomationElement", "UIAutomationClient");
+        if (type == null) return null;
+        try {
+            MethodInfo method = type.GetMethod("FromHandle", new Type[]{ typeof(IntPtr) });
+            return method == null ? null : method.Invoke(null, new object[]{ hwnd });
+        } catch { return null; }
+    }
+
+    private static object[] ElementsByType(object root, string kind)
+    {
+        if (root == null) return new object[0];
+        try {
+            var scopeType = UiaType("System.Windows.Automation.TreeScope", "UIAutomationTypes");
+            var controlType = UiaType("System.Windows.Automation.ControlType", "UIAutomationTypes");
+            var propertyCondition = UiaType("System.Windows.Automation.PropertyCondition", "UIAutomationClient");
+            var elementType = UiaType("System.Windows.Automation.AutomationElement", "UIAutomationClient");
+            if (scopeType == null || controlType == null || propertyCondition == null || elementType == null)
+                return new object[0];
+            object ct = UiaStaticMember(controlType, kind);
+            object key = UiaStaticMember(elementType, "ControlTypeProperty");
+            if (ct == null || key == null) return new object[0];
+            ConstructorInfo ctor = propertyCondition.GetConstructors()
+                .FirstOrDefault(c => c.GetParameters().Length == 2);
+            if (ctor == null) return new object[0];
+            object condition = ctor.Invoke(new object[]{ key, ct });
+            object descendants = Enum.Parse(scopeType, "Descendants");
+            MethodInfo find = root.GetType().GetMethods().FirstOrDefault(m =>
+                m.Name == "FindAll" && m.GetParameters().Length == 2);
+            if (find == null) return new object[0];
+            var result = new List<object>();
+            IEnumerable elements = find.Invoke(root, new object[]{ descendants, condition }) as IEnumerable;
+            if (elements != null) foreach (object item in elements) if (item != null) result.Add(item);
+            return result.ToArray();
+        } catch { return new object[0]; }
+    }
+
+    private static string AccessibleName(object e)
+    {
+        object current = UiaProperty(e, "Current");
+        return Convert.ToString(UiaProperty(current, "Name") ?? "", CultureInfo.InvariantCulture);
+    }
+    private static string AccessibleId(object e)
+    {
+        object current = UiaProperty(e, "Current");
+        return Convert.ToString(UiaProperty(current, "AutomationId") ?? "", CultureInfo.InvariantCulture);
+    }
+    private static object UiaPattern(object element, string patternName)
+    {
+        if (element == null) return null;
+        try {
+            var patternType = UiaType("System.Windows.Automation." + patternName, "UIAutomationClient");
+            object patternId = UiaStaticMember(patternType, "Pattern");
+            if (patternId == null) return null;
+            MethodInfo method = element.GetType().GetMethods().FirstOrDefault(m =>
+                m.Name == "TryGetCurrentPattern" && m.GetParameters().Length == 2);
+            if (method == null) return null;
+            object[] parameters = new object[]{ patternId, null };
+            if (!(bool)method.Invoke(element, parameters)) return null;
+            return parameters[1];
+        } catch { return null; }
+    }
+    private static bool InvokeUia(object button)
+    {
+        try {
+            object pattern = UiaPattern(button, "InvokePattern");
+            if (pattern == null) return false;
+            pattern.GetType().GetMethod("Invoke", Type.EmptyTypes).Invoke(pattern, null);
+            return true;
+        } catch { return false; }
+    }
+    private static string AccessibleValue(object element)
+    {
+        object pattern = UiaPattern(element, "ValuePattern");
+        object current = UiaProperty(pattern, "Current");
+        return Convert.ToString(UiaProperty(current, "Value") ?? "", CultureInfo.InvariantCulture);
+    }
+    private static bool SetUiaValue(object element, string value)
+    {
+        try {
+            object pattern = UiaPattern(element, "ValuePattern");
+            if (pattern == null) return false;
+            MethodInfo method = pattern.GetType().GetMethod("SetValue", new Type[]{ typeof(string) });
+            if (method == null) return false;
+            method.Invoke(pattern, new object[]{ value });
+            return true;
+        } catch { return false; }
+    }
+
+    private static bool IsEdgePrintPreview(object root)
+    {
+        // Do not click 'Salvar' in arbitrary ERP screens.
+        var all = new List<object>();
+        all.AddRange(ElementsByType(root, "ComboBox"));
+        all.AddRange(ElementsByType(root, "Text"));
+        all.AddRange(ElementsByType(root, "ListItem"));
+        all.AddRange(ElementsByType(root, "Edit"));
+        return all.Any(e => {
+            string t = AccessibleName(e) + " " + AccessibleValue(e);
+            return t.IndexOf("Salvar como PDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                t.IndexOf("Save as PDF", StringComparison.OrdinalIgnoreCase) >= 0;
+        });
+    }
+
+    private static bool TryClickPrintPreviewSave()
+    {
+        IntPtr hwnd = GetForegroundWindow();
+        if (!EdgeForeground(hwnd, false)) return false;
+        object root = UiaFromHandle(hwnd);
+        if (root == null || !IsEdgePrintPreview(root)) return false;
+        var buttons = ElementsByType(root, "Button").Where(e => {
+            string name = AccessibleName(e).Trim();
+            return string.Equals(name, "Salvar", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "Save", StringComparison.OrdinalIgnoreCase);
+        }).ToArray();
+        if (buttons.Length != 1) return false;
+        return InvokeUia(buttons[0]);
+    }
+
+    private static bool IsPrintOutputDialogTitle(string title)
+    {
+        string name = (title ?? "").Trim();
+        return string.Equals(name, "Save Print Output As", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "Salvar saída de impressão como", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "Salvar saída da impressão como", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsWindowsPdfSaveDialog(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        var caption = new StringBuilder(512);
+        GetWindowText(hwnd, caption, caption.Capacity);
+        if (!IsPrintOutputDialogTitle(caption.ToString())) return false;
+        uint pid;
+        GetWindowThreadProcessId(hwnd, out pid);
+        try {
+            string proc = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant();
+            return new string[] { "msedge", "chrome", "msedgewebview2", "splwow64", "printisolationhost",
+                "spoolsv", "printfilterpipelinesvc", "rundll32" }.Contains(proc);
+        } catch { return false; }
+    }
+
+    private static object ForegroundSaveAsDialog(bool allowWindowsPdf, bool allowEdgeSaveAs)
+    {
+        IntPtr hwnd = GetForegroundWindow();
+        if (allowWindowsPdf && IsWindowsPdfSaveDialog(hwnd)) return UiaFromHandle(hwnd);
+        if (!allowEdgeSaveAs || !EdgeForeground(hwnd, true)) return null;
+        object e = UiaFromHandle(hwnd);
+        string name = AccessibleName(e);
+        if (!string.Equals(name.Trim(), "Salvar como", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(name.Trim(), "Save As", StringComparison.OrdinalIgnoreCase)) return null;
+        return e;
+    }
+
+    private static bool FillSaveAsAndSubmit(object dialog, string targetPath, bool allowWindowsPdf, bool allowEdgeSaveAs)
+    {
+        var edits = ElementsByType(dialog, "Edit");
+        var matches = edits.Where(e => AccessibleId(e) == "1001").ToArray();
+        if (matches.Length != 1) {
+            matches = edits.Where(e => {
+                string n = AccessibleName(e);
+                return n.IndexOf("Nome do arquivo", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("File name", StringComparison.OrdinalIgnoreCase) >= 0;
+            }).ToArray();
+        }
+        if (matches.Length != 1) return false;
+        IntPtr original = GetForegroundWindow();
+        if (ForegroundSaveAsDialog(allowWindowsPdf, allowEdgeSaveAs) == null) return false;
+        if (!SetUiaValue(matches[0], targetPath)) return false;
+        Thread.Sleep(350);
+        if (GetForegroundWindow() != original || ForegroundSaveAsDialog(allowWindowsPdf, allowEdgeSaveAs) == null) return false;
+        if (!string.Equals(AccessibleValue(matches[0]), targetPath, StringComparison.OrdinalIgnoreCase)) return false;
+        if (File.Exists(targetPath)) return false;
+        var save = ElementsByType(dialog, "Button").Where(e => {
+            string n = AccessibleName(e).Trim();
+            return string.Equals(n, "Salvar", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(n, "Save", StringComparison.OrdinalIgnoreCase);
+        }).ToArray();
+        if (save.Length != 1) return false;
+        return InvokeUia(save[0]);
+    }
+
+    private static bool ValidMonthlyPdf(string path, out long size)
+    {
+        size=0;
+        try {
+            using (var f = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)) {
+                size=f.Length;
+                if (size < 1000) return false;
+                var magic=new byte[5];
+                if (f.Read(magic,0,5)!=5) return false;
+                return Encoding.ASCII.GetString(magic)=="%PDF-";
+            }
+        } catch { return false; }
+    }
+
+    private static Dictionary<string, object> SaveMonthlyStatementPrintPreview(Dictionary<string, object> request)
+    {
+        var target = ResolveMonthlyStatementTarget(request);
+        if (!Directory.Exists(target.Directory))
+            throw new DirectoryNotFoundException("Pasta mensal não foi preparada: " + target.Directory);
+        if (File.Exists(target.Path))
+            throw new IOException("Extrato já existe; nenhuma substituição permitida: " + target.Path);
+
+        string printer = GetString(request, "printer").Trim();
+        bool windowsPdf = Regex.IsMatch(printer, @"^Microsoft (Print to PDF|Imprimir em PDF|Impress[aã]o em PDF)$", RegexOptions.IgnoreCase);
+        bool edgePdf = Regex.IsMatch(printer, @"^(Salvar como PDF|Save as PDF)$", RegexOptions.IgnoreCase);
+        if (!windowsPdf && !edgePdf) throw new InvalidOperationException("Impressora PDF não confirmada.");
+        // A impressora Microsoft gera o dialogo de saida do Windows, sem
+        // necessariamente passar pelo preview do navegador. Nunca enviar teclas globais.
+        if (ForegroundSaveAsDialog(windowsPdf, true) != null)
+            throw new InvalidOperationException("Já existe uma janela de salvamento aberta; feche-a antes de repetir a rotina.");
+        bool previewSaved = false;
+        object dialog = null;
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 35000) {
+            dialog = ForegroundSaveAsDialog(windowsPdf, previewSaved || edgePdf);
+            if (dialog != null) break;
+            if (!previewSaved && TryClickPrintPreviewSave()) { previewSaved = true; clock.Restart(); }
+            Thread.Sleep(500);
+        }
+        if (dialog == null)
+            throw new InvalidOperationException("O clique final não abriu um diálogo PDF reconhecido do Windows/Edge. " +
+                "Confira a impressora selecionada e salve manualmente em: " + target.Path);
+        if (!FillSaveAsAndSubmit(dialog, target.Path, windowsPdf, previewSaved || edgePdf))
+            throw new InvalidOperationException("O campo Nome do arquivo não pôde ser preenchido com segurança. " +
+                "Salve manualmente em: " + target.Path);
+        clock.Restart();
+        int stable=0;long last=0,size=0;
+        while(clock.ElapsedMilliseconds<45000) {
+            if(ValidMonthlyPdf(target.Path,out size)) {
+                stable=size==last?stable+1:0;
+                if(stable>=3)return new Dictionary<string,object> {
+                    { "ok",true },{ "path",target.Path },{ "directory",target.Directory },
+                    { "fileName",target.FileName },{ "size",size }
+                };
+                last=size;
+            }
+            Thread.Sleep(700);
+        }
+        throw new InvalidOperationException("O PDF não foi confirmado na pasta após salvar. Confira: " + target.Path);
     }
 
     private static Dictionary<string, object> ReadJorgeReimbursementPdf(Dictionary<string, object> request)
@@ -243,6 +664,306 @@ public static class PositivaProtheusExcelHost
             new Dictionary<string, object> { { "sourceType", "NFSe" }, { "fileName", nfseName }, { "filePath", nfsePath }, { "csvText", nfseText } }
         };
         return new Dictionary<string, object> { { "ok", true }, { "period", period }, { "csvSources", sources }, { "reader", "csv-semicolon-windows-1252" } };
+    }
+
+    // A leitura do Santander e somente informativa nesta etapa: nao altera XLSX nem o Protheus.
+    private sealed class SantanderReport
+    {
+        public DateTime PaymentDate;
+        public int SourceRows;
+        public List<Dictionary<string, object>> EffectiveRows;
+        public long TotalCents;
+    }
+
+    // A data informada na configuração controla AMBOS os arquivos; nunca escolher o último encontrado.
+    private static DateTime GetSantanderReferenceDate(Dictionary<string, object> request)
+    {
+        string value = GetString(request, "date").Trim();
+        DateTime date;
+        if (!DateTime.TryParseExact(value, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"),
+            DateTimeStyles.None, out date))
+            throw new InvalidOperationException("Conciliação Santander: data inválida. Informe DD/MM/AAAA.");
+        return date.Date;
+    }
+
+    private static string FindSantanderFileForDate(string directory, DateTime target, bool payments, bool optional, string environment = "COR")
+    {
+        if (!Directory.Exists(directory))
+            throw new DirectoryNotFoundException("Pasta de Conciliação Santander não encontrada: " + directory);
+        // O arquivo de pagamentos NUNCA pode ser confundido com o extrato de conta.
+        string pattern = payments
+            ? @"^Extrato\s+" + Regex.Escape(environment) + @"\s*-\s*(\d{1,2})\s*-\s*Pagamentos\.xlsx$"
+            : @"^Extrato\s+" + Regex.Escape(environment) + @"\s*-\s*(\d{1,2})\.xlsx$";
+        Regex filenamePattern = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var matches = new List<string>();
+        foreach (string path in Directory.GetFiles(directory, "*.xlsx", SearchOption.TopDirectoryOnly))
+        {
+            Match match = filenamePattern.Match(Path.GetFileName(path));
+            int day;
+            if (match.Success && int.TryParse(match.Groups[1].Value, out day) && day == target.Day)
+                matches.Add(path);
+        }
+        if (matches.Count == 0)
+        {
+            if (optional) return null;
+            throw new FileNotFoundException("Movimento Bancário " + environment + ": arquivo Extrato " + environment + " - " +
+                target.Day.ToString(CultureInfo.InvariantCulture) + ".xlsx não encontrado na data " +
+                target.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + " em: " + directory);
+        }
+        if (matches.Count != 1)
+            throw new InvalidOperationException("Santander " + environment + ": existem " + matches.Count +
+                " arquivos com o mesmo dia e tipo para " + target.ToString("dd/MM/yyyy") + ". Confira a pasta.");
+        string selected = matches[0];
+        // A data de criação/modificação no Windows (especialmente OneDrive) muda
+        // quando o arquivo é copiado ou sincronizado. Não é a data do extrato.
+        // A identidade é conferida pelo tipo/ambiente e dia no nome acima;
+        // a data completa (dia, mês e ano) é verificada nas LINHAS DO XLSX
+        // em ReadSantanderPayments e ReadSantanderBankStatement antes de usar os dados.
+        return selected;
+    }
+
+    private static Dictionary<string, object> ReadSantanderPayments(Dictionary<string, object> request)
+    {
+        string environment = GetString(request, "environment").Trim().ToUpperInvariant();
+        if (environment != "COR" && environment != "ADM")
+            throw new InvalidOperationException("Conciliação Santander: ambiente inválido.");
+        DateTime target = GetSantanderReferenceDate(request);
+        string directory = GetString(request, "directory").Trim();
+        if (directory.Length == 0) directory = environment == "ADM" ? DefaultSantanderAdmDirectory : DefaultSantanderDirectory;
+        string filePath = FindSantanderFileForDate(directory, target, true, true, environment);
+        // O layout de pagamentos da ADM é o mesmo A:I, mas nunca lê um arquivo COR.
+        // Só procura na pasta secundária quando a principal não tem o dia solicitado.
+        if (filePath == null && environment == "ADM" && Directory.Exists(DefaultSantanderDirectory) &&
+            !string.Equals(directory, DefaultSantanderDirectory, StringComparison.OrdinalIgnoreCase))
+            filePath = FindSantanderFileForDate(DefaultSantanderDirectory, target, true, true, environment);
+        if (filePath == null)
+            return new Dictionary<string, object> {
+                { "ok", true }, { "available", false }, { "environment", environment },
+                { "paymentDate", target.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) },
+                { "expectedFileName", "Extrato " + environment + " - " + target.Day.ToString(CultureInfo.InvariantCulture) + " - Pagamentos.xlsx" },
+                { "effectiveCount", 0 }, { "totalCents", 0 }, { "rows", new object[0] },
+                { "reason", "no-payments-file" }
+            };
+        SantanderReport source = ReadSantanderPaymentsOpenXml(filePath);
+        if (source.PaymentDate.Date != target)
+            throw new InvalidDataException("Santander " + environment + ": data do arquivo de Pagamentos (" +
+                source.PaymentDate.ToString("dd/MM/yyyy") + ") não coincide com " + target.ToString("dd/MM/yyyy") + ".");
+        return new Dictionary<string, object>
+        {
+            { "ok", true }, { "available", true }, { "environment", environment }, { "bank", "Santander" },
+            { "fileName", Path.GetFileName(filePath) }, { "filePath", filePath },
+            { "paymentDate", source.PaymentDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) },
+            { "month", source.PaymentDate.ToString("MM/yyyy", CultureInfo.InvariantCulture) },
+            { "totalRows", source.SourceRows }, { "effectiveCount", source.EffectiveRows.Count },
+            { "ignoredCount", source.SourceRows - source.EffectiveRows.Count },
+            { "totalCents", source.TotalCents }, { "rows", source.EffectiveRows.ToArray() },
+            { "reader", "openxml-direct-readonly" }
+        };
+    }
+
+    private static SantanderReport ReadSantanderPaymentsOpenXml(string filePath)
+    {
+        using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read, false))
+        {
+            List<string> sharedStrings = ReadSharedStrings(archive);
+            var worksheets = archive.Entries.Where(entry =>
+                Regex.IsMatch(entry.FullName, @"^xl/worksheets/sheet\d+\.xml$", RegexOptions.IgnoreCase)).ToList();
+            SantanderReport found = null;
+            foreach (ZipArchiveEntry entry in worksheets)
+            {
+                XDocument doc = LoadXmlEntry(entry);
+                XElement sheetData = doc.Root == null ? null : doc.Root.Element(SpreadsheetNs + "sheetData");
+                if (sheetData == null) continue;
+                List<XElement> lines = sheetData.Elements(SpreadsheetNs + "row").OrderBy(GetRowNumber).ToList();
+                XElement header = lines.FirstOrDefault(line => GetRowNumber(line) == 1);
+                if (header == null) continue;
+                string[] expected = { "DATA DE PAGAMENTO", "FAVORECIDO", "N. DOCUMENTO", "N. PAGAMENTO", "N. CLIENTE",
+                    "VALOR (R$)", "TIPO DE PAGAMENTO", "SITUACAO", "CANAL" };
+                bool headerMatches = true;
+                for (int column = 1; column <= expected.Length; column++)
+                {
+                    string value = NormalizeName(GetCellText(FindCell(header, column), sharedStrings))
+                        .TrimEnd(':').Trim();
+                    if (!string.Equals(value, expected[column - 1], StringComparison.Ordinal))
+                    {
+                        headerMatches = false;
+                        break;
+                    }
+                }
+                if (!headerMatches) continue;
+                if (found != null)
+                    throw new InvalidDataException("Mais de uma aba com o layout de pagamentos Santander foi encontrada.");
+
+                var report = new SantanderReport { EffectiveRows = new List<Dictionary<string, object>>() };
+                DateTime? reportDate = null;
+                foreach (XElement line in lines.Where(line => GetRowNumber(line) > 1))
+                {
+                    int rowNumber = GetRowNumber(line);
+                    string rawDate = GetCellText(FindCell(line, 1), sharedStrings).Trim();
+                    string beneficiary = GetCellText(FindCell(line, 2), sharedStrings).Trim();
+                    string rawAmount = GetCellText(FindCell(line, 6), sharedStrings).Trim();
+                    string status = GetCellText(FindCell(line, 8), sharedStrings).Trim();
+                    if (rawDate.Length == 0 && beneficiary.Length == 0 && rawAmount.Length == 0 && status.Length == 0)
+                        continue;
+                    if (rawDate.Length == 0 || beneficiary.Length == 0 || rawAmount.Length == 0 || status.Length == 0)
+                        throw new InvalidDataException("Linha " + rowNumber + ": campos essenciais A, B, F ou H vazios.");
+
+                    DateTime date;
+                    if (!DateTime.TryParseExact(rawDate, "dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out date))
+                        throw new InvalidDataException("Linha " + rowNumber + ": data inválida no Santander: " + rawDate);
+                    if (reportDate.HasValue && reportDate.Value != date)
+                        throw new InvalidDataException("O extrato contém dias diferentes: " + reportDate.Value.ToString("dd/MM/yyyy") + " e " + rawDate);
+                    reportDate = date;
+                    report.SourceRows++;
+                    if (!string.Equals(NormalizeName(status), "EFETIVADO", StringComparison.Ordinal))
+                        continue;
+
+                    long amount = ParseMoneyCents(rawAmount);
+                    if (amount <= 0)
+                        throw new InvalidDataException("Linha " + rowNumber + ": pagamento efetivado sem valor válido.");
+                    checked { report.TotalCents += amount; }
+                    report.EffectiveRows.Add(new Dictionary<string, object>
+                    {
+                        { "rowNumber", rowNumber },
+                        { "paymentDate", rawDate }, { "beneficiary", beneficiary },
+                        { "documentNumber", GetCellText(FindCell(line, 3), sharedStrings).Trim() },
+                        { "paymentNumber", GetCellText(FindCell(line, 4), sharedStrings).Trim() },
+                        { "clientNumber", GetCellText(FindCell(line, 5), sharedStrings).Trim() },
+                        { "valueCents", amount },
+                        { "paymentType", GetCellText(FindCell(line, 7), sharedStrings).Trim() },
+                        { "situation", status },
+                        { "channel", GetCellText(FindCell(line, 9), sharedStrings).Trim() }
+                    });
+                }
+                if (!reportDate.HasValue) throw new InvalidDataException("Extrato Santander sem linhas de pagamentos.");
+                report.PaymentDate = reportDate.Value;
+                found = report;
+            }
+            if (found == null)
+                throw new InvalidDataException("Colunas Santander A:I não encontradas (incluindo Situação na coluna H).");
+            return found;
+        }
+    }
+
+    // EXTRATO DE CONTA COR, não é o arquivo "- Pagamentos": leitura integral sem usar cores.
+    private sealed class SantanderBankReport
+    {
+        public DateTime Date;
+        public List<Dictionary<string, object>> Rows = new List<Dictionary<string, object>>();
+        public long CreditCents;
+        public long DebitCents;
+    }
+
+    private static Dictionary<string, object> ReadSantanderBankStatement(Dictionary<string, object> request)
+    {
+        string environment = GetString(request, "environment").Trim().ToUpperInvariant();
+        if (environment != "COR" && environment != "ADM")
+            throw new InvalidOperationException("Movimento Bancário: ambiente COR/ADM inválido.");
+        DateTime target = GetSantanderReferenceDate(request);
+        string directory = GetString(request, "directory").Trim();
+        if (directory.Length == 0) directory = environment == "ADM" ? DefaultSantanderAdmDirectory : DefaultSantanderDirectory;
+        string path;
+        if (environment == "ADM" && GetString(request, "directory").Trim().Length == 0)
+        {
+            // A macro original ADM procura na Área de Trabalho. Suporta também
+            // a pasta financeira compartilhada, sem misturar arquivos COR.
+            try { path = FindSantanderFileForDate(directory, target, false, false, environment); }
+            catch (FileNotFoundException) {
+                path = FindSantanderFileForDate(DefaultSantanderDirectory, target, false, false, environment);
+            }
+        }
+        else path = FindSantanderFileForDate(directory, target, false, false, environment);
+        SantanderBankReport report = ReadSantanderBankStatementOpenXml(path);
+        if (report.Date.Date != target)
+            throw new InvalidDataException("Movimento Bancário " + environment + ": a data dentro do extrato (" +
+                report.Date.ToString("dd/MM/yyyy") + ") difere da data selecionada (" +
+                target.ToString("dd/MM/yyyy") + ").");
+        return new Dictionary<string, object> {
+            { "ok", true }, { "available", true }, { "environment", environment }, { "bank", "Santander" },
+            { "fileName", Path.GetFileName(path) }, { "filePath", path },
+            { "statementDate", report.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) },
+            { "totalRows", report.Rows.Count }, { "creditCents", report.CreditCents },
+            { "debitCents", report.DebitCents }, { "rows", report.Rows.ToArray() },
+            { "reader", "openxml-direct-readonly" }
+        };
+    }
+
+    private static SantanderBankReport ReadSantanderBankStatementOpenXml(string filePath)
+    {
+        using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read, false))
+        {
+            List<string> strings = ReadSharedStrings(archive);
+            SantanderBankReport found = null;
+            foreach (ZipArchiveEntry entry in archive.Entries.Where(e =>
+                Regex.IsMatch(e.FullName, @"^xl/worksheets/sheet\d+\.xml$", RegexOptions.IgnoreCase)))
+            {
+                XDocument doc = LoadXmlEntry(entry);
+                XElement data = doc.Root == null ? null : doc.Root.Element(SpreadsheetNs + "sheetData");
+                if (data == null) continue;
+                var lines = data.Elements(SpreadsheetNs + "row").OrderBy(GetRowNumber).ToList();
+                XElement header = lines.FirstOrDefault(row => GetRowNumber(row) == 3);
+                if (header == null) continue;
+                string[] expected = { "DATA", "HISTORICO", "DOCUMENTO", "VALOR (R$)", "SALDO (R$)" };
+                bool matches = true;
+                for (int column = 1; column <= expected.Length; column++)
+                {
+                    string actual = NormalizeName(GetCellText(FindCell(header, column), strings));
+                    if (actual != expected[column-1]) { matches = false; break; }
+                }
+                if (!matches) continue;
+                if (found != null) throw new InvalidDataException("Mais de uma aba com extrato bancário foi identificada.");
+                found = new SantanderBankReport();
+                DateTime? detected = null;
+                foreach (XElement row in lines.Where(r => GetRowNumber(r) >= 4))
+                {
+                    int rowNum = GetRowNumber(row);
+                    string dateRaw = GetCellText(FindCell(row, 1), strings).Trim();
+                    string history = GetCellText(FindCell(row, 2), strings).Trim();
+                    string document = GetCellText(FindCell(row, 3), strings).Trim();
+                    string amountRaw = GetCellText(FindCell(row, 4), strings).Trim();
+                    string balanceRaw = GetCellText(FindCell(row, 5), strings).Trim();
+                    if (dateRaw.Length == 0 && history.Length == 0 && amountRaw.Length == 0) continue;
+                    if (dateRaw.Length == 0 || history.Length == 0 || amountRaw.Length == 0)
+                        throw new InvalidDataException("Linha " + rowNum + ": data, histórico ou valor ausente.");
+                    DateTime date;
+                    if (!ParseBankStatementDate(dateRaw, out date))
+                        throw new InvalidDataException("Linha " + rowNum + ": data não reconhecida: " + dateRaw);
+                    if (detected.HasValue && detected.Value.Date != date.Date)
+                        throw new InvalidDataException("Extrato com datas diferentes: " + detected.Value.ToString("dd/MM/yyyy") + " e " + date.ToString("dd/MM/yyyy"));
+                    detected = date.Date;
+                    long cents = ParseMoneyCents(amountRaw);
+                    if (cents == 0) throw new InvalidDataException("Linha " + rowNum + ": valor zerado.");
+                    if (cents > 0) checked { found.CreditCents += cents; }
+                    else checked { found.DebitCents += Math.Abs(cents); }
+                    found.Rows.Add(new Dictionary<string, object> {
+                        { "rowNumber", rowNum }, { "date", date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) },
+                        { "history", history }, { "document", document }, { "valueCents", cents },
+                        { "balance", balanceRaw }
+                    });
+                }
+                if (!detected.HasValue || found.Rows.Count == 0)
+                    throw new InvalidDataException("Extrato sem lançamentos nas colunas A:E.");
+                found.Date = detected.Value;
+            }
+            if (found == null)
+                throw new InvalidDataException("Layout do extrato COR não encontrado: cabeçalhos Data/Histórico/Documento/Valor/Saldo na linha 3.");
+            return found;
+        }
+    }
+
+    private static bool ParseBankStatementDate(string raw, out DateTime date)
+    {
+        string text = (raw ?? "").Trim();
+        if (DateTime.TryParseExact(text, new[] { "dd/MM/yyyy", "d/M/yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "yyyy-MM-ddTHH:mm:ss" },
+            CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.None, out date)) return true;
+        double serial;
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out serial) && serial > 1 && serial < 2958465)
+        {
+            try { date = DateTime.FromOADate(serial); return true; } catch (ArgumentException) { }
+        }
+        date = DateTime.MinValue; return false;
     }
 
     private static Dictionary<string, object> ReadSoomarExpenses(Dictionary<string, object> request)

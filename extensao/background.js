@@ -1,6 +1,6 @@
 const PROTHEUS_URLS = Object.freeze(['https://erp.positiva.com.br/*', 'https://erp-corretora.positiva.com.br/*']);
 const DEBUGGER_VERSION = '1.3';
-const CONTENT_VERSION = '5.15.7';
+const CONTENT_VERSION = '5.20.12';
 const REASSERT_INTERVAL_MS = 10000;
 const protectionSessions = new Map();
 const recorderSessions = new Map();
@@ -293,11 +293,60 @@ function inspectTrustedTargetInPage(expected, mode, skipValue) {
     while (hit && hit !== accepted) hit = parent(hit);
     return hit === accepted ? { x, y } : null;
   }
-  const host = target.getRootNode().host;
+  // Botão Pesquisar do menu: light DOM, não shadowRoot.
+  // Validar pai + estilo + valor para nunca clicar em uma lupa de outro campo.
+  const isMonthlyLightLookup = expected.monthlyLightLookup === true;
+  const host = isMonthlyLightLookup ? target.parentElement : target.getRootNode().host;
+  if (isMonthlyLightLookup && !(
+      String(target.tagName || '').toUpperCase() === 'BUTTON'
+      && String(target.getAttribute('class') || '').split(/\s+/).includes('button-image')
+      && /fwskin_icon_lookup/i.test(String(target.getAttribute('style') || ''))
+      && String(host?.tagName || '').toUpperCase() === 'WA-TEXT-INPUT'
+      && host?.getAttribute('name') === 'cGet'
+      && String(host?.shadowRoot?.querySelector('input')?.value || '').trim() === 'Extrato Bancario'
+    )) return { ok: false, reason: 'monthly-search-lookup-changed' };
   if (!host || host.getAttribute('id') !== expected.hostId ||
       (host.getAttribute('type') || '') !== expected.hostType ||
       (host.getAttribute('picture') || '') !== expected.hostPicture ||
       (host.getAttribute('name') || '') !== expected.hostName) return { ok: false, reason: 'control-changed' };
+  // Santander ADM: confirmar a identidade da linha marcada no DOM mesmo
+  // se o Lit reutilizar o elemento entre a escolha e o evento CDP.
+  if (expected.settlementGridRow) {
+    if (String(host.tagName).toUpperCase() !== 'WA-TGRID' || host.getAttribute('selection-mode') !== 'row')
+      return { ok: false, reason: 'settlement-grid-changed' };
+    const root = host.shadowRoot;
+    const clean = value => String(value || '').trim();
+    const norm = value => clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const headers = Array.from(root.querySelectorAll('thead th')).map(h => norm(h.innerText || h.textContent));
+    const labels = ['prefixo','no. titulo','parcela','tipo','fornecedor','loja','vlr.titulo','dt baixa'];
+    if (labels.some(label => headers.filter(h => h === label).length !== 1))
+      return { ok: false, reason: 'settlement-grid-headers-changed' };
+    const rows = Array.from(root.querySelectorAll('tbody tr'));
+    const read = row => {
+      const cells = Array.from(row.querySelectorAll('td'));
+      const values = labels.map(label => {
+        const cell = cells[headers.indexOf(label)];
+        return cell ? clean(cell.innerText || cell.textContent) : null;
+      });
+      return values.includes(null) ? null : { identity: values.slice(0,6).join('|'), value: values[6], settlementDate: values[7] };
+    };
+    const matches = rows.filter(row => {
+      const item = read(row);
+      return item && item.identity === expected.settlementGridRow.identity;
+    });
+    if (matches.length !== 1) return { ok: false, reason: 'settlement-grid-row-ambiguous' };
+    const row = matches[0], item = read(row);
+    if (item.value !== expected.settlementGridRow.value || item.settlementDate !== expected.settlementGridRow.settlementDate)
+      return { ok: false, reason: 'settlement-grid-row-changed' };
+    if (expected.gridNavigation) {
+      const selected = rows.filter(r => r.classList.contains('selected-row'));
+      if (mode !== 'key' || !target.matches('.horizontal-scroll[tabindex]') || !target.contains(row) ||
+          selected.length !== 1 || selected[0] !== row || !isActuallyExposed(target))
+        return { ok: false, reason: 'settlement-grid-navigation-changed' };
+    } else if (mode !== 'click' || target.closest('tr') !== row) {
+      return { ok: false, reason: 'settlement-grid-click-row-changed' };
+    }
+  }
   if (mode === 'click') {
     if (expected.ensureVisible) {
       try { if (typeof host.scrollIntoView === 'function') host.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (_) {}
@@ -462,13 +511,17 @@ async function dispatchTrustedKey(tabId, key, expectedTarget) {
   const normalized = String(key || '').trim();
   let keyInfo = normalized === 'F2'
     ? { key: 'F2', code: 'F2', windowsVirtualKeyCode: 113, nativeVirtualKeyCode: 113 }
+    : normalized === 'Escape'
+      ? { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 }
     : normalized === 'Enter'
       ? { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
       : normalized === 'Tab'
         ? { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 }
         : normalized === 'ArrowDown'
           ? { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40, nativeVirtualKeyCode: 40 }
-          : null;
+          : normalized === 'ArrowUp'
+            ? { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38, nativeVirtualKeyCode: 38 }
+            : null;
   const printable = normalized.length === 1;
   if (!keyInfo && printable) {
     const ch = normalized;
@@ -645,6 +698,21 @@ function getProtectionStatus(tabId) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if(message?.type==='pos-protheus-copy-error-log'){
+    const url=String(sender?.url||'');
+    const fileName=String(message.fileName||'');
+    if(!/^https:\/\/erp(?:-corretora)?\.positiva\.com\.br\//i.test(url)||
+      !/^Protheus_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[A-F0-9]{4}\.log$/i.test(fileName)){
+      sendResponse({ok:false,error:'LOG invalido ou origem nao autorizada.'});return false;
+    }
+    try{
+      chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',{action:'copyErrorLogFile',fileName},response=>{
+        const error=chrome.runtime.lastError;
+        sendResponse(error?{ok:false,error:error.message}:response||{ok:false,error:'Helper sem resposta.'});
+      });
+    }catch(error){sendResponse({ok:false,error:normalizeError(error)});}
+    return true;
+  }
   if (message && message.type === 'pos-protheus-trusted-hover') {
     const tabId = sender && sender.tab && sender.tab.id;
     (async () => {
@@ -731,6 +799,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message && message.type === 'pos-protheus-monthly-extract-native') {
+    (async()=>{
+      const host=String(sender&&sender.url||'');
+      const env=host.startsWith('https://erp-corretora.positiva.com.br/')?'corretora':
+        host.startsWith('https://erp.positiva.com.br/')?'administradora':'';
+      if(!env||message.environment!==env)return {ok:false,error:'Ambiente ADM/COR incorreto.'};
+      if(!/^\d{2}\/\d{4}$/.test(String(message.month||'')))
+        return {ok:false,error:'Competencia mensal invalida.'};
+      const action=message.action==='prepare'?'prepareMonthlyStatementDestination':
+        message.action==='save'?'saveMonthlyStatementPrintPreview':'';
+      if(!action)return {ok:false,error:'Acao mensal invalida.'};
+      const payload={action,environment:env,month:message.month};
+      if(message.action==='save'){
+        const printer=String(message.printer||'').trim();
+        if(!/^(Microsoft (Print to PDF|Imprimir em PDF|Impress[aã]o em PDF)|Salvar como PDF|Save as PDF)$/i.test(printer))
+          return {ok:false,error:'Impressora PDF nao confirmada.'};
+        payload.printer=printer;
+      }
+      return await new Promise(resolve=>chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',payload,res=>{
+        const error=chrome.runtime.lastError;
+        resolve(error?{ok:false,error:error.message}:res&&typeof res==='object'?res:
+          {ok:false,error:'Helper mensal nao retornou resposta.'});
+      }));
+    })().then(sendResponse,error=>sendResponse({ok:false,error:normalizeError(error)}));
+    return true;
+  }
+
   if (message && message.type === 'pos-protheus-excel-sync') {
     (async () => {
       try {
@@ -811,6 +906,84 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } catch (error) {
         return { ok: false, error: normalizeError(error) };
       }
+    })().then(sendResponse, (error) => sendResponse({ ok: false, error: normalizeError(error) }));
+    return true;
+  }
+
+  if (message && message.type === 'pos-protheus-santander-cor-read') {
+    (async () => {
+      try {
+        // O helper limita esta etapa a COR e à leitura do XLSX local, sem alterar o ERP.
+        const payload = { action: 'readSantanderPayments', environment: 'COR', date: message && message.date };
+        return await new Promise((resolve) => {
+          chrome.runtime.sendNativeMessage('com.positiva.protheus_excel', payload, (response) => {
+            const lastError = chrome.runtime.lastError;
+            if (lastError) {
+              resolve({ ok: false, error: lastError.message || 'Falha ao ler o Excel Santander COR pelo helper.' });
+              return;
+            }
+            resolve(response && typeof response === 'object'
+              ? response : { ok: false, error: 'O helper não retornou dados válidos do Santander COR.' });
+          });
+        });
+      } catch (error) {
+        return { ok: false, error: normalizeError(error) };
+      }
+    })().then(sendResponse, (error) => sendResponse({ ok: false, error: normalizeError(error) }));
+    return true;
+  }
+
+  if (message && message.type === 'pos-protheus-santander-adm-payments-read') {
+    (async () => {
+      const senderUrl=String(sender && sender.url || '');
+      if(!/^https:\/\/erp\.positiva\.com\.br\//i.test(senderUrl))
+        return {ok:false,error:'Santander ADM: leitura permitida somente no ERP Administradora.'};
+      const payload={action:'readSantanderPayments',environment:'ADM',date:message && message.date};
+      return await new Promise(resolve=>{
+        chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',payload,(response)=>{
+          const err=chrome.runtime.lastError;
+          resolve(err?{ok:false,error:err.message||'Falha ao ler Pagamentos ADM.'}:
+            response&&typeof response==='object'?response:{ok:false,error:'Leitor ADM não retornou dados de pagamentos.'});
+        });
+      });
+    })().then(sendResponse,error=>sendResponse({ok:false,error:normalizeError(error)}));
+    return true;
+  }
+
+  if (message && message.type === 'pos-protheus-santander-adm-bank-read') {
+    (async () => {
+      // ADM e COR permanecem isoladas por dominio e pasta/arquivo.
+      const senderUrl=String(sender && sender.url || '');
+      if(!/^https:\/\/erp\.positiva\.com\.br\//i.test(senderUrl))
+        return {ok:false,error:'ADM: rotina autorizada somente no ERP Administradora.'};
+      const payload={action:'readSantanderBankStatement',environment:'ADM',date:message && message.date};
+      return await new Promise(resolve=>{
+        chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',payload,(response)=>{
+          const err=chrome.runtime.lastError;
+          resolve(err?{ok:false,error:err.message||'Falha ao ler Extrato ADM.'}:
+            response&&typeof response==='object'?response:{ok:false,error:'Helper ADM não retornou dados.'});
+        });
+      });
+    })().then(sendResponse,error=>sendResponse({ok:false,error:normalizeError(error)}));
+    return true;
+  }
+
+  if (message && message.type === 'pos-protheus-santander-cor-bank-read') {
+    (async () => {
+      try {
+        const payload = { action: 'readSantanderBankStatement', environment: 'COR', date: message && message.date };
+        return await new Promise((resolve) => {
+          chrome.runtime.sendNativeMessage('com.positiva.protheus_excel', payload, (response) => {
+            const lastError = chrome.runtime.lastError;
+            if (lastError) {
+              resolve({ ok: false, error: lastError.message || 'Falha ao ler o extrato de conta COR.' });
+              return;
+            }
+            resolve(response && typeof response === 'object'
+              ? response : { ok: false, error: 'O leitor não retornou dados válidos do extrato de conta.' });
+          });
+        });
+      } catch (error) { return { ok: false, error: normalizeError(error) }; }
     })().then(sendResponse, (error) => sendResponse({ ok: false, error: normalizeError(error) }));
     return true;
   }

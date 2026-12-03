@@ -12,6 +12,22 @@
   const FLUSH_DELAY_MS = 1000;
   const FLUSH_LINE_THRESHOLD = 40;
   const MAX_PENDING_LINES = 20000;
+  const MAX_LOG_FILES = 5;
+  const LOG_FILE_PATTERN = /^Protheus_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[A-F0-9]{4}\.log$/i;
+
+  async function pruneRoutineLogs(directory, currentFileName) {
+    const names=[];
+    for await(const entry of directory.values()) {
+      if(entry.kind==='file'&&LOG_FILE_PATTERN.test(entry.name))names.push(entry.name);
+    }
+    names.sort((a,b)=>b.localeCompare(a));
+    const keep=new Set(names.slice(0,MAX_LOG_FILES));
+    // Protege a rotina atual inclusive se o relogio do Windows retrocedeu.
+    if(names.includes(currentFileName)&&!keep.has(currentFileName)){
+      keep.delete(names[MAX_LOG_FILES-1]); keep.add(currentFileName);
+    }
+    for(const name of names)if(!keep.has(name))await directory.removeEntry(name);
+  }
 
   function pad(value, size) {
     return String(value).padStart(size || 2, '0');
@@ -204,6 +220,9 @@
     let flushTimer = null;
     let flushChain = Promise.resolve();
     let lastError = '';
+    let clipboardStatus = '';
+    let retentionError = '';
+    let lastPrunedFile = null;
 
     function emitState() {
       try { onStateChange(getState()); } catch (_) {}
@@ -220,7 +239,7 @@
         expectedDirectory: EXPECTED_DIRECTORY,
         pendingLines: pendingLines.length + deferredFiles.reduce((sum, item) => sum + item.lines.length, 0),
         deferredFiles: deferredFiles.length,
-        lastError,
+        lastError, clipboardStatus, retentionError,
         supported: !!(win && typeof win.showDirectoryPicker === 'function')
       };
     }
@@ -274,6 +293,7 @@
       clearFlushTimer();
       if (permission !== 'granted' || !directoryVerified || !directoryHandle) return false;
       try {
+        const hadDeferred=deferredFiles.length>0;
         while (deferredFiles.length) {
           const deferred = deferredFiles[0];
           await writeLinesToFile(deferred.fileName, deferred.lines);
@@ -286,6 +306,11 @@
           pendingLines.splice(0, lines.length);
         }
 
+        // Depois de gravar com sucesso, e nao antes: preservar logs se a gravacao falhar.
+        if(fileName&&(lastPrunedFile!==fileName||hadDeferred)){
+          try { await pruneRoutineLogs(directoryHandle,fileName); lastPrunedFile=fileName; retentionError=''; }
+          catch(error){retentionError=String(error?.message||error);}
+        }
         lastError = '';
         emitState();
         return true;
@@ -359,6 +384,7 @@
       active = true;
       pendingLines = [];
       lastError = '';
+      clipboardStatus = '';
       const state = getState();
       log('RUN', 'Rotina iniciada.', Object.assign({
         version: String(meta && meta.version || ''),
@@ -375,8 +401,20 @@
     async function stopRun(outcome, data) {
       if (!runId) return;
       log('RUN', 'Rotina finalizada.', Object.assign({ outcome: String(outcome || 'concluída') }, data || {}));
-      await flush();
+      const saved=await flush();
       active = false;
+      if(/^erro$/i.test(String(outcome||''))){
+        clipboardStatus='falha ao copiar LOG';
+        if(saved&&typeof opts.onCopyErrorLog==='function'){
+          try {
+            const copied=await opts.onCopyErrorLog(fileName);
+            if(copied?.ok===true)clipboardStatus='LOG copiado (Ctrl+V)';
+            else if(copied?.error)clipboardStatus='falha ao copiar LOG: '+String(copied.error).slice(0,160);
+          }catch(error){clipboardStatus='falha ao copiar LOG: '+String(error?.message||error).slice(0,160);}
+        }else if(!saved){clipboardStatus='falha ao copiar LOG: gravacao nao confirmada';}
+        log('CLIPBOARD',clipboardStatus,{fileName});
+        await flush();
+      }
       emitState();
     }
 
@@ -406,6 +444,7 @@
     describeElement,
     describeEventTarget,
     sanitizeKeyboardEvent,
-    createDiagnosticLogger
+    createDiagnosticLogger,
+    pruneRoutineLogs
   };
 });
