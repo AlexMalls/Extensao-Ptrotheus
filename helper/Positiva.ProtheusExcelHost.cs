@@ -110,6 +110,11 @@ public static class PositivaProtheusExcelHost
     private static Dictionary<string, object> Process(Dictionary<string, object> request)
     {
         string action = GetString(request, "action");
+        if (string.Equals(action, "selectInvoicePdf", StringComparison.OrdinalIgnoreCase)) return SelectInvoicePdf(request);
+        if (string.Equals(action, "analyzeInvoicePdf", StringComparison.OrdinalIgnoreCase)) return AnalyzeInvoicePdf(request);
+        if (string.Equals(action, "previewInvoicePdf", StringComparison.OrdinalIgnoreCase)) return PreviewInvoicePdf(request);
+        if (string.Equals(action, "prepareInvoiceAttachment", StringComparison.OrdinalIgnoreCase)) return PrepareInvoiceAttachment(request);
+        if (string.Equals(action, "selectInvoiceAttachment", StringComparison.OrdinalIgnoreCase)) return SelectInvoiceAttachment(request);
         if (string.Equals(action, "copyErrorLogFile", StringComparison.OrdinalIgnoreCase))
             return CopyErrorLogFile(request);
         if (string.Equals(action, "prepareMonthlyStatementDestination", StringComparison.OrdinalIgnoreCase))
@@ -145,6 +150,241 @@ public static class PositivaProtheusExcelHost
         if (rows.Count == 0) throw new InvalidOperationException("Nenhuma comissão interna foi recebida para atualização.");
 
         return SyncInternalCommissionsOpenXml(workbookPath, paymentDate, rows);
+    }
+
+    // NF Corretora: somente leitura local, sem comandos de gravacao no ERP.
+    private sealed class InvoicePickerOwner : System.Windows.Forms.IWin32Window
+    {
+        private readonly IntPtr handle;
+        public InvoicePickerOwner(IntPtr hwnd) { handle = hwnd; }
+        public IntPtr Handle { get { return handle; } }
+    }
+    private static Dictionary<string, object> SelectInvoicePdf(Dictionary<string, object> request)
+    {
+        if (GetString(request, "environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        using (var picker = new System.Windows.Forms.OpenFileDialog())
+        {
+            picker.Title = "Selecione a nota fiscal (PDF)";
+            picker.Filter = "Documentos PDF (*.pdf)|*.pdf";
+            picker.Multiselect = false; picker.CheckFileExists = true; picker.CheckPathExists = true;
+            picker.RestoreDirectory = true; picker.ValidateNames = true;
+            IntPtr owner = GetForegroundWindow();
+            var result = owner == IntPtr.Zero ? picker.ShowDialog() : picker.ShowDialog(new InvoicePickerOwner(owner));
+            if (result != System.Windows.Forms.DialogResult.OK) return new Dictionary<string, object> { { "ok", true }, { "cancelled", true } };
+            string path = Path.GetFullPath(picker.FileName);
+            ValidateInvoiceFile(path);
+            return new Dictionary<string, object> { { "ok", true }, { "path", path }, { "fileName", Path.GetFileName(path) } };
+        }
+    }
+    private static void ValidateInvoiceFile(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || !string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Selecione um arquivo PDF valido.");
+        var info = new FileInfo(path);
+        if (!info.Exists || info.Length < 5 || info.Length > 50L * 1024 * 1024) throw new InvalidDataException("PDF ausente, vazio ou acima de 50 MB.");
+        using (var stream = File.OpenRead(path)) {
+            byte[] prefix = new byte[5];
+            if (stream.Read(prefix, 0, 5) != 5 || Encoding.ASCII.GetString(prefix) != "%PDF-") throw new InvalidDataException("O arquivo selecionado nao e um PDF valido.");
+        }
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryEx(string fileName, IntPtr reserved, uint flags);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDF_InitLibrary();
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDF_DestroyLibrary();
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern IntPtr FPDF_LoadMemDocument(IntPtr data, int size, IntPtr password);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDF_GetPageCount(IntPtr doc);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern IntPtr FPDF_LoadPage(IntPtr doc, int page);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDF_ClosePage(IntPtr page);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDF_CloseDocument(IntPtr doc);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern IntPtr FPDFText_LoadPage(IntPtr page);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDFText_CountChars(IntPtr page);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDFText_GetText(IntPtr page, int start, int count, IntPtr buffer);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDFText_ClosePage(IntPtr page);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern uint FPDFText_GetUnicode(IntPtr page, int index);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDFText_GetCharOrigin(IntPtr page, int index, out double x, out double y);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDFText_GetCharBox(IntPtr page, int index, out double left, out double right, out double bottom, out double top);
+    // Reconstroi trechos pela linha de base e posicao horizontal, preservando o texto original.
+    private static List<object[]> InvoiceLayout(IntPtr textPage, int count)
+    {
+        var runs = new List<object[]>(); var chunk = new StringBuilder();
+        double startX = 0, baseY = 0, endX = 0, bottom = 0, top = 0;
+        Action flush = delegate {
+            string value = chunk.ToString().Trim();
+            if (value.Length > 0 && runs.Count < 400) runs.Add(new object[] { Math.Round(startX, 1), Math.Round(baseY, 1), Math.Round(endX, 1), value, Math.Round(bottom, 1), Math.Round(top, 1) });
+            chunk.Length = 0;
+        };
+        for (int i = 0; i < count && runs.Count < 400; i++) {
+            uint u = FPDFText_GetUnicode(textPage, i); double x,y,l,r,b,t;
+            if (u < 32 || u > 0x10FFFF || (u >= 0xD800 && u <= 0xDFFF) || FPDFText_GetCharOrigin(textPage,i,out x,out y)==0 || FPDFText_GetCharBox(textPage,i,out l,out r,out b,out t)==0 || double.IsNaN(x) || double.IsNaN(y) || double.IsNaN(r) || double.IsInfinity(x) || double.IsInfinity(y) || double.IsInfinity(r) || double.IsNaN(b) || double.IsNaN(t) || double.IsInfinity(b) || double.IsInfinity(t)) { flush(); continue; }
+            string ch = char.ConvertFromUtf32((int)u);
+            if (chunk.Length > 0 && (Math.Abs(y-baseY)>1.8 || x<endX-4 || x-endX>12)) flush();
+            if (chunk.Length == 0) { startX=x; baseY=y; endX=r; bottom=b; top=t; }
+            else if (x-endX>2.5 && chunk[chunk.Length-1]!=' ' && ch!=" ") chunk.Append(' ');
+            chunk.Append(ch); endX=Math.Max(endX,r); bottom=Math.Min(bottom,b); top=Math.Max(top,t);
+        }
+        flush();
+        return runs.OrderByDescending(v => (double)v[1]).ThenBy(v => (double)v[0]).ToList();
+    }
+
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern float FPDF_GetPageWidthF(IntPtr page);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern float FPDF_GetPageHeightF(IntPtr page);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern IntPtr FPDFBitmap_Create(int width, int height, int alpha);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDFBitmap_Destroy(IntPtr bitmap);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern IntPtr FPDFBitmap_GetBuffer(IntPtr bitmap);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDFBitmap_GetStride(IntPtr bitmap);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDFBitmap_FillRect(IntPtr bitmap, int left, int top, int width, int height, uint color);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern void FPDF_RenderPageBitmap(IntPtr bitmap, IntPtr page, int x, int y, int width, int height, int rotate, int flags);
+    [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDF_PageToDevice(IntPtr page, int x, int y, int width, int height, int rotate, double pageX, double pageY, out int deviceX, out int deviceY);
+    private static Dictionary<string, object> PreviewInvoicePdf(Dictionary<string, object> request)
+    {
+        if (GetString(request, "environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        string path=GetString(request,"path"); ValidateInvoiceFile(path); path=Path.GetFullPath(path);
+        int index; if (!int.TryParse(GetString(request,"pageIndex"),out index) || index<0 || index>=30) throw new InvalidDataException("Pagina invalida.");
+        byte[] bytes=File.ReadAllBytes(path);
+        if(bytes.Length>50*1024*1024) throw new InvalidDataException("PDF acima de 50 MB.");
+        string fingerprint; using(var sha=System.Security.Cryptography.SHA256.Create()) fingerprint=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        if (!string.Equals(fingerprint,GetString(request,"fingerprint"),StringComparison.Ordinal)) throw new InvalidDataException("PDF alterado desde a analise. Selecione novamente.");
+        string arch=Environment.Is64BitProcess?"x64":"x86";
+        string dll=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Positiva\ProtheusAutomations\pdfium-8193-"+arch+@"\bin\pdfium.dll");
+        if(!File.Exists(dll)||LoadLibraryEx(dll,IntPtr.Zero,0x00001100)==IntPtr.Zero) throw new InvalidOperationException("Leitor PDF local indisponivel.");
+        GCHandle pinned=GCHandle.Alloc(bytes,GCHandleType.Pinned); IntPtr doc=IntPtr.Zero,page=IntPtr.Zero;
+        FPDF_InitLibrary();
+        try {
+            doc=FPDF_LoadMemDocument(pinned.AddrOfPinnedObject(),bytes.Length,IntPtr.Zero);
+            if(doc==IntPtr.Zero||index>=FPDF_GetPageCount(doc)) throw new InvalidDataException("Pagina PDF indisponivel.");
+            page=FPDF_LoadPage(doc,index); if(page==IntPtr.Zero) throw new InvalidDataException("Pagina PDF ilegivel.");
+            double pw=FPDF_GetPageWidthF(page),ph=FPDF_GetPageHeightF(page);
+            if(!(pw>0&&ph>0)||double.IsInfinity(pw)||double.IsInfinity(ph)) throw new InvalidDataException("Dimensoes PDF invalidas.");
+            foreach(int max in new int[]{1800,1400,1000,720}) {
+                int w=Math.Max(1,(int)Math.Round(max*pw/Math.Max(pw,ph))),h=Math.Max(1,(int)Math.Round(max*ph/Math.Max(pw,ph)));
+                IntPtr bitmap=FPDFBitmap_Create(w,h,0); if(bitmap==IntPtr.Zero) throw new InvalidOperationException("Memoria insuficiente para visualizar PDF.");
+                try {
+                    FPDFBitmap_FillRect(bitmap,0,0,w,h,0xFFFFFFFFu);
+                    FPDF_RenderPageBitmap(bitmap,page,0,0,w,h,0,0x01);
+                    byte[] jpeg;
+                    using(var image=new System.Drawing.Bitmap(w,h,FPDFBitmap_GetStride(bitmap),System.Drawing.Imaging.PixelFormat.Format32bppRgb,FPDFBitmap_GetBuffer(bitmap)))
+                    using(var stream=new MemoryStream()) { image.Save(stream,System.Drawing.Imaging.ImageFormat.Jpeg); jpeg=stream.ToArray(); }
+                    if(jpeg.Length>550000) continue;
+                    int x0,y0,x1,y1,x2,y2;
+                    object transform=null;
+                    if(FPDF_PageToDevice(page,0,0,w,h,0,0,0,out x0,out y0)!=0&&FPDF_PageToDevice(page,0,0,w,h,0,100,0,out x1,out y1)!=0&&FPDF_PageToDevice(page,0,0,w,h,0,0,100,out x2,out y2)!=0)
+                        transform=new double[]{x0/(double)w,y0/(double)h,(x1-x0)/(100.0*w),(y1-y0)/(100.0*h),(x2-x0)/(100.0*w),(y2-y0)/(100.0*h)};
+                    return new Dictionary<string,object>{{"ok",true},{"fingerprint",fingerprint},{"index",index},{"width",w},{"height",h},{"pageWidth",pw},{"pageHeight",ph},{"transform",transform},{"jpeg",Convert.ToBase64String(jpeg)}};
+                } finally { FPDFBitmap_Destroy(bitmap); }
+            }
+            throw new InvalidDataException("Pagina excede o limite de visualizacao.");
+        } finally { if(page!=IntPtr.Zero) FPDF_ClosePage(page); if(doc!=IntPtr.Zero) FPDF_CloseDocument(doc); FPDF_DestroyLibrary(); pinned.Free(); }
+    }
+
+    private static string RunInvoiceScript(string mode, string engineDir, string arch, string path, string indexes)
+    {
+        string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "NotaFiscalOCR.ps1");
+        if (!File.Exists(script)) throw new FileNotFoundException("Atualizador da rotina de notas incompleto. Reinstale o pacote.");
+        string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+        var start = new ProcessStartInfo(ps, "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" -Mode " + mode);
+        start.UseShellExecute = false; start.CreateNoWindow = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
+        start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
+        start.EnvironmentVariables["POS_NF_ENGINE"] = engineDir ?? "";
+        start.EnvironmentVariables["POS_NF_ARCH"] = arch ?? "";
+        start.EnvironmentVariables["POS_NF_FILE"] = path ?? "";
+        start.EnvironmentVariables["POS_NF_PAGES"] = indexes ?? "";
+        using (var process = System.Diagnostics.Process.Start(start)) {
+            var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(mode == "Prepare" ? 90000 : 150000)) { try { process.Kill(); } catch { } throw new TimeoutException("Leitor PDF/OCR excedeu o tempo limite."); }
+            if (process.ExitCode != 0) throw new InvalidOperationException("Leitor PDF/OCR: " + error.Result.Trim());
+            return output.Result.Trim();
+        }
+    }
+    private static string InvoicePageText(IntPtr page, out List<object[]> layout)
+    {
+        layout = new List<object[]>();
+        IntPtr textPage = FPDFText_LoadPage(page);
+        if (textPage == IntPtr.Zero) throw new InvalidDataException("Nao foi possivel ler a camada de texto da pagina.");
+        try {
+            int count = FPDFText_CountChars(textPage);
+            if (count <= 0) return "";
+            count = Math.Min(count, 8000);
+            layout = InvoiceLayout(textPage, count);
+            IntPtr buffer = Marshal.AllocHGlobal((count + 1) * 2);
+            try {
+                int read = FPDFText_GetText(textPage, 0, count, buffer);
+                return read > 1 ? (Marshal.PtrToStringUni(buffer, Math.Min(count, read - 1)) ?? "").Replace("\0", "") : "";
+            } finally { Marshal.FreeHGlobal(buffer); }
+        } finally { FPDFText_ClosePage(textPage); }
+    }
+    private static bool HasUsableInvoiceText(string text)
+    {
+        return Regex.Matches(text ?? "", @"[\p{L}\p{N}]").Count >= 100 && Regex.Matches(text ?? "", @"\p{L}{2,}").Count >= 12;
+    }
+    private static Dictionary<string, object> AnalyzeInvoicePdf(Dictionary<string, object> request)
+    {
+        if (GetString(request, "environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        string path = GetString(request, "path"); ValidateInvoiceFile(path); path = Path.GetFullPath(path);
+        string arch = Environment.Is64BitProcess ? "x64" : "x86";
+        string engineDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Positiva\ProtheusAutomations\pdfium-8193-" + arch);
+        string dll = Path.Combine(engineDir, @"bin\pdfium.dll");
+        if (!File.Exists(dll)) RunInvoiceScript("Prepare", engineDir, arch, null, null);
+        if (!File.Exists(dll) || LoadLibraryEx(dll, IntPtr.Zero, 0x00001100) == IntPtr.Zero)
+            throw new InvalidOperationException("Nao foi possivel carregar o leitor PDF local. Confira o Windows e a arquitetura.");
+        byte[] bytes = File.ReadAllBytes(path);
+        string fingerprint;
+        using (var sha = System.Security.Cryptography.SHA256.Create()) { fingerprint = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant(); }
+        bool visual = GetString(request, "visual") == "true";
+        if (visual && !string.Equals(GetString(request, "fingerprint"), fingerprint, StringComparison.Ordinal))
+            throw new InvalidDataException("O PDF foi alterado desde a leitura inicial. Selecione novamente.");
+        if (bytes.Length > 50 * 1024 * 1024) throw new InvalidDataException("PDF acima de 50 MB.");
+        var pages = new List<Dictionary<string, object>>(); var ocrIndexes = new List<int>();
+        GCHandle pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        FPDF_InitLibrary();
+        IntPtr doc = IntPtr.Zero;
+        try {
+            doc = FPDF_LoadMemDocument(pinned.AddrOfPinnedObject(), bytes.Length, IntPtr.Zero);
+            if (doc == IntPtr.Zero) throw new InvalidDataException("PDF ilegivel, protegido por senha ou danificado.");
+            int count = FPDF_GetPageCount(doc);
+            if (count < 1 || count > 30) throw new InvalidDataException("PDF deve ter entre 1 e 30 paginas nesta etapa.");
+            for (int i = 0; i < count; i++) {
+                IntPtr page = FPDF_LoadPage(doc, i);
+                if (page == IntPtr.Zero) throw new InvalidDataException("Nao foi possivel abrir a pagina " + (i + 1));
+                string text; List<object[]> layout;
+                try { text = InvoicePageText(page, out layout); } finally { FPDF_ClosePage(page); }
+                bool usable = !visual && HasUsableInvoiceText(text);
+                if (!usable) ocrIndexes.Add(i);
+                pages.Add(new Dictionary<string, object> { { "index", i }, { "method", usable ? "text" : "ocr" }, { "text", text.Length > 8000 ? text.Substring(0, 8000) : text }, { "layout", layout } });
+            }
+        } finally { if (doc != IntPtr.Zero) FPDF_CloseDocument(doc); FPDF_DestroyLibrary(); pinned.Free(); }
+        string language = "";
+        if (ocrIndexes.Count > 0) {
+            // O OCR le o mesmo arquivo local. Nao envia conteudo para servicos externos.
+            // Evita classificar texto de outro arquivo se o original mudou desde a leitura.
+            byte[] current = File.ReadAllBytes(path);
+            if (!bytes.SequenceEqual(current)) throw new InvalidDataException("O PDF foi alterado durante a analise. Selecione novamente.");
+            string json = RunInvoiceScript("OCR", null, null, path, string.Join(",", ocrIndexes.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray()));
+            var ser = new JavaScriptSerializer(); ser.MaxJsonLength = 1024 * 1024;
+            // PowerShell/WinRT pode emitir objetos auxiliares; somente o envelope JSON explicito e aceito.
+            string[] envelopes = json.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Where(line => line.StartsWith("POS_NF_JSON:", StringComparison.Ordinal)).ToArray();
+            if (envelopes.Length != 1) throw new InvalidDataException("OCR: envelope JSON ausente ou duplicado (" + envelopes.Length + ").");
+            var result = ser.Deserialize<Dictionary<string, object>>(envelopes[0].Substring("POS_NF_JSON:".Length));
+            language = GetString(result, "language");
+            var seen = new HashSet<int>();
+            var ocrPages = result["pages"] as IEnumerable;
+            if (ocrPages == null) throw new InvalidDataException("OCR nao retornou paginas.");
+            foreach (object obj in ocrPages) {
+                var row = obj as Dictionary<string, object>;
+                if (row == null) throw new InvalidDataException("Retorno OCR invalido.");
+                int i = Convert.ToInt32(row["index"], CultureInfo.InvariantCulture);
+                if (!ocrIndexes.Contains(i) || !seen.Add(i)) throw new InvalidDataException("Paginas do OCR divergentes.");
+                pages[i]["text"] = GetString(row, "text");
+                pages[i]["layout"] = row.ContainsKey("layout") ? row["layout"] : new object[0];
+            }
+            if (seen.Count != ocrIndexes.Count || !bytes.SequenceEqual(File.ReadAllBytes(path))) throw new InvalidDataException("OCR incompleto ou PDF alterado durante a leitura.");
+        }
+        var response = new Dictionary<string, object> { { "ok", true }, { "fileName", Path.GetFileName(path) }, { "pages", pages }, { "ocrLanguage", language }, { "fingerprint", fingerprint }, { "readerVersion", "6.2.1" } };
+        var sizeCheck = new JavaScriptSerializer(); sizeCheck.MaxJsonLength = 16 * 1024 * 1024;
+        if (Encoding.UTF8.GetByteCount(sizeCheck.Serialize(response)) > 900000) {
+            foreach (var row in pages) row["layout"] = new object[0];
+            response["layoutOmitted"] = true;
+        }
+        return response;
     }
 
     // Relatorios Protheus — fluxo de impressao do Microsoft Edge (Windows).
@@ -370,6 +610,111 @@ public static class PositivaProtheusExcelHost
             method.Invoke(pattern, new object[]{ value });
             return true;
         } catch { return false; }
+    }
+
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int maxCount);
+    private static string VerifiedInvoiceAttachmentPath(Dictionary<string, object> request)
+    {
+        if (GetString(request,"environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        string path=GetString(request,"path"); ValidateInvoiceFile(path); path=Path.GetFullPath(path);
+        string fingerprint; using(var sha=System.Security.Cryptography.SHA256.Create()) using(var stream=File.OpenRead(path)) fingerprint=BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        if (!string.Equals(fingerprint,GetString(request,"fingerprint"),StringComparison.Ordinal)) throw new InvalidDataException("PDF alterado desde a analise. Nao anexado.");
+        return path;
+    }
+    private static Dictionary<string, object> PrepareInvoiceAttachment(Dictionary<string, object> request)
+    {
+        VerifiedInvoiceAttachmentPath(request);
+        IntPtr hwnd=GetForegroundWindow();
+        if (!EdgeForeground(hwnd,false)) throw new InvalidOperationException("Mantenha o Protheus em primeiro plano antes de anexar.");
+        IntPtr owner=hwnd;
+        return new Dictionary<string, object>{{"ok",true},{"owner",owner.ToInt64().ToString(CultureInfo.InvariantCulture)}};
+    }
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd,uint command);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr hwnd);
+    private delegate bool InvoiceEnumWindow(IntPtr hwnd,IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr hwnd,InvoiceEnumWindow callback,IntPtr data);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageTimeoutW")]
+    private static extern IntPtr InvoiceMessageText(IntPtr hwnd,uint msg,IntPtr wParam,string lParam,uint flags,uint timeout,out IntPtr result);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageTimeoutW")]
+    private static extern IntPtr InvoiceMessageRead(IntPtr hwnd,uint msg,IntPtr wParam,StringBuilder lParam,uint flags,uint timeout,out IntPtr result);
+    [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
+    private static extern IntPtr InvoiceMessage(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam,uint flags,uint timeout,out IntPtr result);
+    private static string InvoiceWindowClass(IntPtr hwnd){var b=new StringBuilder(256);GetClassName(hwnd,b,b.Capacity);return b.ToString();}
+    private static string InvoiceWindowTitle(IntPtr hwnd){var b=new StringBuilder(512);GetWindowText(hwnd,b,b.Capacity);return b.ToString();}
+    private static bool InvoiceOwnedBy(IntPtr hwnd,IntPtr owner){
+        if(GetAncestor(hwnd,3)==owner||GetAncestor(hwnd,2)==owner)return true;
+        for(int i=0;i<16&&hwnd!=IntPtr.Zero;i++){hwnd=GetWindow(hwnd,4);if(hwnd==owner)return true;}return false;
+    }
+    private static bool IsInvoiceOpenDialog(IntPtr hwnd,IntPtr owner)
+    {
+        if(hwnd==IntPtr.Zero||owner==IntPtr.Zero||hwnd==owner||!IsWindow(owner)||!InvoiceOwnedBy(hwnd,owner))return false;
+        uint pid,ownerPid;GetWindowThreadProcessId(hwnd,out pid);GetWindowThreadProcessId(owner,out ownerPid);
+        if(pid==0||ownerPid==0)return false;
+        // Alguns seletores do WebApp usam um processo separado. Exige a cadeia de proprietarios exata.
+        if(pid!=ownerPid){try{string proc=System.Diagnostics.Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant();if(proc!="msedge"&&proc!="msedgewebview2"&&proc!="chrome"&&proc!="explorer")return false;}catch{return false;}}
+        string title=InvoiceWindowTitle(hwnd).Trim();
+        return InvoiceWindowClass(hwnd)=="#32770"&&(string.Equals(title,"Abrir",StringComparison.OrdinalIgnoreCase)||string.Equals(title,"Open",StringComparison.OrdinalIgnoreCase));
+    }
+    private static void GuardInvoicePicker(IntPtr hwnd,IntPtr owner){if(GetForegroundWindow()!=hwnd||!IsInvoiceOpenDialog(hwnd,owner))throw new InvalidOperationException("Seletor Abrir perdeu o foco ou a origem.");}
+    private static IntPtr[] InvoicePickerChildren(IntPtr hwnd){var list=new List<IntPtr>();EnumChildWindows(hwnd,delegate(IntPtr child,IntPtr unused){if(IsWindowVisible(child)&&IsWindowEnabled(child))list.Add(child);return true;},IntPtr.Zero);return list.ToArray();}
+    private static bool InvoiceChildOf(IntPtr hwnd,IntPtr parent){return GetAncestor(hwnd,2)==parent||GetAncestor(hwnd,1)==parent||InvoiceParentChain(hwnd,parent);}
+    private static bool InvoiceParentChain(IntPtr hwnd,IntPtr parent){for(int i=0;i<16&&hwnd!=IntPtr.Zero;i++){hwnd=GetAncestor(hwnd,1);if(hwnd==parent)return true;}return false;}
+    private static string InvoiceReadEdit(IntPtr hwnd){var b=new StringBuilder(32768);IntPtr result;return InvoiceMessageRead(hwnd,0x000D,new IntPtr(b.Capacity),b,2,1000,out result)!=IntPtr.Zero?b.ToString():null;}
+    private static IntPtr InvoiceFindNativeFileEdit(IntPtr[] children){
+        var combos=children.Where(h=>GetDlgCtrlID(h)==1148).ToArray();
+        var edits=children.Where(h=>string.Equals(InvoiceWindowClass(h),"Edit",StringComparison.OrdinalIgnoreCase)).ToArray();
+        var named=edits.Where(h=>combos.Any(c=>InvoiceChildOf(h,c))).ToArray();if(named.Length==1)return named[0];if(named.Length>1)return IntPtr.Zero;
+        named=edits.Where(h=>GetDlgCtrlID(h)==1152).ToArray();return named.Length==1?named[0]:IntPtr.Zero;
+    }
+    private static bool InvoiceFileNameLabel(string name){name=(name??"").Trim().TrimEnd(':').Trim();return string.Equals(name,"Nome",StringComparison.OrdinalIgnoreCase)||string.Equals(name,"Nome do arquivo",StringComparison.OrdinalIgnoreCase)||string.Equals(name,"File name",StringComparison.OrdinalIgnoreCase);}
+    private static bool InvoiceOpenLabel(string name){name=(name??"").Replace("&","").Trim();return string.Equals(name,"Abrir",StringComparison.OrdinalIgnoreCase)||string.Equals(name,"Open",StringComparison.OrdinalIgnoreCase);}
+    private static Dictionary<string, object> SelectInvoiceAttachment(Dictionary<string, object> request)
+    {
+        string path=VerifiedInvoiceAttachmentPath(request);long ownerValue;
+        if(!long.TryParse(GetString(request,"owner"),NumberStyles.Integer,CultureInfo.InvariantCulture,out ownerValue)||ownerValue<=0)throw new InvalidOperationException("Janela de origem nao confirmada.");
+        IntPtr owner=new IntPtr(ownerValue);IntPtr hwnd=IntPtr.Zero;
+        var timer=Stopwatch.StartNew();
+        while(timer.ElapsedMilliseconds<18000){hwnd=GetForegroundWindow();if(IsInvoiceOpenDialog(hwnd,owner))break;Thread.Sleep(250);}
+        if(!IsInvoiceOpenDialog(hwnd,owner))throw new InvalidOperationException("Janela Abrir nao localizada. Classe: "+InvoiceWindowClass(hwnd)+"; origem vinculada: "+InvoiceOwnedBy(hwnd,owner));
+        string method="Win32";bool submitted=false;
+        for(int attempt=0;attempt<3&&!submitted;attempt++){
+            GuardInvoicePicker(hwnd,owner);
+            var children=InvoicePickerChildren(hwnd);IntPtr edit=InvoiceFindNativeFileEdit(children);
+            var buttons=children.Where(h=>GetDlgCtrlID(h)==1&&InvoiceWindowClass(h)=="Button"&&InvoiceOpenLabel(InvoiceReadEdit(h))).ToArray();
+            IntPtr result;
+            if(edit!=IntPtr.Zero&&buttons.Length==1){
+                InvoiceMessageText(edit,0x000C,IntPtr.Zero,path,2,1500,out result);Thread.Sleep(350);
+                GuardInvoicePicker(hwnd,owner);
+                if(InvoiceReadEdit(edit)==path&&IsWindowEnabled(buttons[0])&&IsWindowVisible(buttons[0])){
+                    // Um unico comando no botao IDOK do dialogo verificado; nunca enviar teclas globais.
+                    submitted=true;InvoiceMessage(buttons[0],0x00F5,IntPtr.Zero,IntPtr.Zero,2,3000,out result);break;
+                }
+            }
+            method="UI Automation";
+            var dialog=UiaFromHandle(hwnd);var edits=ElementsByType(dialog,"Edit");
+            var names=edits.Where(e=>AccessibleId(e)=="1152"||InvoiceFileNameLabel(AccessibleName(e))).ToArray();
+            if(names.Length!=1)names=edits.Where(e=>AccessibleId(e)=="1001"&&InvoiceFileNameLabel(AccessibleName(e))).ToArray();
+            var opens=ElementsByType(dialog,"Button").Where(e=>InvoiceOpenLabel(AccessibleName(e))).ToArray();
+            if(opens.Length>1){var exact=opens.Where(e=>AccessibleId(e)=="1").ToArray();if(exact.Length==1)opens=exact;}
+            if(names.Length==1&&opens.Length==1){
+                SetUiaValue(names[0],path);Thread.Sleep(350);GuardInvoicePicker(hwnd,owner);
+                if(string.Equals(AccessibleValue(names[0]),path,StringComparison.OrdinalIgnoreCase)){
+                    submitted=true;if(!InvokeUia(opens[0]))throw new InvalidOperationException("Abrir nao confirmou o acionamento; confira o seletor sem repetir o documento.");break;
+                }
+            }
+            Thread.Sleep(450);method="Win32";
+        }
+        if(!submitted)throw new InvalidOperationException("Campo Nome ou botao Abrir nao confirmado por Win32/UI Automation; selecione o PDF manualmente.");
+        timer.Restart();while(timer.ElapsedMilliseconds<15000&&IsWindow(hwnd)&&IsWindowVisible(hwnd))Thread.Sleep(200);
+        if(IsWindow(hwnd)&&IsWindowVisible(hwnd))throw new InvalidOperationException("Janela Abrir continua aberta apos o comando; confira manualmente.");
+        return new Dictionary<string, object>{{"ok",true},{"fileName",Path.GetFileName(path)},{"method",method}};
     }
 
     private static bool IsEdgePrintPreview(object root)

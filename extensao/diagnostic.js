@@ -448,3 +448,31 @@
     pruneRoutineLogs
   };
 });
+
+
+// Isola o teclado dos campos de notas do capturador global de teclas do WebApp.
+// Instalado no document_start; nao cancela a edicao nativa do navegador.
+(function installInvoiceEditorKeyboard() {
+  if (typeof window === 'undefined' || window.top !== window || window.__PosInvoiceEditorKeyboard) return;
+  const editableTypes = new Set(['text', 'search', 'tel', 'url', 'email', 'password']);
+  const isolate = (event) => {
+    if (event.key === 'F11' || event.code === 'F11') return; // parada de emergencia
+    const target = event.composedPath()[0];
+    if (!target || !target.closest || !target.closest('[data-positiva-invoice-editor]')) return;
+    if (target.disabled || target.readOnly || !(target.tagName === 'TEXTAREA' ||
+        (target.tagName === 'INPUT' && editableTypes.has(target.type)))) return;
+    // Nao usar preventDefault: Backspace, selecao, Delete, Ctrl+A/Z e IME
+    // continuam a ser tratados pelo navegador, inclusive os eventos input.
+    event.stopImmediatePropagation();
+    // Em abas antigas, a reinjecao pode ocorrer depois de um listener do ERP.
+    // Se ele ja cancelou Backspace, restaura a edicao nativa (com undo).
+    if (event.type === 'keydown' && event.key === 'Backspace' && event.defaultPrevented &&
+        event.isTrusted && !event.isComposing && !event.ctrlKey && !event.altKey && !event.metaKey &&
+        target.ownerDocument.activeElement === target) {
+      try { target.ownerDocument.execCommand('delete', false, null); } catch (_) {}
+    }
+  };
+  for (const type of ['keydown','keypress','keyup','beforeinput','copy','cut','paste'])
+    window.addEventListener(type, isolate, true);
+  window.__PosInvoiceEditorKeyboard = true;
+})();

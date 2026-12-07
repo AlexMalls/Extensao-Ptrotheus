@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Positiva - Automacao Protheus",
-  "version": "5.20.12",
+  "version": "6.2.26",
   "description": "Automação do Protheus por ambiente, com rotinas financeiras e Gravador Geral para mapear fluxos manuais.",
   "permissions": [
     "scripting",
@@ -24,7 +24,16 @@
         "https://erp-corretora.positiva.com.br/*"
       ],
       "js": [
-        "diagnostic.js",
+        "diagnostic.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://erp.positiva.com.br/*",
+        "https://erp-corretora.positiva.com.br/*"
+      ],
+      "js": [
         "automation.js",
         "content.js"
       ],
@@ -44,6 +53,14 @@
       "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "cancel-protheus": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+9"
+      },
+      "description": "Cancelar rotina Protheus"
     }
   }
 }
