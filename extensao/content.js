@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '6.2.26';
+  const EXTENSION_VERSION = '6.3.2';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -356,10 +356,11 @@
       };
       native.ownerDocument.addEventListener('keydown', capture, true);
       events = { blocked: () => blocked, release: () => native.ownerDocument.removeEventListener('keydown', capture, true) };
-    } else if (options?.invoiceEntryF6 === true) {
-      const initial=api.invoiceEntryF6State(native);
-      if(!protectInput||!initial.ok)throw Error('NF COR: alvo F6 inválido: '+initial.reason);
-      let blocked=false;const capture=e=>{if(e.key!=='F6')return;const state=api.invoiceEntryF6State(native);if(state.ok&&state.active===e.composedPath()[0])return;blocked=true;e.preventDefault();e.stopImmediatePropagation();};native.ownerDocument.addEventListener('keydown',capture,true);events={blocked:()=>blocked,release:()=>native.ownerDocument.removeEventListener('keydown',capture,true)};
+    } else if (options?.invoiceEntryF6 === true||options?.invoicePurchaseAppend) {
+      const purchaseItem=options?.invoicePurchaseAppend||null,key=purchaseItem?'ArrowDown':'F6';
+      const initial=api.invoiceEntryF6State(native,purchaseItem);
+      if(!protectInput||!initial.ok)throw Error('NF: alvo F6 inválido: '+initial.reason);
+      let blocked=false;const capture=e=>{if(e.key!==key)return;const state=api.invoiceEntryF6State(native,purchaseItem);if(state.ok&&state.active===e.composedPath()[0])return;blocked=true;e.preventDefault();e.stopImmediatePropagation();};native.ownerDocument.addEventListener('keydown',capture,true);events={blocked:()=>blocked,release:()=>native.ownerDocument.removeEventListener('keydown',capture,true)};
     } else if (protectInput) events = api.armIssInputEventGuard(element);
     native.setAttribute(attr, token);
     const signal=runningController?.signal;
@@ -380,7 +381,7 @@
         ensureVisible: !(options && options.noScroll),
         monthlyLightLookup: monthlyLightLookup,
         settlementGridRow: options?.settlementGridRow || null,
-        gridNavigation, invoiceEntryF6: options?.invoiceEntryF6 === true
+        gridNavigation, invoiceEntryF6: options?.invoiceEntryF6 === true, invoicePurchaseAppend:options?.invoicePurchaseAppend||null
       },
       release() {
         signal?.removeEventListener('abort',revoke);
@@ -425,6 +426,8 @@
         });
       });
       diagnosticLogger.log('TRUSTED_CLICK', 'Resultado do clique confiável via Edge/CDP.', response);
+      // target-moved ocorre antes de mousePressed no worker. Outros erros podem ter entregue o clique.
+      if(response?.ok===false&&response.error==='ISS_INPUT_GUARD: target-moved')options?.onPreDispatchBlocked?.();
       return !!(response && response.ok === true);
     } catch (error) {
       diagnosticLogger.log('TRUSTED_CLICK_FAIL', 'Falha ao executar clique confiável via Edge/CDP.', { message: String(error && error.message || error) });
@@ -3066,7 +3069,7 @@
       finally { lastCompleted = Date.now(); }
     };
     return {
-      click: (target, options) => run(() => sendTrustedClick(target, { issGuard: true, noScroll: options?.noScroll === true, settlementGridRow: options?.settlementGridRow })),
+      click: (target, options) => run(() => sendTrustedClick(target, { issGuard: true, noScroll: options?.noScroll === true, settlementGridRow: options?.settlementGridRow, onPreDispatchBlocked:options?.onPreDispatchBlocked })),
       hover: (target) => run(() => sendTrustedHover(target)),
       doubleClick: (target, options) => run(() => sendTrustedDoubleClick(target,{issGuard:true,noScroll:options?.noScroll===true})),
       text: (value, control) => run(() => sendTrustedText(value, control)),
@@ -5731,8 +5734,8 @@
   const INVOICE_DELAY_KEY = 'invoiceCorStepDelayMs';
 
   const INVOICE_SUPPLIER_KEY='invoiceCorSupplierCorrelationsV1';
-  const INVOICE_SPECIES_KEY='invoiceCorSupplierSpeciesV1';
-  const INVOICE_ENTRY_DEFAULTS_KEY='invoiceCorSupplierEntryDefaultsV1';
+  const INVOICE_SPECIES_KEY=protheusEnvironment==='administradora'?'invoiceAdmSupplierSpeciesV1':'invoiceCorSupplierSpeciesV1';
+  const INVOICE_ENTRY_DEFAULTS_KEY=protheusEnvironment==='administradora'?'invoiceAdmSupplierEntryDefaultsV1':'invoiceCorSupplierEntryDefaultsV1';
   const invoiceEntryTypeValid=v=>/^\d{3}$/.test(String(v||''));
   const invoiceNatureValid=v=>/^\d{1,10}$/.test(String(v||''));
   const invoicePaymentTypeValid=v=>v==='01'||v==='03';
@@ -5742,6 +5745,7 @@
   const INVOICE_NATURE_IMPORT={"000018|01":"21005","000019|01":"20805","000029|01":"20806","000057|01":"20801","000112|01":"20806","000164|01":"20401","000235|01":"20805","000370|01":"20827","000387|01":"20607","000396|01":"20107","000417|01":"20202","000444|01":"20802","000452|01":"20107","000495|01":"20905","000506|01":"20805","000510|01":"20110","000516|01":"20106","000571|01":"20805","000587|01":"40218","000588|01":"20102","000610|01":"20110","000642|01":"200001","000663|01":"20107","000664|01":"20107","000667|01":"20109","000678|01":"20801","000681|01":"20101","000690|01":"20702","000703|01":"20809","000710|01":"20827","000812|01":"20605","000817|01":"40201","000889|01":"20107","000918|01":"40218","000966|01":"20824","000967|01":"40219","001007|01":"20811","001102|01":"20109","001129|01":"20104","001137|01":"20902","001151|01":"20809","001165|01":"20902","001243|01":"20107","002014|01":"20607","002085|01":"20805","002098|01":"20828","002115|01":"20805","002145|01":"2000001","002161|01":"20607","002184|01":"20107","002264|01":"20801","002265|01":"20801","002288|01":"40219","002326|01":"21011","002331|01":"20828","002334|01":"20811","002423|01":"1","002432|01":"20811","002433|01":"20816","002434|01":"20703","002435|01":"20905","002436|01":"20807","002443|01":"200001","002449|01":"20905","002458|01":"20703","002461|01":"20807","002464|01":"20807","002465|01":"20706","002466|01":"200001","002467|01":"20812","002486|01":"20816","002488|01":"20816"};
   let invoiceNatureImportPending=null;
   async function invoiceNatureImportOnce(){
+    if(protheusEnvironment!=='corretora')return;
     if(invoiceNatureImportPending)return invoiceNatureImportPending;
     const run=async()=>{
       const data=await chrome.storage.local.get([INVOICE_ENTRY_DEFAULTS_KEY,INVOICE_NATURE_IMPORT_KEY]);
@@ -5780,7 +5784,7 @@
   const invoiceSupplierByKey=new Map(INVOICE_SUPPLIERS.map(s=>[s.key,s]));
   function invoiceSupplierFold(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();}
   function invoiceSupplierCnpj(v){const d=String(v||'').replace(/\D/g,'');if(!/^\d{14}$/.test(d)||/^(\d)\1+$/.test(d))return '';for(const n of [12,13]){let sum=0,w=n-7;for(let i=0;i<n;i++){sum+=+d[i]*w;w=w===2?9:w-1;}const k=sum%11<2?0:11-sum%11;if(+d[n]!==k)return '';}return d;}
-  const INVOICE_COMMISSION_KEY='positivaInvoiceCommissionBySupplierV1';
+  const INVOICE_COMMISSION_KEY=protheusEnvironment==='administradora'?'positivaInvoiceAdmCommissionBySupplierV1':'positivaInvoiceCommissionBySupplierV1';
   async function invoiceCommissionLoad(){const data=await chrome.storage.local.get(INVOICE_COMMISSION_KEY);return Object.fromEntries(Object.entries(data[INVOICE_COMMISSION_KEY]||{}).filter(([k,v])=>invoiceSupplierByKey.has(k)&&v===true));}
   async function invoiceCommissionSave(key,value){if(!invoiceSupplierByKey.has(key)||typeof value!=='boolean')throw Error('Fornecedor de comissão inválido.');const latest=await invoiceCommissionLoad();if(value)latest[key]=true;else delete latest[key];await chrome.storage.local.set({[INVOICE_COMMISSION_KEY]:latest});if(((await invoiceCommissionLoad())[key]===true)!==value)throw Error('Preferência de comissão não confirmada.');return latest;}
   function invoiceAnalysisSupplier(analysis,correlations){const f=analysis.fields,get=k=>f[k]??f.suggestions?.[k]?.value??'';return invoiceSupplierMatch(get('issuer'),get('issuerCnpj'),correlations);}
@@ -5788,18 +5792,30 @@
   async function invoiceSupplierLoad(){const data=await chrome.storage.local.get(INVOICE_SUPPLIER_KEY);const raw=data[INVOICE_SUPPLIER_KEY]||{};return Object.fromEntries(Object.entries(raw).filter(([cnpj,m])=>invoiceSupplierCnpj(cnpj)===cnpj&&m&&invoiceSupplierByKey.has(m.key)&&typeof m.invoiceName==='string'));}
   function invoiceSupplierMatch(name,cnpj,correlations){const id=invoiceSupplierCnpj(cnpj);const saved=id&&correlations[id];if(saved&&invoiceSupplierByKey.has(saved.key))return {key:saved.key,reason:'Correlação por CNPJ',inferred:false};const n=invoiceSupplierFold(name);if(n.length<4)return {key:'',reason:'Selecione o fornecedor.',inferred:true};const exact=INVOICE_SUPPLIERS.filter(s=>invoiceSupplierFold(s.name)===n);if(exact.length===1)return {key:exact[0].key,reason:'Nome correspondente — confirme o cadastro.',inferred:true};if(exact.length>1)return {key:'',reason:'Mais de um cadastro com esse nome — escolha a loja.',inferred:true};const partial=INVOICE_SUPPLIERS.filter(s=>{const k=invoiceSupplierFold(s.name);return Math.min(k.length,n.length)>=20&&(n.startsWith(k)||k.startsWith(n));});if(partial.length===1)return {key:partial[0].key,reason:'Nome parcialmente correspondente — confira.',inferred:true};return {key:'',reason:partial.length?'Correspondência ambígua — escolha na lista.':'Nome não localizado — escolha na lista.',inferred:true};}
   async function invoiceSupplierSave(fields,previous){const cnpj=invoiceSupplierCnpj(fields.issuerCnpj),s=invoiceSupplierByKey.get(fields.supplierKey);if(!cnpj||!s||!invoiceSpeciesValid(fields.species)||!invoiceEntryTypeValid(fields.entryType)||!invoiceNatureValid(fields.nature)||!invoiceReviewDate(fields.dueDate))throw new Error('CNPJ, fornecedor ou espécie inválida.');const current=await invoiceSupplierLoad();if(current[cnpj]?.key!==previous?.[cnpj]?.key&&current[cnpj]?.key!==s.key)throw new Error('Correlação alterada em outra aba. Reabra a rotina para conferir.');current[cnpj]={key:s.key,invoiceName:fields.issuer.trim(),cnpj};const species=await invoiceSpeciesLoad();species[s.key]=fields.species;await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:current,[INVOICE_SPECIES_KEY]:species});const readback=await invoiceSupplierLoad();if(readback[cnpj]?.key!==s.key||readback[cnpj]?.invoiceName!==fields.issuer.trim()||(await invoiceSpeciesLoad())[s.key]!==fields.species)throw new Error('Não foi possível confirmar a gravação da correlação.');await invoiceEntryDefaultsSave(s.key,{entryType:fields.entryType,nature:fields.nature,paymentType:fields.paymentType||''});return s;}
-  async function showInvoiceSupplierSettings(){const {backdrop,card,subtitle}=invoiceModal('Configurações — fornecedores COR','Cadastro original do Protheus e correlações confirmadas neste navegador.');backdrop.id='positiva-invoice-supplier-settings';Object.assign(card.style,{width:'min(1250px,94vw)',height:'min(82vh,850px)',display:'flex',flexDirection:'column',overflow:'hidden'});const search=document.createElement('input');search.placeholder='Pesquisar código, nome, loja ou CNPJ';search.setAttribute('aria-label','Pesquisar fornecedores');Object.assign(search.style,{padding:'9px',border:'1px solid #bfcfd7',borderRadius:'6px',marginBottom:'10px'});const wrap=document.createElement('div');Object.assign(wrap.style,{overflow:'auto',flex:'1',minHeight:'0',border:'1px solid #d8e1e6',borderRadius:'8px'});const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});const thead=table.createTHead(),h=thead.insertRow();for(const t of ['Número do fornecedor','Nome','Correlação','Espécie padrão','Tipo Entrada','Natureza','Tipo Pagto','Nota de comissão']){const cell=document.createElement('th');cell.textContent=t;Object.assign(cell.style,{position:'sticky',top:'0',background:'#e8f1f5',textAlign:'left',padding:'9px',zIndex:'1'});h.append(cell);}const body=table.createTBody();wrap.append(table);const close=invoiceButton('Fechar',false);close.style.alignSelf='flex-end';close.style.marginTop='10px';card.append(search,wrap,close);close.onclick=()=>backdrop.remove();let data={},species={},entryDefaults={},commissions={};try{data=await invoiceSupplierLoad();species=await invoiceSpeciesLoad();entryDefaults=await invoiceEntryDefaultsLoad();commissions=await invoiceCommissionLoad();}catch(e){subtitle.textContent='Falha ao ler correlações: '+String(e.message||e);}
+  async function showInvoiceSupplierSettings(){const {backdrop,card,subtitle}=invoiceModal('Configurações — fornecedores '+invoiceCompanyCode(),'Cadastro original do Protheus e correlações confirmadas neste navegador.');backdrop.id='positiva-invoice-supplier-settings';Object.assign(card.style,{width:'min(1250px,94vw)',height:'min(82vh,850px)',display:'flex',flexDirection:'column',overflow:'hidden'});const search=document.createElement('input');search.placeholder='Pesquisar código, nome, loja ou CNPJ';search.setAttribute('aria-label','Pesquisar fornecedores');Object.assign(search.style,{padding:'9px',border:'1px solid #bfcfd7',borderRadius:'6px',marginBottom:'10px'});const wrap=document.createElement('div');Object.assign(wrap.style,{overflow:'auto',flex:'1',minHeight:'0',border:'1px solid #d8e1e6',borderRadius:'8px'});const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});const thead=table.createTHead(),h=thead.insertRow();for(const t of ['Número do fornecedor','Nome','Correlação','Espécie padrão','Tipo Entrada','Natureza','Tipo Pagto','Nota de comissão']){const cell=document.createElement('th');cell.textContent=t;Object.assign(cell.style,{position:'sticky',top:'0',background:'#e8f1f5',textAlign:'left',padding:'9px',zIndex:'1'});h.append(cell);}const body=table.createTBody();wrap.append(table);const close=invoiceButton('Fechar',false);close.style.alignSelf='flex-end';close.style.marginTop='10px';card.append(search,wrap,close);close.onclick=()=>backdrop.remove();let data={},species={},entryDefaults={},commissions={};try{data=await invoiceSupplierLoad();species=await invoiceSpeciesLoad();entryDefaults=await invoiceEntryDefaultsLoad();commissions=await invoiceCommissionLoad();}catch(e){subtitle.textContent='Falha ao ler correlações: '+String(e.message||e);}
     function render(){const q=invoiceSupplierFold(search.value),digits=search.value.replace(/\D/g,'');const groups=new Map();for(const [cnpj,m] of Object.entries(data)){if(!groups.has(m.key))groups.set(m.key,[]);groups.get(m.key).push([cnpj,m]);}const fragment=document.createDocumentFragment();let count=0;for(const s of INVOICE_SUPPLIERS){const linked=groups.get(s.key)||[];if(q&&!invoiceSupplierFold(s.code+' '+s.store+' '+s.name+' '+linked.map(([id,m])=>id+' '+m.invoiceName).join(' ')).includes(q)&&!(digits.length>=5&&linked.some(([id])=>id.includes(digits))))continue;count++;const tr=document.createElement('tr');for(const t of [s.code+' · loja '+s.store,s.name]){const td=tr.insertCell();td.textContent=t;td.style.padding='7px 9px';td.style.borderBottom='1px solid #e5ebef';}const td=tr.insertCell();Object.assign(td.style,{padding:'7px 9px',borderBottom:'1px solid #e5ebef'});if(!linked.length)td.textContent='—';for(const [id,m] of linked){const row=document.createElement('div');row.textContent=m.invoiceName+' · '+id.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')+' ';const del=invoiceButton('Remover',false);Object.assign(del.style,{height:'24px',minWidth:'0',padding:'0 7px',fontSize:'10px'});del.onclick=async()=>{if(!window.confirm('Remover esta correlação?'))return;del.disabled=true;try{const latest=await invoiceSupplierLoad();if(latest[id]?.key!==s.key)throw new Error('Correlação alterada em outra aba.');delete latest[id];await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:latest});data=await invoiceSupplierLoad();render();}catch(e){subtitle.textContent=String(e.message||e);del.disabled=false;}};row.append(del);td.append(row);}const speciesCell=tr.insertCell();Object.assign(speciesCell.style,{padding:'7px 9px',borderBottom:'1px solid #e5ebef'});const select=document.createElement('select');select.setAttribute('aria-label','Espécie padrão '+s.code+' loja '+s.store);for(const [v,t] of [['','Sem padrão'],['REC','REC — Recibo'],['NFS','NFS — Nota']]){const o=document.createElement('option');o.value=v;o.textContent=t;if(!v)o.disabled=true;select.append(o);}select.value=species[s.key]||'';select.onchange=async()=>{select.disabled=true;try{await invoiceSpeciesSave(s.key,select.value);species=await invoiceSpeciesLoad();}catch(e){subtitle.textContent=String(e.message||e);select.value=species[s.key]||'';}finally{select.disabled=false;}};speciesCell.append(select);for(const [key,label,max,valid] of [['entryType','Tipo Entrada',3,invoiceEntryTypeValid],['nature','Natureza',10,invoiceNatureValid]]){const td=tr.insertCell();td.style.padding='7px 9px';td.style.borderBottom='1px solid #e5ebef';const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.maxLength=max;input.style.width=key==='entryType'?'64px':'100px';input.placeholder=key==='entryType'?'003':'Sem padrão';input.setAttribute('aria-label',label+' '+s.code+' loja '+s.store);input.value=entryDefaults[s.key]?.[key]||'';input.onchange=async()=>{const v=input.value.trim();if(v&&!valid(v)){subtitle.textContent='Código inválido: '+label;input.value=entryDefaults[s.key]?.[key]||'';return;}input.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{[key]:v});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);input.value=entryDefaults[s.key]?.[key]||'';}finally{input.disabled=false;}};td.append(input);}const paymentCell=tr.insertCell();paymentCell.style.cssText='padding:7px 9px;border-bottom:1px solid #e5ebef';const paymentSelect=invoicePaymentSelect(document.createElement('select'));paymentSelect.style.maxWidth='155px';paymentSelect.setAttribute('aria-label','Tipo Pagto '+s.code+' loja '+s.store);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';paymentSelect.onchange=async()=>{paymentSelect.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{paymentType:paymentSelect.value});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';}finally{paymentSelect.disabled=false;}};paymentCell.append(paymentSelect);const commissionCell=tr.insertCell();commissionCell.style.cssText='padding:7px 9px;border-bottom:1px solid #e5ebef;text-align:center';const commission=document.createElement('input');commission.type='checkbox';commission.checked=commissions[s.key]===true;commission.setAttribute('aria-label','Nota de comissão '+s.code+' loja '+s.store);commission.style.accentColor='#0079b8';commission.onchange=async()=>{commission.disabled=true;try{commissions=await invoiceCommissionSave(s.key,commission.checked);}catch(e){subtitle.textContent=String(e.message||e);commission.checked=commissions[s.key]===true;}finally{commission.disabled=false;}};commissionCell.append(commission);fragment.append(tr);}body.replaceChildren(fragment);subtitle.textContent=count+' de '+INVOICE_SUPPLIERS.length+' cadastros · '+Object.keys(data).length+' correlações salvas localmente.';}
     search.addEventListener('input',render);render();}
 
+  const invoiceCompanyCode=()=>protheusEnvironment==='administradora'?'ADM':protheusEnvironment==='corretora'?'COR':'';
+  const invoiceCompanyName=()=>invoiceCompanyCode()==='ADM'?'Administradora':invoiceCompanyCode()==='COR'?'Corretora':'';
+  const invoiceCompanyId=()=>invoiceCompanyCode()==='ADM'?'25006061000197':invoiceCompanyCode()==='COR'?'28929873000100':'';
+  function invoiceCompanyMismatch(fields){
+    const current=invoiceCompanyCode(),other=current==='ADM'?'COR':'ADM';
+    if(!current)return 'Ambiente da Positiva não confirmado. Lançamento bloqueado.';
+    const id=other==='ADM'?'25006061000197':'28929873000100',name=other==='ADM'?'Administradora':'Corretora';
+    const read=k=>[fields?.[k],fields?.suggestions?.[k]?.value];
+    if(read('environment').includes(other)||read('recipientCnpj').some(v=>String(v||'').replace(/\D/g,'')===id)||read('recipient').some(v=>new RegExp('positiva.*'+name,'i').test(String(v||''))))return 'Documento identificado como '+name+' ('+other+'). Lançamento bloqueado na '+invoiceCompanyName()+'.';
+    return '';
+  }
   function invoiceEnvironmentConfirmed() {
-    return protheusEnvironment === 'corretora' && window.location.hostname === 'erp-corretora.positiva.com.br' &&
-      api.resolveProtheusEnvironment(window.location.hostname, document.body.innerText || '') === 'corretora';
+    const host=invoiceCompanyCode()==='ADM'?'erp.positiva.com.br':invoiceCompanyCode()==='COR'?'erp-corretora.positiva.com.br':'';
+    return !!host && window.location.hostname===host &&
+      api.resolveProtheusEnvironment(window.location.hostname, document.body.innerText || '')===protheusEnvironment;
   }
   function callInvoiceNative(action, path, fingerprint, pageIndex) {
     return new Promise((resolve, reject) => {
       try {
-        chrome.runtime.sendMessage({type:'pos-protheus-invoice-cor',action,path,fingerprint,pageIndex}, result => {
+        chrome.runtime.sendMessage({type:'pos-protheus-invoice-cor',environment:protheusEnvironment,action,path,fingerprint,pageIndex}, result => {
           const err = chrome.runtime.lastError;
           if (err || !result || result.ok !== true) reject(new Error(String(err?.message || result?.error || 'Helper de notas indisponível.')));
           else resolve(result);
@@ -5863,7 +5879,7 @@
     try { const stored=await chrome.storage.local.get(INVOICE_DELAY_KEY);initial=api.normalizeSoomarStepDelayMs(stored[INVOICE_DELAY_KEY]??200); } catch(_){}
     if(document.getElementById(RUN_OPTIONS_ID))return null;
     return new Promise(resolve=>{
-      const {backdrop,card}=invoiceModal('Lançamento de Notas — Corretora','Configure a execução e selecione uma nota fiscal em PDF.');
+      const {backdrop,card}=invoiceModal('Lançamento de Notas — '+invoiceCompanyName(),'Configure a execução e selecione um ou mais PDFs (até 20).');
       Object.assign(card.style,{width:'min(660px,92vw)',maxHeight:'calc(100vh - 48px)',overflowY:'auto'});
       const delayBox=document.createElement('div');Object.assign(delayBox.style,{padding:'12px',border:'1px solid #d8e1e6',borderRadius:'10px',background:'#f8fbfd',marginBottom:'14px'});
       const header=document.createElement('div');Object.assign(header.style,{display:'flex',justifyContent:'space-between',fontSize:'13px',fontWeight:'700',marginBottom:'8px'});
@@ -5874,27 +5890,27 @@
       const skipLabel=document.createElement('label');Object.assign(skipLabel.style,{display:'flex',alignItems:'center',gap:'8px',fontSize:'12px',color:'#203844',margin:'0 0 14px',cursor:'pointer'});
       const skipPurchase=document.createElement('input');skipPurchase.type='checkbox';skipPurchase.checked=false;skipPurchase.setAttribute('aria-label','Pular etapa de pedido de compra');skipLabel.append(skipPurchase,document.createTextNode('Pular pedido de compra (já realizado) e abrir Documento de Entrada'));card.append(skipLabel);
       const confirmations=invoiceConfirmationControls(card,()=>refreshStart());
-      const fileLabel=document.createElement('label');fileLabel.textContent='Arquivo da nota fiscal (obrigatório)';Object.assign(fileLabel.style,{fontSize:'13px',fontWeight:'700',display:'block',marginBottom:'7px'});card.append(fileLabel);
+      const fileLabel=document.createElement('label');fileLabel.textContent='Arquivos das notas fiscais (obrigatório)';Object.assign(fileLabel.style,{fontSize:'13px',fontWeight:'700',display:'block',marginBottom:'7px'});card.append(fileLabel);
       const row=document.createElement('div');Object.assign(row.style,{display:'flex',gap:'8px',alignItems:'center'});
-      const pathBox=document.createElement('input');pathBox.type='text';pathBox.readOnly=true;pathBox.placeholder='Selecione um arquivo PDF';pathBox.setAttribute('aria-label','Caminho do arquivo PDF');Object.assign(pathBox.style,{flex:'1',minWidth:'0',height:'34px',boxSizing:'border-box',border:'1px solid #cbd6dc',borderRadius:'7px',padding:'0 9px',fontSize:'12px',background:'#f8fbfd',color:'#203844'});
+      const pathBox=document.createElement('input');pathBox.type='text';pathBox.readOnly=true;pathBox.placeholder='Selecione um ou mais PDFs';pathBox.setAttribute('aria-label','Caminho do arquivo PDF');Object.assign(pathBox.style,{flex:'1',minWidth:'0',height:'34px',boxSizing:'border-box',border:'1px solid #cbd6dc',borderRadius:'7px',padding:'0 9px',fontSize:'12px',background:'#f8fbfd',color:'#203844'});
       const choose=invoiceButton('Selecionar…',false);row.append(pathBox,choose);card.append(row);
       const fileName=document.createElement('div');Object.assign(fileName.style,{fontSize:'10px',color:'#21834a',marginTop:'5px',minHeight:'13px',overflowWrap:'anywhere'});fileName.setAttribute('aria-live','polite');card.append(fileName);
       const errorText=document.createElement('div');Object.assign(errorText.style,{fontSize:'11px',color:'#b32929',marginTop:'4px',overflowWrap:'anywhere'});card.append(errorText);
       const controls=document.createElement('div');Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'8px',marginTop:'16px'});
       const cancel=invoiceButton('Cancelar',false), start=invoiceButton('Iniciar',true);invoiceButtonEnabled(start,false);const settings=invoiceButton('Configurações',false);settings.style.marginRight='auto';settings.onclick=()=>{if(!document.getElementById('positiva-invoice-supplier-settings'))showInvoiceSupplierSettings().catch(e=>{errorText.textContent=String(e.message||e);});};controls.append(settings,cancel,start);card.append(controls);
       let selection=null, finished=false, choosing=false;
-      function refreshStart(){invoiceButtonEnabled(start,!finished&&!choosing&&!!selection&&confirmations.valid());}
+      function refreshStart(){invoiceButtonEnabled(start,!finished&&!choosing&&!!selection&&(selection.files?.length>1||confirmations.valid()));}
       confirmations.sync();
       const finish=result=>{if(finished)return;finished=true;backdrop.remove();resolve(result);};
       choose.addEventListener('click',async()=>{
         if(choosing||finished)return;choosing=true;invoiceButtonEnabled(choose,false);invoiceButtonEnabled(start,false);errorText.textContent='';
         try {
           const result=await callInvoiceNative('select');if(finished)return;
-          if(!result.cancelled&&result.path&&result.fileName){selection={path:String(result.path),fileName:String(result.fileName)};pathBox.value=selection.path;pathBox.title=selection.path;fileName.textContent=selection.fileName;}
+          if(!result.cancelled&&result.path&&result.fileName){const files=Array.isArray(result.files)?result.files:[result];selection={path:String(result.path),fileName:String(result.fileName),files:files.map(f=>({path:String(f.path),fileName:String(f.fileName)}))};pathBox.value=files.length===1?selection.path:files.length+' PDFs selecionados';pathBox.title=files.map(f=>f.path).join('\n');fileName.textContent=files.map(f=>f.fileName).join(' · ')+(files.length>1?' — conferência e vencimento individuais obrigatórios.':'');}
         }catch(e){if(!finished){selection=null;pathBox.value='';fileName.textContent='';errorText.textContent=String(e.message||e);}}
         finally{choosing=false;if(!finished){invoiceButtonEnabled(choose,true);refreshStart();}}
       });
-      start.addEventListener('click',()=>{if(finished||choosing||!selection||!confirmations.valid())return;const stepDelayMs=api.normalizeSoomarStepDelayMs(slider.value);try{chrome.storage.local.set({[INVOICE_DELAY_KEY]:stepDelayMs});}catch(_){}finish({...selection,stepDelayMs,skipPurchase:skipPurchase.checked,confirmations:confirmations.read(),automaticDueDate:confirmations.dueDate()});});
+      start.addEventListener('click',()=>{if(finished||choosing||!selection||(!(selection.files?.length>1)&&!confirmations.valid()))return;const stepDelayMs=api.normalizeSoomarStepDelayMs(slider.value);try{chrome.storage.local.set({[INVOICE_DELAY_KEY]:stepDelayMs});}catch(_){}finish({...selection,stepDelayMs,skipPurchase:skipPurchase.checked,confirmations:confirmations.read(),automaticDueDate:confirmations.dueDate()});});
       cancel.addEventListener('click',()=>finish(null));backdrop.addEventListener('click',e=>{if(e.target===backdrop&&!choosing)finish(null);});
     });
   }
@@ -5922,7 +5938,7 @@
   }
   function invoiceOperationalDates(fields){
     const policy=invoiceIssueDatePolicy(fields.issueDate,fields.dueDate);
-    if(!policy.originalIssueDate||!policy.dueDate||policy.error)throw Error('NF COR: '+(policy.error||'Datas de emissão ou vencimento inválidas.'));
+    if(!policy.originalIssueDate||!policy.dueDate||policy.error)throw Error('NF: '+(policy.error||'Datas de emissão ou vencimento inválidas.'));
     return {...fields,originalIssueDate:policy.originalIssueDate,issueDate:policy.issueDate,dueDate:policy.dueDate,issueDateAdjusted:policy.adjusted};
   }
   // Máscara visual de vencimento: as barras nunca contam como dígitos editáveis.
@@ -5962,11 +5978,12 @@
   function invoiceReceiptNumber(date) {
     const valid=invoiceReviewDate(date);return valid?valid.slice(6)+valid.slice(3,5)+valid.slice(0,2):'';
   }
-  function invoiceReviewValidate(values) {
+  function invoiceNameIsLabel(v){return /^(?:nome(?: nome)?(?: empresarial| completo)?|nome razao social|razao social|empresarial)$/.test(invoiceSupplierFold(v).toLowerCase());}
+  function invoiceReviewValidate(values,sourceFields) {
     const errors={};const cnpj=v=>String(v||'').replace(/[.\/\-\s]/g,'');
     if(values.species==='REC'){if(!invoiceReceiptNumber(values.issueDate)||values.number!==invoiceReceiptNumber(values.issueDate))errors.number='REC: número deve corresponder à emissão (AAAAMMDD).';}
     else if(!/^\d{9}$/.test(values.number||''))errors.number=String(values.number||'').length>9?'Número acima de 9 dígitos — confira, sem cortar automaticamente.':'Informe o número do documento (9 dígitos).';
-    for(const k of ['issuer','recipient'])if(!/\p{L}{2}/u.test(values[k]||'')||String(values[k]).trim().length<3)errors[k]='Informe o nome completo.';
+    for(const k of ['issuer','recipient'])if(invoiceNameIsLabel(values[k])||!/\p{L}{2}/u.test(values[k]||'')||String(values[k]).trim().length<3)errors[k]='Informe o nome completo.';
     for(const k of ['issuerCnpj','recipientCnpj'])if(!/^\d{14}$/.test(cnpj(values[k]))||/^(\d)\1+$/.test(cnpj(values[k])))errors[k]='Informe um CNPJ com 14 dígitos.';
     if(!errors.issuerCnpj&&!errors.recipientCnpj&&cnpj(values.issuerCnpj)===cnpj(values.recipientCnpj))errors.issuerCnpj='Emitente e tomador não podem ter o mesmo CNPJ.';
     if(!invoiceSpeciesValid(values.species))errors.species='Selecione REC ou NFS.';
@@ -5977,9 +5994,10 @@
     const datePolicy=invoiceIssueDatePolicy(values.issueDate,values.dueDate);
     if(!datePolicy.dueDate)errors.dueDate='Informe manualmente o vencimento (DD/MM/AAAA).';
     else if(datePolicy.error)errors.dueDate=datePolicy.error;
-    if(values.environment!=='COR')errors.environment='Esta rotina é exclusiva da Corretora.';
-    if(!errors.recipientCnpj&&cnpj(values.recipientCnpj)!=='28929873000100')errors.recipientCnpj='O CNPJ do tomador deve ser o da Corretora.';
-    if(/positiva.*administradora/i.test(values.recipient||''))errors.recipient='O nome informado corresponde à Administradora.';
+    else if(datePolicy.adjusted&&sourceFields?.competenceDate===values.issueDate)errors.dueDate='Vencimento anterior à competência. Confira as datas antes de continuar.';
+    if(!invoiceCompanyCode()||values.environment!==invoiceCompanyCode())errors.environment='Selecione a empresa do ambiente atual: '+invoiceCompanyName()+'.';
+    if(!errors.recipientCnpj&&cnpj(values.recipientCnpj)!==invoiceCompanyId())errors.recipientCnpj='O CNPJ do tomador deve ser o da '+invoiceCompanyName()+'.';
+    const companyMismatch=invoiceCompanyMismatch(values);if(companyMismatch)errors.environment=companyMismatch;
     const netCents=invoiceReviewMoney(values.netCents),issueDate=invoiceReviewDate(values.issueDate);
     if(netCents==null)errors.netCents='Informe um valor positivo, ex.: 1.234,56.';
     if(!issueDate)errors.issueDate='Informe uma data válida (DD/MM/AAAA).';
@@ -6002,10 +6020,14 @@
       }
       const v=fold(value);return v.length>=3&&(' '+fold(text)+' ').includes(' '+v+' ');
     };
-    const anchors={number:/numero da (?:nota|nfs e)|nota de servico|recibo|nfs e numero/,issueDate:/data (?:e hora )?(?:de |da )?emissao/,grossCents:/valor bruto|total bruto|comissao bruta|valor total do servico|valor total da nota|valor total|^total$/,netCents:/valor liquido|valor total cobrado|total a pagar|^total$|valor total do servico/,issuer:/prestador|emitente|fornecedor/,issuerCnpj:/prestador|emitente|fornecedor/,recipient:/tomador|cliente|destinatario|adquirente/,recipientCnpj:/tomador|cliente|destinatario|adquirente/};
+    const anchors={number:/numero da (?:nota|nfs e)|nota de servico|recibo|nfs e numero/,issueDate:/competencia|data (?:e hora )?(?:de |da )?emissao/,grossCents:/valor bruto|total bruto|comissao bruta|valor total do servico|valor total da nota|valor total|^total$/,netCents:/valor liquido|valor total cobrado|total a pagar|^total$|valor total do servico/,issuer:/prestador|emitente|fornecedor/,issuerCnpj:/prestador|emitente|fornecedor/,recipient:/tomador|cliente|destinatario|adquirente/,recipientCnpj:/tomador|cliente|destinatario|adquirente/};
     const all=[];
     for(const source of sources.filter(Boolean))for(const page of source.pages||[]){
       const runs=(page.layout||[]).filter(r=>Array.isArray(r)&&r.length>=4&&r.slice(0,3).every(Number.isFinite)&&r[2]>r[0]&&typeof r[3]==='string').sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
+      const normalizedRuns=new Map(runs.map(r=>[r,fold(r[3])]));
+      const heading=t=>/^(?:prestador(?: de servicos?)?|emitente|fornecedor|contratado|beneficiario)\b/.test(t)?'issuer':/^(?:tomador(?: de servicos?)?|cliente|destinatario|adquirente|contratante)\b/.test(t)?'recipient':/^(?:intermediario|discriminacao|servico prestado|pagamento|tributacao|valor total|servicos)$/.test(t)?'other':null;
+      const roleField=['issuer','issuerCnpj','recipient','recipientCnpj'].includes(key);
+      const headings=roleField?runs.map(r=>({r,role:heading(normalizedRuns.get(r))})).filter(a=>a.role):[];
       const add=group=>{
         const r=group[0],joined=group.map(x=>x[3]).join(' ');if(!match(joined))return;
         // Pontua o rótulo correspondente, inclusive totais alinhados à direita da mesma linha.
@@ -6017,7 +6039,7 @@
           return 8;
         };
         let score=strength(fold(joined))*2;
-        for(const a of runs){const rank=strength(fold(a[3]));if(!rank)continue;const dy=a[1]-r[1];
+        for(const a of runs){const rank=strength(normalizedRuns.get(a));if(!rank)continue;const dy=a[1]-r[1];
           if(dy>=-3&&dy<=28&&a[0]<=r[2]+12&&a[2]>=r[0]-30)score=Math.max(score,rank+(dy<3?2:0));
           else if(['netCents','grossCents'].includes(key)&&Math.abs(dy)<=2.5&&a[2]<r[0]&&r[0]-a[2]<=350){
             // Tabela com múltiplas colunas: valor total só se o rótulo não tiver outro valor monetário mais próximo.
@@ -6027,9 +6049,9 @@
         }
         if(['issuer','issuerCnpj','recipient','recipientCnpj'].includes(key)){
           const role=key.startsWith('issuer')?'issuer':'recipient';
-          const heading=t=>/^(?:prestador(?: de servicos?)?|emitente|fornecedor|contratado|beneficiario)\b/.test(t)?'issuer':/^(?:tomador(?: de servicos?)?|cliente|destinatario|adquirente|contratante)\b/.test(t)?'recipient':/^(?:intermediario|discriminacao|servico prestado|pagamento|tributacao|valor total|servicos)$/.test(t)?'other':null;
-          const section=runs.find(a=>a[1]>=r[1]-2&&heading(fold(a[3]))&&a[1]-r[1]<200&&a[1]===Math.min(...runs.filter(q=>q[1]>=r[1]-2&&heading(fold(q[3]))).map(q=>q[1])));
-          if(section&&heading(fold(section[3]))===role)score+=5;
+          let section=null;
+          for(const a of headings){if(a.r[1]<r[1]-2)continue;if(!section||a.r[1]<section.r[1])section=a;}
+          if(section&&section.r[1]-r[1]<200&&section.role===role)score+=5;
           if(key.endsWith('Cnpj')&&/cnpj|cpf/.test(fold(joined)))score+=3;
           if(/pix|pagamento|dados bancarios/.test(fold(joined)))score-=12;
         }
@@ -6160,9 +6182,9 @@
   }
   async function invoiceTemplateLearn(sources,fields,analysis,previewFor,check){
     const cnpj=invoiceSupplierCnpj(fields.issuerCnpj),recipient=invoiceSupplierCnpj(fields.recipientCnpj);
-    if(!cnpj||recipient!=='28929873000100'||!invoiceSupplierByKey.has(fields.supplierKey)||!['NFS','REC'].includes(fields.species))return {saved:false,reason:'identidade não confirmada'};
+    if(!cnpj||recipient!==invoiceCompanyId()||!invoiceSupplierByKey.has(fields.supplierKey)||!['NFS','REC'].includes(fields.species))return {saved:false,reason:'identidade não confirmada'};
     const mode=fields.commission?'grossCents':'netCents',values={...fields,[mode]:fields.netCents};
-    const keys=[...INVOICE_TEMPLATE_PARTIES,...(fields.species==='REC'?[]:['number']),'issueDate',mode],regions={};
+    const keys=[...INVOICE_TEMPLATE_PARTIES,...(fields.species==='REC'?[]:['number']),...(analysis.fields.competenceDate||analysis.fields.competenceConflict?[]:['issueDate']),mode],regions={};
     for(const key of keys){check();const region=await invoiceTemplateEvidence(sources,key,values[key],previewFor,check);if(region&&region.rect.h<=.10&&region.rect.w<=.95)regions[key]=region;}
     if(!INVOICE_TEMPLATE_PARTIES.every(k=>regions[k])||!keys.slice(4).some(k=>regions[k]))return {saved:false,reason:'geometria sem evidência única suficiente',fields:Object.keys(regions)};
     const template={version:1,supplierKey:fields.supplierKey,issuer:fields.issuer.trim(),issuerCnpj:cnpj,recipient:fields.recipient.trim(),recipientCnpj:recipient,species:fields.species,commission:!!fields.commission,pageCount:sources[0].pages.length,regions,model:analysis.model,confirmedAt:Date.now(),confirmations:1};
@@ -6174,7 +6196,7 @@
     await chrome.storage.local.set({[storageKey]:previous});check();const persisted=(await chrome.storage.local.get(storageKey))[storageKey];check();if(!Array.isArray(persisted)||!persisted.some(t=>same(t)&&t.confirmations===template.confirmations))throw Error('Gravação do molde não confirmada.');return {saved:true,created:i<0,fields:Object.keys(regions),count:previous.length,confirmations:template.confirmations};
   }
   async function invoiceTemplateRead(template,sources,previewFor,check){
-    if(template?.version!==1||template.pageCount!==sources[0].pages.length||!invoiceSupplierByKey.has(template.supplierKey)||!INVOICE_TEMPLATE_PARTIES.every(k=>template.regions?.[k])||template.recipientCnpj!=='28929873000100'||!invoiceSupplierCnpj(template.issuerCnpj)||!['REC','NFS'].includes(template.species))return null;
+    if(template?.version!==1||template.pageCount!==sources[0].pages.length||!invoiceSupplierByKey.has(template.supplierKey)||!INVOICE_TEMPLATE_PARTIES.every(k=>template.regions?.[k])||!['28929873000100','25006061000197'].includes(template.recipientCnpj)||!invoiceSupplierCnpj(template.issuerCnpj)||!['REC','NFS'].includes(template.species))return null;
     const found={};
     for(const key of INVOICE_TEMPLATE_KEYS){const r=template.regions[key];if(!r)continue;check();if(!Number.isInteger(r.page)||r.page<0||r.page>=template.pageCount||!['text','ocr'].includes(r.method)||!invoiceTemplateRectValid(r.rect)||!(r.aspect>0))return null;
       const preview=await previewFor(r.page);check();if(Math.abs(preview.pageWidth/preview.pageHeight/r.aspect-1)>.025)return null;
@@ -6184,7 +6206,7 @@
       }
       if(['issuer','recipient'].includes(key)){
         // O nome do molde precisa estar escrito no PDF novo, na posição esperada.
-        const v=template[key];const hits=invoiceReviewMatches(sources,key,v).filter(h=>h.page===r.page&&h.method===r.method&&invoiceTemplateNear(invoiceTemplateUnion(h.runs.map(q=>invoiceReviewRect(q,h.method,preview))),r.rect));
+        const v=template[key];if(invoiceNameIsLabel(v))return null;const hits=invoiceReviewMatches(sources,key,v).filter(h=>h.page===r.page&&h.method===r.method&&invoiceTemplateNear(invoiceTemplateUnion(h.runs.map(q=>invoiceReviewRect(q,h.method,preview))),r.rect));
         if(hits.length!==1)return null;found[key]=v;continue;
       }
       const candidates=runs.filter(q=>invoiceTemplateNear(q.rect,r.rect,key.endsWith('Cnpj')?.022:.035,.008)).map(q=>({q,value:invoiceTemplateToken(key,q.text)})).filter(q=>q.value!=null&&(!r.anchor||runs.some(a=>invoiceTemplateAnchorLabel(key,a.text)===r.anchor.label&&invoiceTemplateNear(a.rect,r.anchor.rect,.02,.008)&&invoiceTemplateAnchorFits(key,{...a,label:r.anchor.label},q.q.rect,runs))));
@@ -6192,11 +6214,11 @@
       if(key.endsWith('Cnpj')&&found[key]!==template[key])return null;
     }
     if(found.issuerCnpj!==template.issuerCnpj||found.recipientCnpj!==template.recipientCnpj||found.issuerCnpj===found.recipientCnpj)return null;
-    return {...found,environment:'COR'};
+    return {...found,environment:found.recipientCnpj==='25006061000197'?'ADM':'COR'};
   }
   function invoiceTemplateFilenameRank(template,fileName){const f=' '+invoiceTemplateFold(String(fileName||'').replace(/\.pdf$/i,''))+' ',name=invoiceTemplateFold(template.issuer),cad=invoiceTemplateFold(invoiceSupplierByKey.get(template.supplierKey)?.name);return [...new Set((name+' '+cad).split(' ').filter(w=>w.length>=4&&!['ltda','servicos','comercio','industria','brasil','empresa','desenvolvimento','consultoria','seguros','sociedade','limitada','administradora'].includes(w)))].filter(w=>f.includes(' '+w+' ')).length;}
   async function invoiceTemplateApply(analysis,sources,correlations,commissions,previewFor,check){
-    const f=analysis.fields;if(f.environment==='ADM'||f.recipientCnpj==='25006061000197')return analysis;
+    const f=analysis.fields;if(analysis.companyMismatch||invoiceCompanyMismatch(f))return analysis;
     const ids=new Set();for(const source of sources)for(const page of source.pages||[]){const text=page.text+'\n'+(page.layout||[]).map(r=>r[3]).join('\n');for(const m of text.matchAll(/(?<!\d)\d{2}\s*\.?\s*\d{3}\s*\.?\s*\d{3}\s*\/?\s*\d{4}\s*-?\s*\d{2}(?!\d)/g)){const id=invoiceSupplierCnpj(m[0]);if(id&&!['28929873000100','25006061000197'].includes(id))ids.add(id);}}
     if(!ids.size||ids.size>30)return analysis;
     const storageKeys=[...ids].map(id=>INVOICE_TEMPLATE_PREFIX+id),data=await chrome.storage.local.get(storageKeys);check();
@@ -6215,6 +6237,7 @@
     if(new Set(matches.map(m=>m.template.issuerCnpj+'|'+m.template.supplierKey+'|'+m.template.species)).size!==1)return analysis;
     const suggestions={...f.suggestions},used=[],conflicts=[];let gross=null;
     for(const key of [...INVOICE_TEMPLATE_KEYS,'environment']){
+      if(key==='issueDate'&&f.competenceConflict)continue;
       const list=matches.filter(m=>m.values[key]!=null).map(m=>m.values[key]);if(!list.length)continue;
       if(new Set(list.map(v=>invoiceTemplateCanon(key,v))).size!==1){conflicts.push(key);continue;}
       const value=list[0];if(key==='grossCents'){const prior=api.invoiceGrossAmount(sources);if(prior.value==null&&!/conflitantes/i.test(prior.reason)){gross={value,reason:'Valor bruto localizado pelo molde visual — conferir.',confirmed:false};used.push(key);}continue;}
@@ -6228,6 +6251,12 @@
     return {...analysis,learnedTemplate:{supplierKey:best.supplierKey,issuerCnpj:best.issuerCnpj,matched:matches.length,fields:Object.keys(best.regions),used,conflicts,gross},fields:{...f,suggestions}};
   }
 
+  function invoiceReviewDeferred(run,delay=3000){
+    let timer=null,dirty=false;
+    const cancel=()=>{if(timer!==null)clearTimeout(timer);timer=null;dirty=false;};
+    const flush=()=>{if(!dirty)return false;cancel();run();return true;};
+    return {schedule(ms=delay){if(timer!==null)clearTimeout(timer);dirty=true;timer=setTimeout(flush,ms);},flush,cancel,pending:()=>dirty};
+  }
   async function showInvoiceReview({card,results,controls,close,subtitle,analysis,sources,options,controller,check,loadVisual,templatePreview}) {
     const f=analysis.fields,raw=sources[0],supplierCorrelations=await invoiceSupplierLoad(),supplierSpecies=await invoiceSpeciesLoad(),entryDefaults=await invoiceEntryDefaultsLoad(),commissionDefaults=await invoiceCommissionLoad(),speciesGuess=invoiceSpeciesGuess(analysis,sources);check();
     const el=(tag,text,style)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(style)Object.assign(n.style,style);return n;};
@@ -6240,9 +6269,31 @@
     const legend=el('div',null,{border:'1px solid #d8e1e6',borderRadius:'9px',background:'#f5f9fb',padding:'10px',marginBottom:'12px',fontSize:'12px'});
     for(const [label,val] of [['Modelo',analysis.model],['PDF',analysis.media],['Leitura complementar',analysis.visualStatus||'Não necessária']]){const row=el('div');row.append(el('strong',label+': '),document.createTextNode(val));legend.append(row);}if(analysis.learnedTemplate){const t=analysis.learnedTemplate;const row=el('div');row.append(el('strong','Molde visual: '),document.createTextNode(t.used.length?'Reconhecido — '+t.used.length+' campo(s) sugerido(s); confira.':'Reconhecido — leitura normal preservada.'));legend.append(row);}else{const row=el('div');row.append(el('strong','Molde visual: '),document.createTextNode('Novo ou não confirmado — aprende após conferência, se houver evidência.'));legend.append(row);}form.append(legend);
     form.append(el('div','Dados da nota', {fontSize:'15px',fontWeight:'700',marginBottom:'4px'}),el('div','Tipo Pagto pode ficar vazio. Laranja = dado que precisa de conferência.',{fontSize:'11px',color:'#986014',marginBottom:'9px'}));
-    const fields=[['Número da nota / recibo','number',invoiceReviewNumber],['Data de emissão','issueDate',v=>v??''],['Emitente / fornecedor','issuer',v=>v??''],['CNPJ do emitente','issuerCnpj',formatCnpj],['Valor líquido (R$)','netCents',formatMoney],['Tomador / destinatário','recipient',v=>v??''],['CNPJ do tomador','recipientCnpj',formatCnpj],['Empresa Positiva','environment',v=>v??''],['Espécie do documento','species',v=>v??''],['Série do documento','series',()=> 'E'],['Tipo Entrada (TES)','entryType',v=>v??''],['Natureza','nature',v=>v??''],['Vencimento (preenchimento manual)','dueDate',()=> ''],['Tipo Pagto','paymentType',()=> '']];
+    const fields=[['Número da nota / recibo','number',invoiceReviewNumber],[f.competenceDate?'Emissão no ERP (competência)':'Data de emissão','issueDate',v=>v??''],['Emitente / fornecedor','issuer',v=>v??''],['CNPJ do emitente','issuerCnpj',formatCnpj],['Valor líquido (R$)','netCents',formatMoney],['Tomador / destinatário','recipient',v=>v??''],['CNPJ do tomador','recipientCnpj',formatCnpj],['Empresa Positiva','environment',v=>v??''],['Espécie do documento','species',v=>v??''],['Série do documento','series',()=> 'E'],['Tipo Entrada (TES)','entryType',v=>v??''],['Natureza','nature',v=>v??''],['Vencimento (preenchimento manual)','dueDate',()=> ''],['Tipo Pagto','paymentType',()=> '']];
     const grid=el('div',null,{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'10px'});form.append(grid);
     const inputMap={},rowMap={},initial={},reasons={},standardHints={};let activeKey=null,hoverKey=null,focusKey=null,settled=false,saving=false;
+    let supplierDirty=false,searchDirty=false;
+    const evidenceCache=new Map();let evidenceSourceCount=sources.length;
+    const highlightWork=invoiceReviewDeferred(()=>highlightActive(),100);
+    const reviewWork=invoiceReviewDeferred(()=>{
+      if(settled||saving)return;
+      if(supplierDirty){supplierDirty=false;refreshSupplierMatch();searchDirty=false;}
+      if(searchDirty){searchDirty=false;supplierOptions();}
+      validate();activate(focusKey||hoverKey);
+    });
+    function queueReview(key){
+      if(settled||saving)return;
+      if(key==='issuer'||key==='issuerCnpj')supplierDirty=true;
+      if(key==='supplierSearch')searchDirty=true;
+      if(!reviewWork.pending()){
+        highlightWork.cancel();matches=[];overlay.replaceChildren();
+        if(previewReady)message.textContent='Aguardando o fim da digitação para localizar o dado…';
+        validation.textContent='Atualizando após a digitação ou ao sair do campo…';
+        invoiceButtonEnabled(confirm,false);ack.disabled=true;
+      }
+      reviewWork.schedule();
+    }
+    function finishReviewEdit(){if(!settled&&!saving)reviewWork.flush();}
     const warnings=el('div',null,{marginTop:'12px',padding:'10px',borderRadius:'8px',background:'#fff4df',color:'#80510b',fontSize:'11px'});if(f.warnings.length){warnings.append(el('strong','Observações da leitura original'));for(const msg of f.warnings)warnings.append(el('div',msg,{marginTop:'3px'}));}
     for(const [label,key,formatter] of fields){
       const suggestion=f.suggestions?.[key],value=f[key]??suggestion?.value??null;
@@ -6250,13 +6301,22 @@
       const box=el('label',null,{display:'flex',flexDirection:'column',gap:'4px',padding:'8px',border:'1px solid #d8e1e6',borderRadius:'8px',background:'#fff',minWidth:'0',gridColumn:['issuer','recipient'].includes(key)?'1 / -1':'auto'});
       const fieldLabel=el('span',label+(key==='paymentType'?'':' *'),{fontSize:'12px',fontWeight:'700'});box.append(fieldLabel);
       const input=el(['environment','species','paymentType'].includes(key)?'select':'input');if(key==='paymentType'){invoicePaymentSelect(input,'Informar depois');}else if(key==='species'){for(const [v,t] of [['','Selecione…'],['REC','REC — Recibo'],['NFS','NFS — Nota']]){const opt=el('option',t);opt.value=v;input.append(opt);}}else if(key==='environment'){for(const [v,t] of [['','Selecione…'],['COR','Corretora (COR)'],['ADM','Administradora (ADM)']]){const opt=el('option',t);opt.value=v;input.append(opt);}}else{input.type='text';input.maxLength=['issuer','recipient'].includes(key)?180: key.endsWith('Cnpj')?22:['issueDate','dueDate','nature'].includes(key)?10:['entryType','series'].includes(key)?3:40;input.autocomplete='off';input.spellcheck=false;if(key.endsWith('Cnpj')||key==='netCents'||key==='issueDate')input.inputMode='decimal';if(['issueDate','dueDate'].includes(key))input.placeholder='DD/MM/AAAA';if(['entryType','nature'].includes(key))input.inputMode='numeric';if(key==='number'){input.inputMode='numeric';input.placeholder='000000000';input.title='Somente dígitos; completa com zeros à esquerda ao sair do campo.';}}
-      if(key==='dueDate')bindInvoiceDueDateMask(input);
+      if(['issueDate','dueDate'].includes(key))bindInvoiceDueDateMask(input);
       input.value=formatter(value);if(key==='series'){input.style.textTransform='uppercase';reasons[key]='';standardHints[key]='Padrão E';}input.required=key!=='paymentType';input.setAttribute('aria-label',label);initial[key]=input.value;inputMap[key]=input;
       Object.assign(input.style,{width:'100%',height:'34px',minWidth:'0',boxSizing:'border-box',padding:'5px 8px',border:'1px solid #bfcfd7',borderRadius:'6px',background:'#fff',color:'#203844',fontSize:'13px',fontFamily:'Arial,sans-serif'});
       const hint=el('div',null,{fontSize:'10px',minHeight:'14px',overflowWrap:'anywhere'});box.append(input,hint);grid.append(box);rowMap[key]={box,hint,label:fieldLabel};
       box.addEventListener('pointerenter',()=>{hoverKey=key;activate(key);});box.addEventListener('pointerleave',()=>{hoverKey=null;activate(focusKey);});
-      input.addEventListener('focus',()=>{focusKey=key;activate(key);});input.addEventListener('blur',()=>{if(key==='number'&&inputMap.species.value!=='REC'){const formatted=invoiceReviewNumber(input.value);if(formatted!==input.value){input.value=formatted;ack.checked=false;validate();}}focusKey=null;activate(hoverKey);});
-      input.addEventListener('input',()=>{if(key==='number'){const rawValue=input.value,caret=input.selectionStart??rawValue.length,digits=rawValue.replace(/\D/g,'');if(rawValue!==digits){input.value=digits;const pos=rawValue.slice(0,caret).replace(/\D/g,'').length;input.setSelectionRange(pos,pos);}}if(!['dueDate','paymentType'].includes(key))ack.checked=false;validate();if(activeKey===key)activate(key);});input.addEventListener('change',()=>{if(!['dueDate','paymentType'].includes(key))ack.checked=false;validate();if(activeKey===key)activate(key);});
+      let lastInputValue=input.value;
+      input.addEventListener('focus',()=>{focusKey=key;activate(key);});
+      input.addEventListener('blur',()=>{
+        if(key==='number'&&inputMap.species.value!=='REC'){const formatted=invoiceReviewNumber(input.value);if(formatted!==input.value){input.value=formatted;lastInputValue=formatted;ack.checked=false;queueReview(key);}}
+        focusKey=null;finishReviewEdit();activate(hoverKey);
+      });
+      input.addEventListener('input',()=>{if(key==='number'){const rawValue=input.value,caret=input.selectionStart??rawValue.length,digits=rawValue.replace(/\D/g,'');if(rawValue!==digits){input.value=digits;const pos=rawValue.slice(0,caret).replace(/\D/g,'').length;input.setSelectionRange(pos,pos);}}if(!['dueDate','paymentType'].includes(key))ack.checked=false;lastInputValue=input.value;queueReview(key);});
+      input.addEventListener('change',()=>{
+        if(input.tagName==='SELECT'||input.value!==lastInputValue){lastInputValue=input.value;if(!['dueDate','paymentType'].includes(key))ack.checked=false;queueReview(key);}
+        if(input.tagName==='SELECT')finishReviewEdit();
+      });
     }
     // Escolha sempre explícita na conferência; código e loja preservados como texto.
     const supplierBox=el('div',null,{gridColumn:'1 / -1',padding:'10px',border:'1px solid #d8e1e6',borderRadius:'8px',background:'#f5f9fb'});
@@ -6273,7 +6333,15 @@
     function syncCommission(){commission.checked=commissionDefaults[supplierChoice.key]===true;commission.disabled=!supplierChoice.key||commissionBusy;refreshCommissionAmount();}
     syncCommission();
     commission.addEventListener('change',async()=>{if(!supplierChoice.key||commissionBusy)return;const key=supplierChoice.key,desired=commission.checked;commissionBusy=true;commissionError='';commission.disabled=true;for(const n of [supplierSelect,supplierSearch,inputMap.issuer,inputMap.issuerCnpj,inputMap.netCents])n.disabled=true;ack.checked=false;validate();try{await invoiceCommissionSave(key,desired);if(desired)commissionDefaults[key]=true;else delete commissionDefaults[key];check();refreshCommissionAmount();if(desired&&!api.invoiceGrossAmount(sources).value&&sources.length===1&&raw.pages.some(p=>p.method==='text')&&loadVisual){commissionHint.textContent='Reanalisando o bruto por OCR…';try{await loadVisual();}catch(e){check();diagnosticLogger.log('NF_COR_COMMISSION_OCR_FAILURE','OCR do bruto indisponível.',{error:String(e.message||e)});}check();refreshCommissionAmount();}diagnosticLogger.log('NF_COR_COMMISSION_CHANGED','Preferência do fornecedor atualizada imediatamente.',{key,commission:desired,amount:invoiceReviewMoney(inputMap.netCents.value)});}catch(e){commissionError=String(e.message||e);commission.checked=commissionDefaults[key]===true;refreshCommissionAmount();}finally{commissionBusy=false;for(const n of [supplierSelect,supplierSearch,inputMap.issuer,inputMap.issuerCnpj,inputMap.netCents])n.disabled=false;commission.disabled=!supplierChoice.key;validate();if(activeKey==='netCents')activate('netCents');}});
-    function supplierOptions(){const q=invoiceSupplierFold(supplierSearch.value),old=supplierChoice.key;const fragment=document.createDocumentFragment();const blank=el('option','Selecione um fornecedor…');blank.value='';fragment.append(blank);for(const s of INVOICE_SUPPLIERS){if(s.key!==old&&q&&!invoiceSupplierFold(s.code+' '+s.store+' '+s.name).includes(q))continue;const o=el('option',s.code+' · '+s.name+' · loja '+s.store);o.value=s.key;fragment.append(o);}supplierSelect.replaceChildren(fragment);supplierSelect.value=old;}
+    const supplierSearchIndex=INVOICE_SUPPLIERS.map(s=>({supplier:s,search:invoiceSupplierFold(s.code+' '+s.store+' '+s.name)}));
+    let lastSupplierOptions=null;
+    function supplierOptions(){
+      const q=invoiceSupplierFold(supplierSearch.value),old=supplierChoice.key,stamp=JSON.stringify([q,old]);
+      if(stamp===lastSupplierOptions&&supplierSelect.value===old)return;
+      const fragment=document.createDocumentFragment(),blank=el('option','Selecione um fornecedor…');blank.value='';fragment.append(blank);
+      for(const {supplier:s,search} of supplierSearchIndex){if(s.key!==old&&q&&!search.includes(q))continue;const o=el('option',s.code+' · '+s.name+' · loja '+s.store);o.value=s.key;fragment.append(o);}
+      supplierSelect.replaceChildren(fragment);supplierSelect.value=old;lastSupplierOptions=stamp;
+    }
     let speciesManual=false;const manualDefaults=new Set();
     let lastNumberSpecies='',originalNoteNumber=inputMap.number.value;const originalNumberReason=reasons.number;
     function syncReceiptNumber(){
@@ -6286,9 +6354,13 @@
     refreshEntryDefaults();for(const k of ['entryType','nature','paymentType']){inputMap[k].addEventListener('input',()=>manualDefaults.add(k));inputMap[k].addEventListener('change',()=>manualDefaults.add(k));}reasons.dueDate='';standardHints.dueDate='Preenchimento manual obrigatório a cada nota.';
     function refreshSpecies(){const saved=supplierSpecies[supplierChoice.key];const v=saved||speciesGuess.value;inputMap.species.value=v;initial.species=v;reasons.species=saved&&speciesGuess.value&&saved!==speciesGuess.value?'Espécie salva diverge do documento identificado — confira.':v?'':speciesGuess.reason;standardHints.species=saved?'Padrão salvo do fornecedor':v?(v==='REC'?'Recibo identificado':'Nota fiscal identificada'):'';}
     refreshSpecies();inputMap.species.addEventListener('change',()=>{speciesManual=true;ack.checked=false;validate();});
-    supplierOptions();supplierSearch.addEventListener('input',supplierOptions);
+    supplierOptions();
+    supplierSearch.addEventListener('input',()=>queueReview('supplierSearch'));
+    supplierSearch.addEventListener('change',finishReviewEdit);supplierSearch.addEventListener('blur',finishReviewEdit);
+    supplierSelect.addEventListener('pointerdown',finishReviewEdit);supplierSelect.addEventListener('focus',finishReviewEdit);
+    commission.addEventListener('pointerdown',finishReviewEdit);commission.addEventListener('focus',finishReviewEdit);
     supplierSelect.addEventListener('change',()=>{const oldKey=supplierChoice.key;supplierManual=true;supplierChoice={key:supplierSelect.value,reason:'Escolhido manualmente — confira.',inferred:true};if(oldKey!==supplierChoice.key){speciesManual=false;refreshSpecies();manualDefaults.clear();refreshEntryDefaults();commissionError='';syncCommission();}ack.checked=false;validate();});
-    for(const key of ['issuer','issuerCnpj'])inputMap[key].addEventListener('input',()=>{const oldKey=supplierChoice.key;supplierManual=false;supplierChoice=invoiceSupplierMatch(inputMap.issuer.value,inputMap.issuerCnpj.value,supplierCorrelations);supplierOptions();if(oldKey!==supplierChoice.key){speciesManual=false;refreshSpecies();manualDefaults.clear();refreshEntryDefaults();commissionError='';syncCommission();}ack.checked=false;validate();});
+    function refreshSupplierMatch(){const oldKey=supplierChoice.key;supplierManual=false;supplierChoice=invoiceSupplierMatch(inputMap.issuer.value,inputMap.issuerCnpj.value,supplierCorrelations);supplierOptions();if(oldKey!==supplierChoice.key){speciesManual=false;refreshSpecies();manualDefaults.clear();refreshEntryDefaults();commissionError='';syncCommission();}ack.checked=false;}
     form.append(warnings);
     const bar=el('div',null,{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:'6px',padding:'9px',background:'#fff',borderBottom:'1px solid #d5e0e5'});right.append(bar);
     const barTitle=el('strong','Documento original',{fontSize:'13px'});bar.append(barTitle);
@@ -6360,24 +6432,39 @@
       }catch(e){if(ticket!==serial||settled)return;message.textContent='Não foi possível visualizar: '+String(e.message||e);previewReady=false;validate();diagnosticLogger.log('NF_COR_PREVIEW_ERROR','Falha ao renderizar página.',{page:index+1,error:String(e.message||e).slice(0,500)});}
     }
     function activate(key){
-      if(settled)return;activeKey=key;const evidenceKey=key==='number'&&inputMap.species.value==='REC'?'issueDate':key;matches=evidenceKey?invoiceReviewMatches(sources,evidenceKey==='netCents'&&commission.checked?'grossCents':evidenceKey,inputMap[evidenceKey].value):[];
-      if(!key){overlay.replaceChildren();if(previewReady)message.textContent='Passe o mouse sobre um campo para localizar o dado.';return;}
+      if(settled||saving)return;activeKey=key;highlightWork.cancel();
+      if(reviewWork.pending())return;
+      if(!key){matches=[];overlay.replaceChildren();if(previewReady)message.textContent='Passe o mouse sobre um campo para localizar o dado.';return;}
+      highlightWork.schedule();
+    }
+    function highlightActive(){
+      if(settled||saving||reviewWork.pending())return;
+      const key=activeKey,evidenceKey=key==='number'&&inputMap.species.value==='REC'?'issueDate':key;
+      if(!evidenceKey)return;
+      const lookup=evidenceKey==='netCents'&&commission.checked?'grossCents':evidenceKey,value=inputMap[evidenceKey].value;
+      if(evidenceSourceCount!==sources.length){evidenceCache.clear();evidenceSourceCount=sources.length;}
+      const stamp=JSON.stringify([lookup,value]);
+      if(!evidenceCache.has(stamp)){
+        evidenceCache.set(stamp,invoiceReviewMatches(sources,lookup,value));
+        if(evidenceCache.size>64)evidenceCache.delete(evidenceCache.keys().next().value);
+      }
+      matches=evidenceCache.get(stamp);
       if(matches.length&&!matches.some(m=>m.page===current))loadPage(matches[0].page,true);else drawHighlights(true);
     }
     prev.addEventListener('click',()=>{if(current>0)loadPage(current-1);});next.addEventListener('click',()=>{if(current+1<analysis.pageCount)loadPage(current+1);});minus.addEventListener('click',()=>zoomAt(zoom-.25));plus.addEventListener('click',()=>zoomAt(zoom+.25));fit.addEventListener('click',()=>{endDrag();zoom=1;updateZoom();view.scrollLeft=0;view.scrollTop=0;});
     const ack=el('input');ack.type='checkbox';ack.style.accentColor='#0079b8';const ackLabel=el('label',null,{display:'flex',alignItems:'center',gap:'7px',fontSize:'12px',color:'#304650',marginRight:'auto'});ackLabel.append(ack,document.createTextNode('Conferi todos os dados com o PDF original.'));
-    const confirm=invoiceButton('Confirmar e consultar pedidos',true);const validation=el('div',null,{fontSize:'11px',color:'#986014',marginTop:'6px',minHeight:'14px'});form.append(validation);
+    const confirm=invoiceButton(options.batchTotal?String(options.batchIndex).padStart(2,'0')+'/'+String(options.batchTotal).padStart(2,'0')+' Confirmar':'Confirmar e consultar pedidos',true);const validation=el('div',null,{fontSize:'11px',color:'#986014',marginTop:'6px',minHeight:'14px'});form.append(validation);
     Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'10px',flexShrink:'0',alignItems:'center',flexWrap:'wrap',marginTop:'12px'});controls.prepend(ackLabel);controls.append(confirm);
     function validate(){
       syncReceiptNumber();
-      const values=Object.fromEntries(Object.entries(inputMap).map(([k,v])=>[k,v.value.trim()]));const result=invoiceReviewValidate(values);
-      if(f.environment==='ADM'&&f.recipientCnpj==='25006061000197'){result.errors.environment='Documento identificado como ADM; selecione uma nota da Corretora.';result.valid=false;}
+      const values=Object.fromEntries(Object.entries(inputMap).map(([k,v])=>[k,v.value.trim()]));const result=invoiceReviewValidate(values,f);
+      const wrongCompany=analysis.companyMismatch||invoiceCompanyMismatch(f);if(wrongCompany){result.errors.environment=wrongCompany;result.valid=false;}
       const chosen=invoiceSupplierByKey.get(supplierSelect.value),id=invoiceSupplierCnpj(values.issuerCnpj),saved=id&&supplierCorrelations[id];
       if(!id){result.errors.issuerCnpj='CNPJ do emitente inválido (dígitos verificadores).';result.valid=false;}
       if(!chosen){result.errors.supplierKey='Selecione o fornecedor cadastrado.';result.valid=false;}
       result.fields.supplierKey=chosen?.key||'';result.fields.commission=commission.checked;
       if(commissionError){result.valid=false;result.errors.commission=commissionError;}
-      confirm.textContent=commission.checked||options.skipPurchase?'Confirmar e consultar entrada':'Confirmar e consultar pedidos';
+      confirm.textContent=options.batchTotal?String(options.batchIndex).padStart(2,'0')+'/'+String(options.batchTotal).padStart(2,'0')+' Confirmar':commission.checked||options.skipPurchase?'Confirmar e consultar entrada':'Confirmar e consultar pedidos';
       supplierHint.textContent=(chosen&&saved&&saved.key!==chosen.key?'A confirmação substituirá a correlação anterior deste CNPJ. ': '')+supplierChoice.reason;
       const supplierAttention=!chosen||supplierChoice.inferred||!!(saved&&saved.key!==chosen.key);
       supplierHint.style.color=supplierAttention?'#986014':'#36815a';supplierSelect.style.borderColor=supplierAttention?'#d8a54f':'#bfcfd7';
@@ -6393,21 +6480,21 @@
       const readingAttention=warnings.style.display!=='none'&&warnings.childElementCount>0;
       result.requiresAck=attentionFields.length>0||supplierAttention||readingAttention;
       ack.required=result.requiresAck;
-      ack.disabled=!result.requiresAck||settled||saving||commissionBusy;
+      ack.disabled=!result.requiresAck||settled||saving||commissionBusy||reviewWork.pending();
       if(!result.requiresAck)ack.checked=false;
       ackLabel.style.opacity=ack.disabled?'.55':'1';ackLabel.style.cursor=ack.disabled?'not-allowed':'pointer';
       ackLabel.title=result.requiresAck?'Obrigatório: há dados para conferir.':'Desativado: nenhum dado exige conferência adicional.';
       supplierSelect.setAttribute('aria-invalid',chosen?'false':'true');
-      validation.textContent=commissionBusy?'Atualizando a preferência e o valor…':commissionError?commissionError:!result.valid?(result.datePolicy.error||'Preencha/corrija todos os campos obrigatórios.'):!previewReady?'A visualização do PDF precisa estar disponível.':result.requiresAck&&!ack.checked?'Confirme a conferência com o documento.':'Dados prontos para confirmação.';
-      invoiceButtonEnabled(confirm,result.valid&&previewReady&&(!result.requiresAck||ack.checked)&&!settled&&!saving&&!commissionBusy);return result;
+      validation.textContent=commissionBusy?'Atualizando a preferência e o valor…':commissionError?commissionError:!result.valid?(wrongCompany||result.errors.environment||result.datePolicy.error||'Preencha/corrija todos os campos obrigatórios.'):!previewReady?'A visualização do PDF precisa estar disponível.':result.requiresAck&&!ack.checked?'Confirme a conferência com o documento.':'Dados prontos para confirmação.';
+      invoiceButtonEnabled(confirm,result.valid&&previewReady&&(!result.requiresAck||ack.checked)&&!settled&&!saving&&!commissionBusy&&!reviewWork.pending());return result;
     }
     ack.addEventListener('change',validate);subtitle.textContent='Revise os dados e o fornecedor. Notas de comissão usam o bruto e seguem diretamente ao Documento de Entrada.';
     return new Promise((resolve,reject)=>{
-      const cleanup=()=>{settled=true;serial++;endDrag();window.removeEventListener('blur',endDragOnBlur);resize.disconnect();cache.clear();pending.clear();overlay.replaceChildren();canvas.width=1;canvas.height=1;controller.signal.removeEventListener('abort',cancel);};
+      const cleanup=()=>{settled=true;reviewWork.cancel();highlightWork.cancel();evidenceCache.clear();serial++;endDrag();window.removeEventListener('blur',endDragOnBlur);resize.disconnect();cache.clear();pending.clear();overlay.replaceChildren();canvas.width=1;canvas.height=1;controller.signal.removeEventListener('abort',cancel);};
       const cancel=()=>{if(settled)return;cleanup();backdropRemove();reject(new Error('Conferência cancelada.'));};
       const backdropRemove=()=>card.parentElement?.remove();
       controller.signal.addEventListener('abort',cancel,{once:true});
-      confirm.addEventListener('click',async()=>{if(settled||confirm.disabled)return;try{check();const result=validate();if(!result.valid||!previewReady||(result.requiresAck&&!ack.checked)||saving||commissionBusy)return;const edited=Object.keys(inputMap).filter(k=>inputMap[k].value!==initial[k]);saving=true;invoiceButtonEnabled(confirm,false);for(const input of [...Object.values(inputMap),supplierSearch,supplierSelect,ack,commission])input.disabled=true;const chosen=await invoiceSupplierSave(result.fields,supplierCorrelations);check();result.fields.supplierCode=chosen.code;result.fields.supplierStore=chosen.store;try{const learned=await invoiceTemplateLearn(sources,result.fields,analysis,fetchPage,check);diagnosticLogger.log('NF_COR_TEMPLATE_LEARN','Aprendizado visual após conferência humana.',learned);}catch(e){check();diagnosticLogger.log('NF_COR_TEMPLATE_LEARN_ERROR','Aprendizado opcional indisponível; conferência preservada.',{error:String(e.message||e).slice(0,500)});}check();diagnosticLogger.log('NF_COR_SUPPLIER_CONFIRMED','Correlação persistida localmente após conferência.',{code:chosen.code,store:chosen.store,method:supplierManual?'manual':supplierChoice.reason,species:result.fields.species,entryType:result.fields.entryType,nature:result.fields.nature,dueDate:result.fields.dueDate});diagnosticLogger.log('NF_COR_REVIEW_CONFIRMED','Conferência confirmada, sem gravar no ERP.',{editedFields:edited,reviewedFields:Object.keys(reasons).filter(k=>reasons[k]),requiresAck:result.requiresAck,acknowledged:ack.checked,environment:'COR'});cleanup();backdropRemove();resolve(result.fields);}catch(e){cleanup();backdropRemove();reject(e);}});
+      confirm.addEventListener('click',async()=>{if(settled||confirm.disabled||reviewWork.pending())return;try{check();const result=validate();if(!result.valid||!previewReady||(result.requiresAck&&!ack.checked)||saving||commissionBusy)return;const edited=Object.keys(inputMap).filter(k=>inputMap[k].value!==initial[k]);saving=true;invoiceButtonEnabled(confirm,false);for(const input of [...Object.values(inputMap),supplierSearch,supplierSelect,ack,commission])input.disabled=true;const chosen=await invoiceSupplierSave(result.fields,supplierCorrelations);check();result.fields.supplierCode=chosen.code;result.fields.supplierStore=chosen.store;try{const learned=await invoiceTemplateLearn(sources,result.fields,analysis,fetchPage,check);diagnosticLogger.log('NF_COR_TEMPLATE_LEARN','Aprendizado visual após conferência humana.',learned);}catch(e){check();diagnosticLogger.log('NF_COR_TEMPLATE_LEARN_ERROR','Aprendizado opcional indisponível; conferência preservada.',{error:String(e.message||e).slice(0,500)});}check();diagnosticLogger.log('NF_COR_SUPPLIER_CONFIRMED','Correlação persistida localmente após conferência.',{code:chosen.code,store:chosen.store,method:supplierManual?'manual':supplierChoice.reason,species:result.fields.species,entryType:result.fields.entryType,nature:result.fields.nature,dueDate:result.fields.dueDate});diagnosticLogger.log('NF_COR_REVIEW_CONFIRMED','Conferência confirmada, sem gravar no ERP.',{editedFields:edited,reviewedFields:Object.keys(reasons).filter(k=>reasons[k]),requiresAck:result.requiresAck,acknowledged:ack.checked,environment:invoiceCompanyCode()});cleanup();backdropRemove();resolve(result.fields);}catch(e){cleanup();backdropRemove();reject(e);}});
       if(controller.signal.aborted){cancel();return;}validate();loadPage(0);
     });
   }
@@ -6421,7 +6508,7 @@
       actions.style.flexWrap='wrap';
       let settled=false,timer=null;const cleanup=()=>{settled=true;if(timer)clearInterval(timer);controller.signal.removeEventListener('abort',abort);backdrop.remove();};
       const abort=()=>{if(!settled){cleanup();reject(api.makeAbortError());}};
-      const refresh=()=>{if(!review)return null;const r=review();const v=r.values;detail.textContent=v?['Fornecedor: '+v.supplier+' · Condição: '+v.condition,'Produto: '+v.product+' · Quantidade: '+(v.quantity==null?'—':v.quantity/100),'Preço unitário: '+((v.price||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Total: '+((v.total||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Centro de custo: '+(v.center||'Não preenchido'),'Armazém: '+(v.warehouse||'Preencha manualmente no pedido')].join('\n'):'Formulário indisponível.';if(!r.ok)detail.textContent+='\n\nConferir: '+r.errors.join(', ');detail.style.color=r.ok?'#203844':'#986014';invoiceButtonEnabled(confirm,r.ok);return r;};
+      const refresh=()=>{if(!review)return null;const r=review();const v=r.values;detail.textContent=v?.items?['Fornecedor: '+v.supplier+' · Condição: '+v.condition,...v.items.map(r=>r.item+' · Produto '+r.product+' · Qtd '+r.quantity/100+' · '+(r.total/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' · Armazém '+(r.warehouse||'PREENCHER')+' · CC '+(r.center||'PREENCHER')),'Total do pedido: '+(v.total/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})].join('\n'):v?['Fornecedor: '+v.supplier+' · Condição: '+v.condition,'Produto: '+v.product+' · Quantidade: '+(v.quantity==null?'—':v.quantity/100),'Preço unitário: '+((v.price||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Total: '+((v.total||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Centro de custo: '+(v.center||'Não preenchido'),'Armazém: '+(v.warehouse||'Preencha manualmente no pedido')].join('\n'):'Formulário indisponível.';if(!r.ok)detail.textContent+='\n\nConferir: '+r.errors.join(', ');detail.style.color=r.ok?'#203844':'#986014';invoiceButtonEnabled(confirm,r.ok);return r;};
       cancel.onclick=()=>{runningAbortOrigin='user-invoice-cancel';controller.abort();};if(other)other.onclick=()=>{if(settled)return;cleanup();resolve(false);};confirm.onclick=()=>{if(settled)return;const r=refresh();if(review&&!r?.ok)return;cleanup();resolve(review?r.values:true);};
       controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted){abort();return;}if(review){refresh();timer=setInterval(refresh,500);}
     });
@@ -6435,12 +6522,12 @@
     const box=document.createElement('label');box.style.cssText='display:flex;flex-direction:column;gap:5px;font-size:12px;margin-bottom:12px';box.append(document.createTextNode('Linha digitável do boleto'));
     const line=document.createElement('input');line.type='text';line.inputMode='numeric';line.autocomplete='off';line.spellcheck=false;line.setAttribute('aria-label','Linha digitável');line.placeholder='Cole ou digite a linha completa';line.style.cssText='width:100%;padding:8px;box-sizing:border-box';
     const hint=document.createElement('div');hint.style.cssText='font-size:11px;color:#986014';box.append(line,hint);
-    const bar=document.createElement('div');bar.style.cssText='display:flex;gap:10px;justify-content:flex-end';const cancel=invoiceButton('Cancelar',false),ok=invoiceButton('Confirmar',true);bar.append(cancel,ok);card.append(select,box,bar);
+    const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end';const cancel=invoiceButton('Cancelar',false),skip=invoiceButton('03 — Ignorar linha dig.',false),ok=invoiceButton('Confirmar',true);skip.title='Manter tipo 03, sem digitar ou apagar a linha do boleto desta nota';bar.append(cancel,skip,ok);card.append(select,box,bar);
     let done=false;const digits=()=>line.value.replace(/[.\s-]/g,'');
     const refresh=()=>{const boleto=select.value==='03';box.style.display=boleto?'flex':'none';line.required=boleto;line.disabled=!boleto;hint.textContent=digits().length+' dígitos — boleto bancário: 47; arrecadação: 48 (inicia com 8).';invoiceButtonEnabled(ok,invoicePaymentTypeValid(select.value)&&(!boleto||api.invoicePaymentLineValid(digits())));};
     select.onchange=()=>{if(select.value!=='03')line.value='';refresh();if(select.value==='03')line.focus();};line.oninput=refresh;
     const cleanup=()=>{done=true;controller.signal.removeEventListener('abort',abort);backdrop.remove();};const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};
-    cancel.onclick=()=>controller.abort();ok.onclick=()=>{refresh();if(done||ok.disabled)return;const result={paymentType:select.value,line:select.value==='03'?digits():''};cleanup();resolve(result);};controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted){abort();return;}refresh();
+    cancel.onclick=()=>controller.abort();skip.onclick=()=>{if(done||controller.signal.aborted)return;cleanup();resolve({paymentType:'03',line:'',ignoreLine:true});};ok.onclick=()=>{refresh();if(done||ok.disabled)return;const result={paymentType:select.value,line:select.value==='03'?digits():'',ignoreLine:false};cleanup();resolve(result);};controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted){abort();return;}refresh();
   });}
 
   function waitInvoicePurchaseApproval(controller,homeReady){
@@ -6474,17 +6561,17 @@
   }
 
   async function invoiceAutomaticReview(analysis,sources,options,check){
-    if(analysis.learnedTemplate?.used?.length)throw Error('NF COR: dados recuperados por molde visual exigem conferência humana. Execute com conferência inicial habilitada.');
+    if(analysis.learnedTemplate?.used?.length)throw Error('NF: dados recuperados por molde visual exigem conferência humana. Execute com conferência inicial habilitada.');
     const f=analysis.fields,correlations=await invoiceSupplierLoad(),speciesBySupplier=await invoiceSpeciesLoad(),defaults=await invoiceEntryDefaultsLoad();check();
     const get=k=>f[k]??f.suggestions?.[k]?.value??'';
     const choice=invoiceSupplierMatch(get('issuer'),get('issuerCnpj'),correlations),supplier=invoiceSupplierByKey.get(choice.key),saved=defaults[choice.key]||{};
     const commission=(await invoiceCommissionLoad())[choice.key]===true;check();const species=speciesBySupplier[choice.key]||invoiceSpeciesGuess(analysis,sources).value,issueDate=String(get('issueDate')).trim(),amount=invoiceAmountForMode(analysis,sources,commission,choice.key),cents=amount.value;
     const values={number:species==='REC'?invoiceReceiptNumber(issueDate):invoiceReviewNumber(get('number')),issueDate,issuer:String(get('issuer')).trim(),issuerCnpj:String(get('issuerCnpj')),recipient:String(get('recipient')).trim(),recipientCnpj:String(get('recipientCnpj')),environment:String(get('environment')),species,series:'E',entryType:saved.entryType||'003',nature:saved.nature||'',paymentType:saved.paymentType||'',dueDate:options.automaticDueDate||'',netCents:Number.isSafeInteger(cents)?(cents/100).toFixed(2).replace('.',','):''};
-    const result=invoiceReviewValidate(values);
+    const result=invoiceReviewValidate(values,f);
     if(!invoiceSupplierCnpj(values.issuerCnpj))result.errors.issuerCnpj='CNPJ do emitente inválido.';
     if(!supplier)result.errors.supplierKey='Fornecedor não identificado de forma única.';
-    if(f.environment==='ADM'&&f.recipientCnpj==='25006061000197')result.errors.environment='Documento da Administradora.';
-    if(Object.keys(result.errors).length)throw Error('NF COR: conferência automática incompleta: '+Object.values(result.errors).join(' ')+' Execute com conferência inicial habilitada.');
+    const wrongCompany=analysis.companyMismatch||invoiceCompanyMismatch(f);if(wrongCompany)result.errors.environment=wrongCompany;
+    if(Object.keys(result.errors).length)throw Error('NF: conferência automática incompleta: '+Object.values(result.errors).join(' ')+' Execute com conferência inicial habilitada.');
     result.fields.supplierKey=supplier.key;result.fields.commission=commission;
     const chosen=await invoiceSupplierSave(result.fields,correlations);check();result.fields.supplierCode=chosen.code;result.fields.supplierStore=chosen.store;
     diagnosticLogger.log('NF_COR_AUTO_REVIEW','Análise aceita pelo modo automático configurado, sem confirmação humana.',{code:chosen.code,store:chosen.store,method:choice.reason,species,entryType:values.entryType,nature:values.nature,dueDate:values.dueDate,suggestions:Object.keys(f.suggestions||{}),reviewFields:Object.keys(f.reviewFields||{})});
@@ -6493,11 +6580,282 @@
   async function invoiceConfirmation(policy,key,controller,title,message,accept,review,alternative){
     if(controller.signal.aborted)throw api.makeAbortError();
     if(!policy[key])return invoicePurchasePrompt(controller,title,message,accept,review,alternative);
-    if(review){const result=review();if(!result?.ok)throw Error('NF COR: conferência automática bloqueada: '+(result?.errors||['Formulário indisponível']).join(', '));diagnosticLogger.log('NF_COR_CONFIRMATION_SKIPPED','Confirmação humana dispensada; validação automática aprovada.',{key,values:result.values});return result.values;}
+    if(review){const result=review();if(!result?.ok)throw Error('NF: conferência automática bloqueada: '+(result?.errors||['Formulário indisponível']).join(', '));diagnosticLogger.log('NF_COR_CONFIRMATION_SKIPPED','Confirmação humana dispensada; validação automática aprovada.',{key,values:result.values});return result.values;}
     diagnosticLogger.log('NF_COR_CONFIRMATION_SKIPPED','Confirmação dispensada conforme configuração; resposta afirmativa.',{key});return true;
   }
+  // Lote: primeiro confirmar todos os PDFs, depois consultar, autorizar, gravar e anexar.
+  // Agrupa pela data operacional (já validada), mesmo quando as notas não são consecutivas.
+  // Não altera a ordem da conferência nem o índice/identidade de cada PDF.
+  function invoiceBatchGroups(list,preferredDate){
+    const byDate=new Map();
+    for(const x of list){const date=x.fields.issueDate;if(!byDate.has(date))byDate.set(date,[]);byDate.get(date).push(x);}
+    if(byDate.has(preferredDate)){const first=byDate.get(preferredDate);byDate.delete(preferredDate);return [first,...byDate.values()];}
+    return [...byDate.values()];
+  }
+  function invoiceBatchPurchasePlan(notes,mergeSuppliers,preferredDate){
+    const dateKey=s=>s.split('/').reverse().join('');const buckets=new Map();
+    for(const x of notes){const f=x.fields,key=f.supplierKey+(mergeSuppliers.has(f.supplierKey)?'':'|'+f.issueDate);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(x);}
+    const orders=[...buckets.values()].map(items=>{const oldest=items.map(x=>x.fields.issueDate).sort((a,b)=>dateKey(a).localeCompare(dateKey(b)))[0];return {items,fields:{...items[0].fields,issueDate:oldest}};});
+    return invoiceBatchGroups(orders,preferredDate);
+  }
+  function invoiceBatchLabel(x){const f=x.fields;return String(x.index).padStart(2,'0')+' · '+f.issuer+' · NF '+f.number+' · '+(f.netCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+  function invoiceBatchPurchaseChoice(controller,notes){
+    return new Promise((resolve,reject)=>{
+      const {backdrop,card,subtitle}=invoiceModal('Pedidos de compra — conferência do lote','');
+      Object.assign(card.style,{width:'min(900px,94vw)',maxHeight:'88vh',display:'flex',flexDirection:'column'});
+      const list=document.createElement('div'),bar=document.createElement('div');
+      list.style.cssText='display:grid;gap:7px;overflow:auto;min-height:0';
+      bar.style.cssText='display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px';
+      card.append(list,bar);
+      const eligible=notes.filter(x=>['missing','existing'].includes(x.purchaseState)&&!x.fields.commission);
+      const missing=eligible.filter(x=>x.purchaseState==='missing');
+      const existing=eligible.filter(x=>x.purchaseState==='existing');
+      const chosen=new Set(missing);
+      const cancel=invoiceButton('Cancelar',false),back=invoiceButton('Voltar',false);
+      const create=invoiceButton('Criar novos pedidos',!existing.length),reuse=invoiceButton(existing.length?'Usar existentes e avançar':'Avançar para Documento de Entrada',true);
+      const authorize=invoiceButton('Autorizar criação',true);
+      let settled=false;
+      const cleanup=()=>{settled=true;controller.signal.removeEventListener('abort',abort);backdrop.remove();};
+      const abort=()=>{if(!settled){cleanup();reject(api.makeAbortError());}};
+      const finish=selection=>{
+        if(settled||controller.signal.aborted)return;
+        cleanup();resolve(new Set(selection));
+      };
+      cancel.onclick=()=>{if(!settled){runningAbortOrigin='user-invoice-cancel';controller.abort();}};
+      controller.signal.addEventListener('abort',abort,{once:true});
+      if(controller.signal.aborted){abort();return;}
+      function render(mode){
+        const editing=mode==='create',skipping=mode==='skip';
+        list.replaceChildren();bar.replaceChildren(cancel);
+        subtitle.textContent=editing?'Marque apenas as notas que precisam de um novo pedido. Pedidos existentes desmarcados serão usados. Notas sem pedido desmarcadas ficarão fora do lote.':
+          skipping?'As notas sem pedido abaixo ficarão fora do lote. As demais seguirão para o Documento de Entrada.':
+          missing.length?'Há '+missing.length+' nota(s) sem pedido. Revise a seleção antes de criar.':'Confira os pedidos antes de seguir para o Documento de Entrada.';
+        for(const x of notes){
+          const row=document.createElement('label'),info=document.createElement('div'),state=document.createElement('div');
+          row.style.cssText='display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid #d8e4eb;border-radius:8px;background:#f4f8fa;font:13px Arial,sans-serif;line-height:1.45';
+          const known=x.purchaseState==='existing',allowed=eligible.includes(x);
+          const description=!allowed?(x.fields.commission?'Comissão · pedido já realizado':'Pedido já realizado'):known?'Pedido existente: '+x.known.map(r=>r.number+' / '+r.item).join(', '):'Sem pedido';
+          const refresh=()=>{
+            const duplicate=editing&&known&&chosen.has(x);
+            state.textContent=description+(duplicate?' · Criar outro (risco de duplicidade)':allowed&&editing&&chosen.has(x)?' · Criar pedido':known?' · Utilizar existente':allowed&&(skipping||editing)?' · Fora do lote':'');
+            state.style.color=duplicate?'#954900':!allowed||known?'#236247':'#855100';
+            row.style.background=duplicate?'#fff1dd':'#f4f8fa';
+            invoiceButtonEnabled(authorize,skipping||chosen.size>0);
+            authorize.textContent=skipping?'Avançar sem as pendentes':([...chosen].some(n=>n.purchaseState==='existing')?'Autorizar possível duplicidade':'Autorizar criação')+' ('+chosen.size+')';
+          };
+          if(editing&&allowed){
+            const input=document.createElement('input');input.type='checkbox';input.checked=chosen.has(x);
+            input.onchange=()=>{if(input.checked)chosen.add(x);else chosen.delete(x);refresh();};
+            row.append(input);row.style.cursor='pointer';
+          }
+          info.append(invoiceBatchLabel(x),state);row.append(info);list.append(row);refresh();
+        }
+        if(editing||skipping){
+          bar.append(back,authorize);
+          authorize.onclick=()=>{if(skipping)finish([]);else if(chosen.size)finish(chosen);};
+        }else{
+          if(eligible.length)bar.append(create);
+          if(missing.length<notes.length)bar.append(reuse);
+        }
+      }
+      back.onclick=()=>render('review');
+      create.onclick=()=>render('create');
+      reuse.onclick=()=>missing.length?render('skip'):finish([]);
+      render('review');
+    });
+  }
+  function waitInvoiceBatchApproval(controller,notes,homeReady){return new Promise((resolve,reject)=>{
+    const box=document.createElement('div');box.setAttribute('data-positiva-invoice-editor','');box.style.cssText='display:grid;gap:5px;margin-top:8px;max-height:40vh;overflow:auto';
+    const note=document.createElement('div');note.style.cssText='font-size:11px;color:#986014';note.textContent='Confirme apenas pedidos já aprovados no Protheus.';box.append(note);
+    let done=false;const cleanup=()=>{done=true;box.remove();controller.signal.removeEventListener('abort',abort);};const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};
+    const pick=items=>{if(done)return;if(!homeReady()){note.textContent='Volte à tela inicial do Protheus antes de confirmar.';return;}cleanup();resolve(items);};
+    for(const x of notes){const btn=invoiceButton('Aprovado '+String(x.index).padStart(2,'0')+' · '+x.fields.issuer+' · NF '+x.fields.number,false);btn.style.cssText+=';height:auto;min-height:34px;white-space:normal;text-align:left';btn.onclick=()=>pick([x]);box.append(btn);}
+    const all=invoiceButton('Todos aprovados',true);all.onclick=()=>pick([...notes]);box.append(all);debugPanel.append(box);showDebugPanel();controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();
+  });}
+  async function runInvoiceBatchRoutine(item,routine,options){
+    if(runningController||!invoiceEnvironmentConfirmed()||routine.environment!==protheusEnvironment)return;
+    if(chrome.runtime.getManifest().version!==EXTENSION_VERSION){setDebugStatus('Recarregue a extensão no Edge e reabra o Protheus.');showDebugPanel();return;}
+    const files=options.files;if(!Array.isArray(files)||files.length<2||files.length>20||new Set(files.map(f=>f.fileName.toLowerCase())).size!==files.length)return;
+    const controller=new AbortController();runningController=controller;runningAbortOrigin='none';setCancelEnabled(true);item.disabled=true;closeMenu();showDebugPanel();
+    const notes=[],usedOrders=new Map();let protection=false,success=false,current=null,previousDebug=null,previousCancel=null,reviewBackdrop=null;
+    const policy=invoiceConfirmationPolicy(options.confirmations);
+    const check=()=>{if(controller.signal.aborted)throw api.makeAbortError();if(!invoiceEnvironmentConfirmed())throw Error('Ambiente da '+invoiceCompanyName()+' não confirmado.');};
+    const status=m=>{setDebugStatus(m);diagnosticLogger.log('STATUS',m);};
+    const passive=()=>{if(previousDebug===null){previousDebug=debugPanel.style.pointerEvents;previousCancel=debugCancel.style.pointerEvents;}debugPanel.style.pointerEvents='none';debugCancel.style.pointerEvents='auto';showDebugPanel();};
+    const interactive=()=>{if(previousDebug!==null){debugPanel.style.pointerEvents=previousDebug;debugCancel.style.pointerEvents=previousCancel||'';previousDebug=null;previousCancel=null;}};
+    const protect=async()=>{check();if(!protection){await startBackgroundProtection();protection=true;}passive();check();};
+    const unprotect=async()=>{interactive();if(protection){await stopBackgroundProtection();protection=false;}check();};
+    const actions=makeSantanderCorActions(options.stepDelayMs,controller.signal),safe=fn=>async(...args)=>{check();const value=await fn(...args);check();return value;};
+    const nav={signal:controller.signal,stepDelayMs:options.stepDelayMs,onTrustedClick:safe(actions.click),onTrustedDoubleClick:safe(actions.doubleClick),onTrustedText:safe(actions.text),onTrustedKey:safe(actions.key),onStatus:m=>status(m.replace(/ISS CORRETORA|ISS Corretora|SANTANDER COR/g,'NOTA FISCAL '+invoiceCompanyCode())),onLog:(k,m,d)=>diagnosticLogger.log(k,m,d)};
+    const confirm=async(key,...args)=>{interactive();try{return await invoiceConfirmation(policy,key,controller,...args);}finally{if(protection&&!controller.signal.aborted)passive();}};
+    const mandatory=async(...args)=>{interactive();try{return await invoicePurchasePrompt(controller,...args);}finally{if(protection&&!controller.signal.aborted)passive();}};
+    const mark=(x,state)=>{x.state=state;diagnosticLogger.log('NF_BATCH_STATE',state,{index:x.index,number:x.fields?.number,supplier:x.fields?.supplierCode});};
+    const home=()=>invoiceEnvironmentConfirmed()&&api.invoiceHomeReady(document);
+    const currentDate=()=>{try{return api.readSantanderProtheusBaseDate(document);}catch(_){return null;}};
+    const groups=list=>invoiceBatchGroups(list,currentDate());
+    const date=async(f)=>{if(!home())throw Error('Volte à tela inicial para ajustar a data-base.');await api.ensureSantanderProtheusBaseDate(document,f.issueDate,nav);check();};
+    const filter=async(f,entry)=>{await api.runIssCorretoraDynamicFilter(document,{...nav,[entry?'entryDocuments':'purchaseOrders']:true,rules:api.invoiceRecentRules(f),filterName:'AUTO NF '+invoiceCompanyCode()+' '+f.supplierCode+' '+Date.now()});check();};
+    const record=()=>notes.map(x=>({index:x.index,fileName:x.file.fileName,number:x.fields?.number,supplier:x.fields?.supplierCode,purchaseState:x.purchaseState,state:x.state,purchaseItems:x.known?.map(r=>({number:r.number,item:r.item,date:r.date})),entryNumber:x.entryFields?.number}));
+    try{
+      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:routine.id,stage:'invoice-batch',environment:protheusEnvironment,total:files.length}});check();
+      for(const [i,file] of files.entries()){
+        current={index:i+1,file,state:'análise'};notes.push(current);
+        const localOptions={...options,...file,batchIndex:i+1,batchTotal:files.length};
+        const {backdrop,card,subtitle}=invoiceModal('Análise da nota fiscal '+String(i+1).padStart(2,'0')+'/'+String(files.length).padStart(2,'0'),'Lendo PDF localmente…');reviewBackdrop=backdrop;
+        const name=document.createElement('div');name.textContent=file.fileName;name.style.cssText='font-size:11px;color:#21834a;margin-bottom:12px;overflow-wrap:anywhere';card.append(name);
+        const results=document.createElement('div');results.textContent='Identificando texto ou imagem…';card.append(results);
+        const controls=document.createElement('div'),close=invoiceButton('Cancelar',false);controls.style.cssText='display:flex;justify-content:flex-end;margin-top:16px';controls.append(close);card.append(controls);close.onclick=()=>{runningAbortOrigin='user-invoice-cancel';controller.abort();backdrop.remove();};
+        status('NOTA FISCAL — analisando '+(i+1)+'/'+files.length);const raw=await callInvoiceNative('analyze',file.path);check();if(raw.fileName!==file.fileName)throw Error('Arquivo retornado diverge da seleção.');
+        const sources=[raw];let analysis=api.classifyInvoicePdf(raw),mismatch=invoiceCompanyMismatch(analysis.fields);
+        const correlations=await invoiceSupplierLoad(),commissions=await invoiceCommissionLoad();check();const supplier=invoiceAnalysisSupplier(analysis,correlations),commission=commissions[supplier.key]===true;
+        const loadVisual=async()=>{if(sources.length>1)return sources[1];const visual=await callInvoiceNative('visual',file.path,raw.fingerprint);check();if(visual.fileName!==raw.fileName||visual.fingerprint!==raw.fingerprint||visual.pages.length!==raw.pages.length)throw Error('PDF visual divergente da leitura original.');sources.push(visual);mismatch=mismatch||invoiceCompanyMismatch(api.classifyInvoicePdf(visual).fields);if(mismatch)analysis.companyMismatch=mismatch;return visual;};
+        if(api.invoiceNeedsVisual(analysis)||(commission&&!api.invoiceGrossAmount(sources).value&&raw.pages.some(p=>p.method==='text'))){try{const v=api.classifyInvoicePdf(await loadVisual());mismatch=mismatch||invoiceCompanyMismatch(v.fields);analysis=api.mergeInvoiceVisual(analysis,v);}catch(e){check();analysis.fields.warnings.push('OCR complementar indisponível: '+String(e.message||e));}}
+        analysis.companyMismatch=mismatch||invoiceCompanyMismatch(analysis.fields);
+        const templatePreview=invoiceTemplatePreviewLoader(raw,localOptions,check);
+        try{analysis=await invoiceTemplateApply(analysis,sources,correlations,commissions,templatePreview,check);}catch(e){check();diagnosticLogger.log('NF_BATCH_TEMPLATE_ERROR',String(e.message||e));}
+        analysis.companyMismatch=mismatch||analysis.companyMismatch||invoiceCompanyMismatch(analysis.fields);if(analysis.companyMismatch&&!analysis.fields.warnings.includes(analysis.companyMismatch))analysis.fields.warnings.push(analysis.companyMismatch);
+        const reviewed=await showInvoiceReview({card,results,controls,close,subtitle,analysis,sources,options:localOptions,controller,check,loadVisual,templatePreview});check();reviewBackdrop=null;
+        current.fields=invoiceOperationalDates(reviewed);const f=current.fields;
+        if(analysis.companyMismatch||invoiceCompanyMismatch(f)||f.environment!==invoiceCompanyCode()||f.recipientCnpj!==invoiceCompanyId()||!invoiceSupplierByKey.has(f.supplierKey))throw Error('Empresa ou fornecedor divergente.');
+        current.fingerprint=raw.fingerprint;
+        if(notes.slice(0,-1).some(x=>x.fingerprint===current.fingerprint||x.fields.supplierCode===f.supplierCode&&x.fields.number.replace(/^0+(?=\d)/,'')===f.number.replace(/^0+(?=\d)/,'')))throw Error('Documento repetido no lote. Remova a duplicidade e reinicie.');
+        current.known=[];current.purchaseState=options.skipPurchase===true||f.commission===true?'skip':'pending';mark(current,'conferida');
+      }
+      await protect();
+      // Consulta todos os fornecedores sem gravar nenhum pedido.
+      const bySupplier=new Map();for(const x of notes.filter(x=>x.purchaseState==='pending')){const code=x.fields.supplierCode;if(!bySupplier.has(code))bySupplier.set(code,[]);bySupplier.get(code).push(x);}
+      const recentLimit=10*notes.length;
+      let purchaseOpen=false;
+      const firstPurchase=groups(notes.filter(x=>x.purchaseState==='pending'))[0]?.[0];
+      if(firstPurchase){
+        current=firstPurchase;await date(firstPurchase.fields);await api.runInvoicePurchaseOrderNavigation(document,nav);check();
+        purchaseOpen=true;
+      }
+      const supplierQueries=[...bySupplier.values()].map(supplierNotes=>{
+        const first=[...supplierNotes].sort((a,b)=>a.fields.issueDate.split('/').reverse().join('').localeCompare(b.fields.issueDate.split('/').reverse().join('')))[0];
+        return {first,supplierNotes,fields:first.fields};
+      });
+      for(const {first,supplierNotes} of groups(supplierQueries).flat()){
+        current=first;
+        if(!purchaseOpen||!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra não está disponível para consulta do lote.');
+        // A consulta usa a data explícita no filtro, não a data-base do lançamento.
+        // Permanecer no browse e trocar apenas o filtro do fornecedor.
+        await filter(first.fields,false);
+        const scan=await api.scanInvoicePurchaseOrders(document,first.fields,{...nav,recentLimit});check();
+        for(const x of supplierNotes){x.purchaseScan={...scan,matches:api.invoicePurchaseRecentMatches(scan.recent,x.fields)};x.known=x.purchaseScan.matches;x.purchaseState=x.known.length?'existing':'missing';mark(x,x.known.length?'pedido existente':'pedido pendente');}
+      }
+      if(purchaseOpen&&!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra saiu da tela antes da conferência do lote.');
+      await unprotect();const selected=await invoiceBatchPurchaseChoice(controller,notes);check();
+      if(purchaseOpen&&!api.invoicePurchaseOrderReady(document))throw Error('Mantenha Pedidos de Compra aberto durante a conferência do lote.');
+      for(const x of notes)if(x.purchaseState==='missing'&&!selected.has(x)){x.purchaseState='excluded';mark(x,'pulado pelo usuário');}
+      diagnosticLogger.log('NF_BATCH_PURCHASE_DECISION','Decisão do lote antes de gravar.',{create:notes.filter(x=>selected.has(x)).map(x=>x.index),duplicate:notes.filter(x=>selected.has(x)&&x.purchaseState==='existing').map(x=>x.index),reuse:notes.filter(x=>x.purchaseState==='existing'&&!selected.has(x)).map(x=>x.index)});
+      // Não deixar duas notas dependerem do mesmo pedido existente sem alternativa.
+      const assigned=new Map();const claim=(x,seen)=>{for(const r of x.known){const id=x.fields.supplierCode+'|'+r.number+'|'+r.item;if(seen.has(id))continue;seen.add(id);if(!assigned.has(id)||claim(assigned.get(id),seen)){assigned.set(id,x);return true;}}return false;};
+      for(const x of notes.filter(x=>x.purchaseState==='existing'&&!selected.has(x)))if(!claim(x,new Set()))throw Error('Pedidos existentes insuficientes para notas de mesmo fornecedor/valor. Nenhum pedido foi criado; reinicie e autorize o pedido adicional correto.');
+      const existing=notes.filter(x=>x.purchaseState==='existing'&&!selected.has(x));const overlapping=new Set(existing.filter(x=>existing.some(y=>y!==x&&y.fields.supplierCode===x.fields.supplierCode&&y.known.some(r=>x.known.some(q=>q.number===r.number&&q.item===r.item)))));for(const [id,x] of assigned){if(overlapping.has(x)){x.requireExistingChoice=true;x.known=x.known.filter(r=>x.fields.supplierCode+'|'+r.number+'|'+r.item===id);}}
+      // Agrupa somente inclusões autorizadas, mantendo as datas das notas intactas.
+      const toCreate=notes.filter(x=>selected.has(x)&&['missing','existing'].includes(x.purchaseState)&&!x.fields.commission),mergeSuppliers=new Set(),supplierGroups=new Map();
+      for(const x of toCreate){const k=x.fields.supplierKey;if(!supplierGroups.has(k))supplierGroups.set(k,[]);supplierGroups.get(k).push(x);}
+      for(const [k,list] of supplierGroups){if(new Set(list.map(x=>x.fields.issueDate)).size<2)continue;
+        const oldest=list.map(x=>x.fields.issueDate).sort((a,b)=>a.split('/').reverse().join('').localeCompare(b.split('/').reverse().join('')))[0];
+        const yes=await mandatory('Agrupar pedidos do mesmo fornecedor?',list[0].fields.issuer+' — '+list.length+' notas com datas diferentes.\n'+list.map(x=>invoiceBatchLabel(x)+' · '+x.fields.issueDate).join('\n')+'\n\nDeseja lançar um único pedido com emissão em '+oldest+'? As notas de entrada manterão suas datas.','Agrupar em '+oldest,null,'Separar por data');check();if(yes)mergeSuppliers.add(k);
+      }
+      const plan=invoiceBatchPurchasePlan(toCreate,mergeSuppliers,currentDate());
+      diagnosticLogger.log('NF_BATCH_PURCHASE_PLAN','Pedidos agrupados por fornecedor/loja e data autorizada.',{groups:plan.flat().map(g=>({date:g.fields.issueDate,notes:g.items.map(x=>x.index)}))});
+      for(const day of plan){
+        await protect();current=day[0].items[0];const wanted=day[0].fields.issueDate;
+        if(purchaseOpen){if(!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra não está mais aberto; lançamento interrompido.');const visibleDate=currentDate();if(!visibleDate)throw Error('Data-base não confirmada em Pedidos de Compra.');if(visibleDate!==wanted){await api.closeInvoicePurchaseOrderBrowse(document,nav);check();purchaseOpen=false;}}
+        if(!purchaseOpen){await date(day[0].fields);await api.runInvoicePurchaseOrderNavigation(document,nav);check();purchaseOpen=true;}
+        if(!api.invoicePurchaseOrderReady(document)||currentDate()!==wanted)throw Error('Pedidos de Compra ou data-base divergente antes do lançamento.');
+        let reuse=false;
+        for(const [j,g] of day.entries()){
+          const x=g.items[0],f=g.fields,multi=g.items.length>1;current=x;
+          let prior=x.purchaseScan;
+          // Para consolidar, identifique com segurança o número novo e TODOS os itens na mesma grade. Sem recriar o filtro após Salvar.
+          if(multi){if(reuse)throw Error('NF: formulário vazio inesperado antes da conferência de grupo.');if(!api.invoicePurchaseOrderFilterApplied(document,api.invoiceRecentRules(f)))await filter(f,false);prior=await api.scanInvoicePurchaseOrders(document,f,{...nav,recentLimit:200});check();}
+          for(const n of g.items)mark(n,'preenchendo pedido');
+          const local={...nav,reuseBlank:reuse,allowMatchingOrder:prior.matches.length>0};
+          const draft=multi?await api.prepareInvoicePurchaseGroup(document,f,g.items.map(n=>n.fields),prior,local):await api.prepareInvoicePurchaseOrder(document,f,prior,local);check();
+          const verify=()=>multi?api.invoiceDraftVerifyGroup(document,f,draft.items):api.invoiceDraftVerify(document,f,draft.product);
+          const values=await confirm('purchaseReview','Conferir pedido '+g.items.map(n=>n.index).join('/'),g.items.map(invoiceBatchLabel).join('\n')+'\nData do pedido: '+f.issueDate+'. Preencha o armazém se necessário.','Confirmar e salvar',verify);check();
+          const keepBlank=!multi&&j<day.length-1&&day[j+1].items.length===1;
+          const savedPurchase=await api.saveInvoicePurchaseOrder(document,f,draft.product,{...nav,groupItems:multi?draft.items:null,batchSave:true,keepBlank,ensurePurchaseFilter:()=>filter(f,false),priorScan:prior,reviewedValues:values,onSaveAttempt:()=>{for(const n of g.items)mark(n,'pedido: Salvar solicitado');},onSaveConfirmed:()=>{for(const n of g.items){n.purchaseState='created';n.known=[];mark(n,'pedido gravado; identificação pendente');}}});check();reuse=savedPurchase?.reset===true&&savedPurchase.closed===false;
+          if(!multi&&savedPurchase?.matches?.length===1){x.known=savedPurchase.matches;mark(x,'pedido '+savedPurchase.matches[0].number+' / item '+savedPurchase.matches[0].item+' gravado');}
+          if(multi){let matched=savedPurchase?.matches||null;for(let attempt=1;attempt<=3&&!matched;attempt++){check();const after=await api.scanInvoicePurchaseOrders(document,f,{...nav,recentLimit:200});check();matched=api.invoiceFindNewPurchaseGroup(prior.recent,after.recent,f,draft.items);diagnosticLogger.log('NF_BATCH_GROUP_MATCH','Verificação do pedido consolidado.',{attempt,matched});}
+            if(!matched)throw Error('Pedido consolidado gravado, mas número/itens não confirmados. Não repita o lançamento; confira manualmente.');
+            for(const [i,n] of g.items.entries()){n.known=[matched[i]];n.groupedPurchase=true;mark(n,'pedido '+matched[i].number+' / item '+matched[i].item+' gravado');}
+          }
+        }
+      }
+      // Fechar somente depois de lançar todos os pedidos autorizados (ou se nenhum for necessário).
+      if(purchaseOpen){await protect();await api.closeInvoicePurchaseOrderBrowse(document,nav);check();purchaseOpen=false;}
+      await unprotect();let pending=notes.filter(x=>x.purchaseState!=='excluded');
+      if(pending.length){const now=pending.every(x=>x.purchaseState==='skip')?true:await mandatory('Pedidos consultados / lançados',pending.map(invoiceBatchLabel).join('\n')+'\n\nConfirme somente após aprovação no Protheus.','Todos aprovados',null,'Aguardar');check();let approved=now&&home()?[...pending]:null;
+        while(pending.length){if(!approved){status('NOTA FISCAL — aguardando aprovação dos pedidos.');approved=await waitInvoiceBatchApproval(controller,pending,home);check();}await protect();
+          // Uma abertura por data: consultar todas as notas do dia antes de incluir,
+          // manter a rotina aberta durante inclusões, anexos e Forma Pagto.
+          const reserved=new Set();
+          for(const group of groups(approved)){
+            const day=group[0].fields.issueDate;
+            current=group[0];await date(group[0].fields);await api.openInvoiceEntryDocument(document,nav);check();
+            const assertDayBrowse=async(requireInclude=false)=>{
+              check();await api.waitInvoiceBatchBrowse(document,day,nav,requireInclude);check();
+            };
+            await assertDayBrowse();
+            diagnosticLogger.log('NF_BATCH_ENTRY_DAY','Documento de Entrada aberto uma vez para consultar, incluir e finalizar as notas da data.',{date:day,notes:group.map(x=>x.index)});
+            // Fornecedor e data iguais usam exatamente o mesmo filtro dos últimos quatro meses.
+            const byEntrySupplier=new Map();for(const x of group){const code=x.fields.supplierCode;if(!byEntrySupplier.has(code))byEntrySupplier.set(code,[]);byEntrySupplier.get(code).push(x);}
+            let activeFilter=null;
+            const ensureEntryFilter=async(f,force=false)=>{
+              await assertDayBrowse();const key=JSON.stringify(api.invoiceRecentRules(f));
+              if(!force&&activeFilter===key&&api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(f))){diagnosticLogger.log('NF_BATCH_ENTRY_FILTER_REUSED','Filtro já aplicado e conferido; sem recriar.',{date:day,supplier:f.supplierCode});return;}
+              activeFilter=null;await filter(f,true);await assertDayBrowse();
+              if(!api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(f)))throw Error('NF: filtro do Documento de Entrada não confirmado.');
+              activeFilter=key;
+            };
+            for(const supplierNotes of byEntrySupplier.values()){
+              current=supplierNotes[0];await ensureEntryFilter(current.fields,true);
+              const snapshot=await api.scanInvoiceEntryDocuments(document,current.fields,nav);await assertDayBrowse();
+              if(!Array.isArray(snapshot.records)||snapshot.records.length!==snapshot.count||!Array.isArray(snapshot.occupiedNumbers))throw Error('NF: consulta de duplicidades incompleta.');
+              for(const x of supplierNotes){current=x;const f=x.fields;
+                const number=String(f.number).padStart(9,'0');const scan={...snapshot,matches:snapshot.records.filter(r=>r.number===number)};
+                x.entryScan=scan;x.entryFields=f;x.entryPriorScan=scan;
+                const alternate=api.invoiceEntryHistoricalNumber(f);if(alternate&&scan.occupiedNumbers.includes(alternate))throw Error('Número alternativo '+alternate+' já existe; confira a nota '+x.index+'.');
+                if(scan.matches.length){const n=api.resolveInvoiceEntryDuplicate(f,scan);await mandatory('Possível documento duplicado',invoiceBatchLabel(x)+' já consta na consulta. Confirme somente se for outra nota. Novo número: '+n,'Incluir com '+n);check();x.entryFields={...f,duplicateOriginalNumber:f.number,number:n};x.entryPriorScan={...scan,matches:[]};}
+                else await confirm('entryMissing','Documento de Entrada não encontrado',invoiceBatchLabel(x)+' — deseja continuar?','Continuar');
+                await assertDayBrowse();
+                const key=f.supplierCode+'|'+x.entryFields.number.replace(/^0+(?=\d)/,'');if(reserved.has(key)||group.some(y=>y!==x&&y.fields.supplierCode===f.supplierCode&&String(y.fields.number).padStart(9,'0')===String(x.entryFields.number).padStart(9,'0')))throw Error('Numeração de entrada duplicada no lote.');reserved.add(key);mark(x,'entrada consultada');
+              }
+            }
+            // Todas as consultas da data concluídas. Reutilizar o formulário
+            // zerado também entre fornecedores, sem sair da rotina.
+            for(const [j,x] of group.entries()){
+              current=x;let f=x.entryFields;check();if(j===0)await assertDayBrowse(true);else if(currentDate()!==day)throw Error('NF: data-base divergente antes da inclusão.');else if(!api.invoiceEntryBlankDraft(document))throw Error('NF: formulário vazio não confirmado para a próxima nota.');mark(x,'preenchendo entrada');await api.beginInvoiceEntryDocument(document,f,{...nav,batchPrechecked:true,reuseBlank:j>0});check();
+              const excluded=x.purchaseState==='created'&&!x.groupedPurchase?(x.purchaseScan?.recent||[]).map(r=>r.number):[];const excludedItems=[...(usedOrders.get(f.supplierCode)||[])];
+              const complete=()=>api.completeInvoiceEntryDraft(document,f,x.known,{...nav,excludedOrders:excluded,excludedItems,requireOrderChoice:x.requireExistingChoice===true,chooseOrder:async rows=>{interactive();try{return await chooseInvoiceEntryPurchase(controller,rows);}finally{if(protection&&!controller.signal.aborted)passive();}}});
+              let review;try{await api.fillInvoiceEntryHeader(document,f,nav);check();review=await complete();check();}catch(e){check();if(!api.invoiceEntryExistNFDialog(document))throw e;const n=api.invoiceEntryHistoricalNumber(f);if(!n||x.entryScan.occupiedNumbers.includes(n)||reserved.has(f.supplierCode+'|'+n.replace(/^0+(?=\d)/,''))||approved.some(y=>y!==x&&(y.entryFields||y.fields).supplierCode===f.supplierCode&&(y.entryFields||y.fields).number===n))throw Error('EXISTNF sem alternativa segura.');await mandatory('Número já cadastrado — EXISTNF',invoiceBatchLabel(x)+' — confirme que é outra nota e autorize o número '+n+'.','Usar '+n);check();const previous=f;reserved.add(f.supplierCode+'|'+n.replace(/^0+(?=\d)/,''));f=x.entryFields={...f,historicalOriginalNumber:f.number,number:n};x.entryPriorScan={...x.entryScan,matches:[]};await api.recoverInvoiceEntryHistoricalNumber(document,previous,f,nav);check();review=await complete();check();}
+              await confirm('entryReview','Conferir Documento de Entrada '+x.index,invoiceBatchLabel(x)+'\nPedido: '+review.order+' / '+review.orderItem+'\nNúmero: '+review.number+'\nNatureza: '+review.nature+' · TES '+review.tes+'\nEmissão: '+f.issueDate+' · Vencimento: '+review.dueDate,'Confirmar e salvar');check();
+              await api.saveInvoiceEntryDocument(document,f,review,{...nav,batchSave:true,keepBlank:j<group.length-1,priorScan:x.entryPriorScan,onSaveAttempt:()=>mark(x,'entrada: Salvar solicitado'),onSaveConfirmed:()=>{if(!usedOrders.has(f.supplierCode))usedOrders.set(f.supplierCode,new Set());usedOrders.get(f.supplierCode).add(review.order+'|'+review.orderItem);mark(x,'entrada gravada; anexo pendente');}});check();
+            }
+            // Finalizar os documentos sem reabrir a rotina. Começar pelo último
+            // fornecedor consultado para reaproveitar o filtro que está ativo.
+            const attachmentOrder=[...byEntrySupplier.values()].reverse().flat();
+            for(const x of attachmentOrder){current=x;const f=x.entryFields;await ensureEntryFilter(f);
+              const attachment=await api.attachInvoiceEntryPdf(document,f,x.entryPriorScan,{...nav,keepBrowse:true,fileName:x.file.fileName,waitManualAttachment:async(readState,clicked)=>{await unprotect();status('NF '+x.index+' — anexe '+x.file.fileName+' e clique em Continuar.');await waitInvoiceManualAttachment(controller,x.file.fileName,readState,clicked);await protect();},choosePayment:async(initial,wanted)=>{await unprotect();const chosen=await chooseInvoicePayment(controller,initial,wanted);check();await invoiceEntryDefaultsSave(f.supplierKey,{paymentType:chosen.paymentType});await protect();return chosen;},onAttachmentSaveAttempt:()=>mark(x,'entrada gravada; anexo: Salvar solicitado'),onAttachmentSaved:()=>mark(x,'entrada e anexo gravados; pagamento pendente'),onPaymentConfirmAttempt:()=>mark(x,'forma de pagamento: Confirmar solicitado'),onPaymentConfirmed:()=>mark(x,'forma de pagamento confirmada')});check();mark(x,'concluída');x.attachment=attachment;
+            }
+            await assertDayBrowse(true);await api.closeInvoiceEntryBatchBrowse(document,nav);check();
+            diagnosticLogger.log('NF_BATCH_ENTRY_DAY_DONE','Todos os documentos da data finalizados; rotina fechada para próxima data ou aprovação.',{date:day,notes:group.map(x=>x.index)});
+          }
+          await unprotect();pending=pending.filter(x=>!approved.includes(x));approved=null;
+        }
+      }
+      success=true;status('Lote concluído: '+notes.filter(x=>x.state==='concluída').length+' nota(s) finalizada(s).');await diagnosticLogger.stopRun('concluida',{batch:record()});
+    }catch(e){const message=controller.signal.aborted?'Lote cancelado.':String(e.message||e);status(message+' Confira o log antes de repetir; lançamentos anteriores podem estar gravados.');if(current)diagnosticLogger.log('NF_BATCH_INTERRUPTED',message,{index:current.index,state:current.state});await diagnosticLogger.stopRun(controller.signal.aborted?'interrompida':'erro',{message,batch:record()});}
+    finally{reviewBackdrop?.remove();interactive();if(protection)await stopBackgroundProtection().catch(()=>{});await callInvoiceNative('finish').catch(()=>{});if(runningController===controller){runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}item.disabled=false;}
+  }
+
   async function runInvoiceCorRoutine(item,routine,options) {
-    if(runningController||!invoiceEnvironmentConfirmed())return;
+    if(runningController||!invoiceEnvironmentConfirmed()||routine.environment!==protheusEnvironment)return;
     if(!options?.path||!options.fileName)return;
     const confirmationPolicy=invoiceConfirmationPolicy(options.confirmations);
     const confirmStep=async(key,...args)=>{
@@ -6530,40 +6888,43 @@
       debugTitle.textContent='Automação Protheus · '+EXTENSION_VERSION;
     };
     const delay=()=>new Promise(resolve=>setTimeout(resolve,options.stepDelayMs));
-    const check=()=>{if(controller.signal.aborted)throw new Error('Análise cancelada.');if(!invoiceEnvironmentConfirmed())throw new Error('Ambiente Corretora não confirmado.');};
+    const check=()=>{if(controller.signal.aborted)throw new Error('Análise cancelada.');if(!invoiceEnvironmentConfirmed())throw new Error('Ambiente '+invoiceCompanyName()+' não confirmado.');};
     const status=message=>{setDebugStatus(message);diagnosticLogger.log('STATUS',message);};
     try {
-      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:'nota-fiscal-cor',stage:'pdf-analysis-purchase-and-entry',environment:'corretora',stepDelayMs:options.stepDelayMs,skipPurchase:options.skipPurchase===true,confirmations:confirmationPolicy}});
+      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:routine.id,stage:'pdf-analysis-purchase-and-entry',environment:protheusEnvironment,stepDelayMs:options.stepDelayMs,skipPurchase:options.skipPurchase===true,confirmations:confirmationPolicy}});
       status('NOTA FISCAL — analisando PDF localmente…');await delay();check();
       subtitle.textContent='Lendo a camada de texto; usando OCR se necessário. Na primeira execução o leitor pode precisar ser instalado.';
       const raw=await callInvoiceNative('analyze',options.path);check();await delay();check();
       if(raw.fileName!==options.fileName)throw new Error('Arquivo retornado diverge da seleção.');
       const logRead=(phase,source,result)=>diagnosticLogger.log('NF_COR_READ_DETAIL','Diagnóstico da leitura local (sem texto integral do PDF).',{phase,readerVersion:source.readerVersion||'não informado',ocrLanguage:source.ocrLanguage||null,layoutOmitted:!!source.layoutOmitted,pages:source.pages.map(p=>({index:p.index,method:p.method,characters:p.text.length,layoutSegments:Array.isArray(p.layout)?p.layout.length:0})),model:result.model,evidence:result.fields.evidence||[],suggestions:Object.fromEntries(Object.entries(result.fields.suggestions||{}).map(([k,v])=>[k,v.reason])),reviewFields:result.fields.reviewFields||{},missing:['number','issuer','issuerCnpj','recipient','recipientCnpj','environment','netCents','issueDate'].filter(k=>result.fields[k]==null),warnings:result.fields.warnings});
-      const sources=[raw];let analysis=api.classifyInvoicePdf(raw);logRead('texto/inicial',raw,analysis);
+      const sources=[raw];let analysis=api.classifyInvoicePdf(raw),companyMismatch=invoiceCompanyMismatch(analysis.fields);logRead('texto/inicial',raw,analysis);
       // Identifica cadastro primeiro; somente então decide qual valor interessa.
       const correlations=await invoiceSupplierLoad(),commissionDefaults=await invoiceCommissionLoad();check();
       let supplier=invoiceAnalysisSupplier(analysis,correlations),commission=commissionDefaults[supplier.key]===true;
-      const loadVisual=async()=>{if(sources.length>1)return sources[1];const visual=await callInvoiceNative('visual',options.path,raw.fingerprint);check();if(visual.fileName!==raw.fileName||visual.fingerprint!==raw.fingerprint||visual.pages.length!==raw.pages.length)throw Error('PDF visual divergente da leitura original.');sources.push(visual);return visual;};
+      const loadVisual=async()=>{if(sources.length>1)return sources[1];const visual=await callInvoiceNative('visual',options.path,raw.fingerprint);check();if(visual.fileName!==raw.fileName||visual.fingerprint!==raw.fingerprint||visual.pages.length!==raw.pages.length)throw Error('PDF visual divergente da leitura original.');sources.push(visual);companyMismatch=companyMismatch||invoiceCompanyMismatch(api.classifyInvoicePdf(visual).fields);if(companyMismatch)analysis.companyMismatch=companyMismatch;return visual;};
       if(api.invoiceNeedsVisual(analysis)||(commission&&!api.invoiceGrossAmount(sources).value&&raw.pages.some(p=>p.method==='text'))){
         subtitle.textContent='Campos incompletos: renderizando o PDF e fazendo leitura visual (OCR local)…';status('NOTA FISCAL — leitura visual complementar…');
-        try{const visual=await loadVisual(),visualAnalysis=api.classifyInvoicePdf(visual);logRead('OCR complementar',visual,visualAnalysis);analysis=api.mergeInvoiceVisual(analysis,visualAnalysis);}
+        try{const visual=await loadVisual(),visualAnalysis=api.classifyInvoicePdf(visual);logRead('OCR complementar',visual,visualAnalysis);companyMismatch=companyMismatch||invoiceCompanyMismatch(visualAnalysis.fields);analysis=api.mergeInvoiceVisual(analysis,visualAnalysis);}
         catch(e){check();analysis.visualStatus='OCR complementar indisponível';analysis.fields.warnings.push('Leitura visual não concluída: '+String(e.message||e));diagnosticLogger.log('NF_COR_OCR_FAILURE','Leitura visual complementar falhou.',{phase:'OCR',error:String(e.message||e).slice(0,800)});}
       }
+      analysis.companyMismatch=companyMismatch||invoiceCompanyMismatch(analysis.fields);
       const templatePreview=invoiceTemplatePreviewLoader(raw,options,check);
       try{analysis=await invoiceTemplateApply(analysis,sources,correlations,commissionDefaults,templatePreview,check);check();if(analysis.learnedTemplate){const t=analysis.learnedTemplate;diagnosticLogger.log('NF_COR_TEMPLATE_MATCH','Molde visual validado por identidade, rótulos e posições.',{supplierKey:t.supplierKey,matched:t.matched,fields:t.fields,used:t.used,conflicts:t.conflicts});}}catch(e){check();diagnosticLogger.log('NF_COR_TEMPLATE_READ_ERROR','Molde indisponível; mantendo leitura normal.',{error:String(e.message||e).slice(0,500)});}
       supplier=invoiceAnalysisSupplier(analysis,correlations);commission=commissionDefaults[supplier.key]===true;
       diagnosticLogger.log('NF_COR_AMOUNT_MODE','Fornecedor correlacionado antes da escolha do valor.',{supplierKey:supplier.key,commission,amount:invoiceAmountForMode(analysis,sources,commission,supplier.key)});
       check();const f=analysis.fields;
+      analysis.companyMismatch=companyMismatch||analysis.companyMismatch||invoiceCompanyMismatch(f);
+      if(analysis.companyMismatch&&!f.warnings.includes(analysis.companyMismatch))f.warnings.push(analysis.companyMismatch);
       status(confirmationPolicy.initialReview?'NOTA FISCAL — conferindo dados automaticamente.':'NOTA FISCAL — aguardando conferência dos dados.');diagnosticLogger.log('NF_COR_ANALYSIS','Campos analisados localmente, sem gravar.',{model:analysis.model,media:analysis.media,pages:analysis.pageCount,recipientEnvironment:f.environment,identified:{number:!!f.number,issuer:!!f.issuer,recipient:!!f.recipient,net:f.netCents!=null,date:!!f.issueDate},warningCount:f.warnings.length,suggestions:Object.fromEntries(Object.entries(f.suggestions||{}).map(([k,v])=>[k,v.reason])),reviewFields:f.reviewFields||{},evidence:f.evidence||[],visualStatus:analysis.visualStatus||'Não necessária',warnings:f.warnings});
       const reviewedFields=confirmationPolicy.initialReview?await invoiceAutomaticReview(analysis,sources,options,check):await showInvoiceReview({card,results,controls,close,subtitle,analysis,sources,options,controller,check,loadVisual,templatePreview});
       check();const confirmedFields=invoiceOperationalDates(reviewedFields);
       if(confirmedFields.issueDateAdjusted)diagnosticLogger.log('NF_COR_ISSUE_DATE_ADJUSTED','Emissão operacional antecipada para o vencimento na mesma competência. Emissão original e número do documento preservados para conferência.',{originalIssueDate:confirmedFields.originalIssueDate,issueDate:confirmedFields.issueDate,dueDate:confirmedFields.dueDate,number:confirmedFields.number});
       if(confirmationPolicy.initialReview){backdrop.remove();status('NOTA FISCAL — dados validados automaticamente.');}
-      check();if(confirmedFields.environment!=='COR'||!invoiceSupplierByKey.has(confirmedFields.supplierKey))throw new Error('Empresa ou fornecedor divergente.');
+      check();if(analysis.companyMismatch||invoiceCompanyMismatch(confirmedFields)||confirmedFields.environment!==invoiceCompanyCode()||confirmedFields.recipientCnpj!==invoiceCompanyId()||!invoiceSupplierByKey.has(confirmedFields.supplierKey))throw new Error('Empresa ou fornecedor divergente.');
       queryStarted=true;await startBackgroundProtection();ownProtection=true;check();
       const actions=makeSantanderCorActions(options.stepDelayMs,controller.signal);
       const safe=(fn)=>async(...args)=>{check();const result=await fn(...args);check();return result;};
-      const nav={signal:controller.signal,stepDelayMs:options.stepDelayMs,onTrustedClick:safe(actions.click),onTrustedDoubleClick:safe(actions.doubleClick),onTrustedText:safe(actions.text),onTrustedKey:safe(actions.key),onStatus:m=>status(m.replace(/ISS CORRETORA|ISS Corretora|SANTANDER COR/g,'NOTA FISCAL COR')),onLog:(k,m,d)=>diagnosticLogger.log(k,m,d)};
+      const nav={signal:controller.signal,stepDelayMs:options.stepDelayMs,onTrustedClick:safe(actions.click),onTrustedDoubleClick:safe(actions.doubleClick),onTrustedText:safe(actions.text),onTrustedKey:safe(actions.key),onStatus:m=>status(m.replace(/ISS CORRETORA|ISS Corretora|SANTANDER COR/g,'NOTA FISCAL '+invoiceCompanyCode())),onLog:(k,m,d)=>diagnosticLogger.log(k,m,d)};
       let orderMatches=[],purchaseResult=null,scan=null;
       if(options.skipPurchase===true||confirmedFields.commission===true){
         diagnosticLogger.log('NF_COR_PURCHASE_SKIPPED',confirmedFields.commission?'Nota de comissão; consulta, inclusão e aprovação ignoradas.':'Usuário informou pedido já realizado; consulta, inclusão e aprovação ignoradas.',{commission:confirmedFields.commission===true});
@@ -6573,7 +6934,7 @@
       const date=await api.ensureSantanderProtheusBaseDate(document,confirmedFields.issueDate,nav);check();
       diagnosticLogger.log('NF_COR_BASE_DATE','Data-base conferida.',date);
       await api.runInvoicePurchaseOrderNavigation(document,nav);check();
-      purchaseResult=await api.runIssCorretoraDynamicFilter(document,{...nav,purchaseOrders:true,rules:api.invoiceRecentRules(confirmedFields),filterName:'AUTO NF COR '+confirmedFields.supplierCode+' '+Date.now()});check();
+      purchaseResult=await api.runIssCorretoraDynamicFilter(document,{...nav,purchaseOrders:true,rules:api.invoiceRecentRules(confirmedFields),filterName:'AUTO NF '+invoiceCompanyCode()+' '+confirmedFields.supplierCode+' '+Date.now()});check();
       scan=await api.scanInvoicePurchaseOrders(document,confirmedFields,nav);check();
       orderMatches=scan.matches;let createOrder=false;
       if(orderMatches.length){
@@ -6600,7 +6961,7 @@
       status(confirmationPolicy.purchaseApproval?'NOTA FISCAL — confirmação de aprovação dispensada.':'NOTA FISCAL — pedido de compra concluído. Aguardando aprovação.');
       const approved=await confirmStep('purchaseApproval','Pedido de compra aprovado?','Pedido(s): '+orderMatches.map(x=>x.number).join(', ')+'. Confirme somente após a aprovação no Protheus.','Sim',null,'Aguardar');check();
       const homeReady=()=>invoiceEnvironmentConfirmed()&&api.invoiceHomeReady(document);
-      if(confirmationPolicy.purchaseApproval&&!homeReady())throw Error('NF COR: tela inicial não confirmada após pedido; modo automático interrompido.');
+      if(confirmationPolicy.purchaseApproval&&!homeReady())throw Error('NF: tela inicial não confirmada após pedido; modo automático interrompido.');
       if(!approved||!homeReady()){
         status('NOTA FISCAL — aguardando aprovação do pedido de compra. Volte à tela inicial para retomar.');
         diagnosticLogger.log('NF_COR_APPROVAL_WAIT','Automação pausada; proteção de segundo plano desligada.',{approvedButNotHome:approved===true});
@@ -6609,7 +6970,7 @@
       diagnosticLogger.log(confirmationPolicy.purchaseApproval?'NF_COR_APPROVAL_SKIPPED':'NF_COR_APPROVAL_CONFIRMED',confirmationPolicy.purchaseApproval?'Confirmação de aprovação dispensada; o ERP ainda precisa disponibilizar o pedido no F6.':'Aprovação informada pelo usuário na tela inicial.',{});
       await startBackgroundProtection();ownProtection=true;check();
       }
-      if(!api.invoiceHomeReady(document))throw Error('NF COR: volte à tela inicial antes do Documento de Entrada.');
+      if(!api.invoiceHomeReady(document))throw Error('NF: volte à tela inicial antes do Documento de Entrada.');
       passiveDebug();
       status('NOTA FISCAL — conferindo data-base antes do Documento de Entrada…');
       const entryDate=await api.ensureSantanderProtheusBaseDate(document,confirmedFields.issueDate,nav);check();
@@ -6619,7 +6980,7 @@
       const entryScan=await api.scanInvoiceEntryDocuments(document,confirmedFields,nav);check();
       let entryFields=confirmedFields,entryPriorScan=entryScan;
       const historicalCandidate=api.invoiceEntryHistoricalNumber(confirmedFields);
-      if(historicalCandidate&&entryScan.occupiedNumbers.includes(historicalCandidate))throw Error('NF COR: número alternativo '+historicalCandidate+' já consta no histórico recente. Confira se a nota já foi lançada.');
+      if(historicalCandidate&&entryScan.occupiedNumbers.includes(historicalCandidate))throw Error('NF: número alternativo '+historicalCandidate+' já consta no histórico recente. Confira se a nota já foi lançada.');
       if(entryScan.matches.length){
         const details=entryScan.matches.map(x=>x.raw+' / série '+(x.series||'—')+' / emissão '+(x.date||'—')+' / loja '+x.store+' / '+(x.cents==null?'valor não lido':(x.cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}))).join('\n');
         status(confirmationPolicy.entryDuplicate?'NOTA FISCAL — duplicidade de documento autorizada automaticamente.':'NOTA FISCAL — número já encontrado; aguardando decisão.');
@@ -6636,7 +6997,7 @@
       }
       await api.beginInvoiceEntryDocument(document,entryFields,nav);entryDraftStarted=true;check();
       status('NOTA FISCAL — preenchendo número, série, fornecedor e espécie do documento…');
-      const completeEntry=()=>api.completeInvoiceEntryDraft(document,entryFields,orderMatches,{...nav,chooseOrder:rows=>{check();if(!confirmationPolicy.chooseOrder)return chooseInvoiceEntryPurchase(controller,rows);if(!rows.length)throw Error('NF COR: nenhum pedido compatível.');const selected=rows[0];diagnosticLogger.log('NF_COR_CONFIRMATION_SKIPPED','Escolha automática do primeiro pedido compatível.',{key:'chooseOrder',selected,candidates:rows.length});return selected.number+'|'+selected.item;}});
+      const completeEntry=()=>api.completeInvoiceEntryDraft(document,entryFields,orderMatches,{...nav,chooseOrder:rows=>{check();if(!confirmationPolicy.chooseOrder)return chooseInvoiceEntryPurchase(controller,rows);if(!rows.length)throw Error('NF: nenhum pedido compatível.');const selected=rows[0];diagnosticLogger.log('NF_COR_CONFIRMATION_SKIPPED','Escolha automática do primeiro pedido compatível.',{key:'chooseOrder',selected,candidates:rows.length});return selected.number+'|'+selected.item;}});
       let entryReview;
       try{
         await api.fillInvoiceEntryHeader(document,entryFields,nav);check();entryReview=await completeEntry();check();
@@ -6644,7 +7005,7 @@
         check();
         if(!api.invoiceEntryExistNFDialog(document))throw error;
         const alternative=api.invoiceEntryHistoricalNumber(entryFields);
-        if(!alternative||entryScan.occupiedNumbers.includes(alternative))throw Error('NF COR: EXISTNF sem número alternativo seguro. Confira manualmente.');
+        if(!alternative||entryScan.occupiedNumbers.includes(alternative))throw Error('NF: EXISTNF sem número alternativo seguro. Confira manualmente.');
         status('NOTA FISCAL — EXISTNF: conferindo possível numeração histórica.');
         // O aviso do ERP não comprova que seja uma nota diferente. Exija confirmação
         // humana antes de contornar uma duplicidade fora do período consultado.
@@ -7157,10 +7518,10 @@
 
     item.addEventListener('click', async () => {
       if (item.disabled) return;
-      if (routine.id === 'nota-fiscal-cor') {
+      if (routine.id === 'nota-fiscal-cor' || routine.id === 'nota-fiscal-adm') {
         if(runningController||!invoiceEnvironmentConfirmed())return;
         const options=await showInvoiceCorOptions();
-        if(options)await runInvoiceCorRoutine(item,routine,options);
+        if(options){if(options.files?.length>1)await runInvoiceBatchRoutine(item,routine,options);else await runInvoiceCorRoutine(item,routine,options);}
         return;
       }
       if (routine.id === 'soomar-despesas') {

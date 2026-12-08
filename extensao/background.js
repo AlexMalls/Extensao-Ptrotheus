@@ -1,6 +1,6 @@
 const PROTHEUS_URLS = Object.freeze(['https://erp.positiva.com.br/*', 'https://erp-corretora.positiva.com.br/*']);
 const DEBUGGER_VERSION = '1.3';
-const CONTENT_VERSION = '6.2.26';
+const CONTENT_VERSION = '6.3.2';
 const REASSERT_INTERVAL_MS = 10000;
 const protectionSessions = new Map();
 const recorderSessions = new Map();
@@ -349,18 +349,19 @@ function inspectTrustedTargetInPage(expected, mode, skipValue) {
   }
   // F6 aceita o foco real do componente ou o foco lógico do WebApp quando
   // o navegador mantém foco neutro. Não envia F6 para outro campo de edição.
-  function invoiceEntryF6State(scroll) {
+  function invoiceEntryF6State(scroll,purchaseItem=null) {
     const fail=reason=>({ok:false,reason});
     const root=scroll?.getRootNode(),host=root?.host,doc=scroll?.ownerDocument;
     if(!scroll?.isConnected||host?.tagName!=='WA-TGETDADOS'||host.getAttribute('data-advpl')!=='msbrgetdbase'||!scroll.matches('.horizontal-scroll[tabindex]'))return fail('grid-changed');
     const parent=n=>n?.parentElement||n?.getRootNode?.()?.host||null;
     const within=(n,ancestor)=>{for(let i=0;n&&i<60;i++,n=parent(n))if(n===ancestor)return true;return false;};
-    const header=[...root.querySelectorAll('thead th')].filter(h=>h.textContent.trim()==='Item NF');
+    const header=[...root.querySelectorAll('thead th')].filter(h=>h.textContent.trim()===(purchaseItem?'Item':'Item NF'));
     if(header.length!==1)return fail('item-header-changed');
-    const col=header[0].id, cells=[...root.querySelectorAll('tbody tr td')].filter(t=>t.id===col&&(t.querySelector('label')?.textContent||t.textContent).trim()==='0001');
+    const col=header[0].id, itemCells=[...root.querySelectorAll('tbody tr td')].filter(t=>t.id===col),cells=itemCells.filter(t=>(t.querySelector('label')?.textContent||t.textContent).trim()===(purchaseItem||'0001'));
+    if(purchaseItem&&(!/^\d{4}$/.test(purchaseItem)||itemCells[itemCells.length-1]!==cells[0]))return fail('not-last-purchase-item');
     if(cells.length!==1)return fail('item-0001-missing');
     const cell=cells[0];let scope=host;while(scope&&!['WA-DIALOG','WA-WINDOW'].includes(scope.tagName))scope=parent(scope);
-    if(!scope||!/documento\s+de\s+entrada\s*-\s*incluir/i.test(scope.getAttribute('title')||''))return fail('entry-dialog-changed');
+    if(!scope||!(purchaseItem?/pedido\s+de\s+compra\s*-\s*incluir/i:/documento\s+de\s+entrada\s*-\s*incluir/i).test(scope.getAttribute('title')||''))return fail('dialog-changed');
     // Hit-test na célula, e não no centro de uma grade de milhares de pixels.
     const r=cell.getBoundingClientRect();if(r.width<=0||r.height<=0)return fail('item-hidden');
     let hit=doc.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
@@ -374,7 +375,7 @@ function inspectTrustedTargetInPage(expected, mode, skipValue) {
     if(!real&&!(neutral&&host.classList.contains('focus')))return fail('grid-focus-not-observed');
     return {ok:true,active,cell,scope,mode:real?'native-grid':'logical-grid'};
   }
-  if(expected.invoiceEntryF6){if(mode!=='key')return {ok:false,reason:'invoice-entry-f6-mode'};const state=invoiceEntryF6State(target);return state.ok?{ok:true,focusMode:state.mode}:{ok:false,reason:'invoice-entry-f6-'+state.reason};}
+  if(expected.invoiceEntryF6||expected.invoicePurchaseAppend){if(mode!=='key')return {ok:false,reason:'invoice-grid-key-mode'};const state=invoiceEntryF6State(target,expected.invoicePurchaseAppend||null);return state.ok?{ok:true,focusMode:state.mode}:{ok:false,reason:'invoice-entry-f6-'+state.reason};}
   if (mode === 'click') {
     if (expected.ensureVisible) {
       try { if (typeof host.scrollIntoView === 'function') host.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (_) {}
@@ -559,6 +560,7 @@ async function dispatchTrustedKey(tabId, key, expectedTarget) {
   if (!Number.isInteger(tabId)) throw new Error('A aba do Protheus não pôde ser identificada.');
   const normalized = String(key || '').trim();
   if (normalized === 'F6' && !expectedTarget?.invoiceEntryF6) throw new Error('F6 exige grade de Documento de Entrada confirmada.');
+  if(expectedTarget?.invoicePurchaseAppend&&normalized!=='ArrowDown')throw Error('Pedido de Compra: somente seta para baixo autorizada.');
   let keyInfo = normalized === 'F6'
     ? { key: 'F6', code: 'F6', windowsVirtualKeyCode: 117, nativeVirtualKeyCode: 117 }
     : normalized === 'F2'
@@ -854,22 +856,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.type === 'pos-protheus-invoice-cor') {
     (async()=>{
       const url=new URL(String(sender&&sender.url||'https://invalid.local/'));
-      if(url.origin!=='https://erp-corretora.positiva.com.br'||sender.frameId!==0||!Number.isInteger(sender?.tab?.id))return {ok:false,error:'Rotina exclusiva da Corretora.'};
-      const key='invoiceCorSelected_'+sender.tab.id, visualKey=key+'_visual';
+      const env=url.origin==='https://erp-corretora.positiva.com.br'?'corretora':url.origin==='https://erp.positiva.com.br'?'administradora':'';
+      if(!env||message.environment!==env||sender.frameId!==0||!Number.isInteger(sender?.tab?.id))return {ok:false,error:'Ambiente ADM/COR incorreto.'};
+      const key='invoiceSelected_'+env+'_'+sender.tab.id, visualPrefix=key+'_visual_', visualKey=visualPrefix+encodeURIComponent(String(message.path||''));
+      const clear=async()=>{const all=await chrome.storage.session.get(null);await chrome.storage.session.remove(Object.keys(all).filter(k=>k===key||k.startsWith(visualPrefix)));};
       const invoke=payload=>new Promise(resolve=>chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',payload,res=>{
         const err=chrome.runtime.lastError;resolve(err?{ok:false,error:err.message}:res||{ok:false,error:'Helper sem resposta.'});
       }));
       if(message.action==='select'){
-        await chrome.storage.session.remove([key,visualKey]);
-        const result=await invoke({action:'selectInvoicePdf',environment:'corretora'});
-        if(result.ok&&result.path&&!result.cancelled)await chrome.storage.session.set({[key]:result.path});
+        await clear();
+        const result=await invoke({action:'selectInvoicePdf',environment:env});
+        if(result.ok&&result.path&&!result.cancelled){const files=Array.isArray(result.files)?result.files:[result];await chrome.storage.session.set({[key]:{paths:files.map(f=>f.path),documentId:sender.documentId||null}});}
         return result;
       }
       if(message.action==='analyze'){
         const saved=await chrome.storage.session.get(key);
-        if(typeof message.path!=='string'||!message.path||saved[key]!==message.path)return {ok:false,error:'Selecione novamente o PDF antes de iniciar.'};
-        await chrome.storage.session.remove(key);
-        const result=await invoke({action:'analyzeInvoicePdf',environment:'corretora',path:message.path});
+        const selection=saved[key];if(typeof message.path!=='string'||!message.path||selection?.documentId!==(sender.documentId||null)||!selection.paths?.includes(message.path))return {ok:false,error:'Selecione novamente o PDF antes de iniciar.'};
+        await chrome.storage.session.set({[key]:{...selection,paths:selection.paths.filter(p=>p!==message.path)}});
+        const result=await invoke({action:'analyzeInvoicePdf',environment:env,path:message.path});
         if(result.ok&&/^[a-f0-9]{64}$/.test(result.fingerprint||''))await chrome.storage.session.set({[visualKey]:{path:message.path,fingerprint:result.fingerprint,pages:result.pages.length,documentId:sender.documentId||null,visualUsed:false,expires:Date.now()+1800000,attachmentExpires:Date.now()+43200000}});
         return result;
       }
@@ -877,12 +881,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const saved=(await chrome.storage.session.get(visualKey))[visualKey];
         if(!saved||saved.visualUsed||saved.path!==message.path||saved.fingerprint!==message.fingerprint||saved.documentId!==(sender.documentId||null)||Date.now()>saved.expires)return {ok:false,error:'Seleção visual expirada ou divergente.'};
         await chrome.storage.session.set({[visualKey]:{...saved,visualUsed:true}});
-        return await invoke({action:'analyzeInvoicePdf',environment:'corretora',path:saved.path,visual:'true',fingerprint:saved.fingerprint});
+        return await invoke({action:'analyzeInvoicePdf',environment:env,path:saved.path,visual:'true',fingerprint:saved.fingerprint});
       }
       if(message.action==='preview'){
         const saved=(await chrome.storage.session.get(visualKey))[visualKey],index=message.pageIndex;
         if(!saved||saved.path!==message.path||saved.fingerprint!==message.fingerprint||saved.documentId!==(sender.documentId||null)||Date.now()>saved.expires||!Number.isInteger(index)||index<0||index>=saved.pages)return {ok:false,error:'Visualização expirada ou página inválida. Selecione novamente o PDF.'};
-        return await invoke({action:'previewInvoicePdf',environment:'corretora',path:saved.path,fingerprint:saved.fingerprint,pageIndex:String(index)});
+        return await invoke({action:'previewInvoicePdf',environment:env,path:saved.path,fingerprint:saved.fingerprint,pageIndex:String(index)});
       }
       if(message.action==='prepareAttachment'||message.action==='selectAttachment'){
         const saved=(await chrome.storage.session.get(visualKey))[visualKey];
@@ -890,15 +894,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const tab=await chrome.tabs.get(sender.tab.id);const win=await chrome.windows.get(tab.windowId);
         if(!tab.active||(message.action==='prepareAttachment'&&!win.focused))return {ok:false,error:'Mantenha a janela do Protheus em primeiro plano para anexar o PDF.'};
         if(message.action==='prepareAttachment'){
-          const result=await invoke({action:'prepareInvoiceAttachment',environment:'corretora',path:saved.path,fingerprint:saved.fingerprint});
+          const result=await invoke({action:'prepareInvoiceAttachment',environment:env,path:saved.path,fingerprint:saved.fingerprint});
           if(result.ok&&result.owner)await chrome.storage.session.set({[visualKey]:{...saved,attachmentOwner:result.owner,attachmentPreparedAt:Date.now()}});
           return result;
         }
         if(!saved.attachmentOwner||Date.now()-saved.attachmentPreparedAt>60000)return {ok:false,error:'Seletor de arquivo não autorizado ou expirado.'};
         await chrome.storage.session.set({[visualKey]:{...saved,attachmentUsed:true}});
-        return await invoke({action:'selectInvoiceAttachment',environment:'corretora',path:saved.path,fingerprint:saved.fingerprint,owner:saved.attachmentOwner});
+        return await invoke({action:'selectInvoiceAttachment',environment:env,path:saved.path,fingerprint:saved.fingerprint,owner:saved.attachmentOwner});
       }
-      if(message.action==='finish'){await chrome.storage.session.remove([key,visualKey]);return {ok:true};}
+      if(message.action==='finish'){await clear();return {ok:true};}
       return {ok:false,error:'Ação de nota inválida.'};
     })().then(sendResponse,error=>sendResponse({ok:false,error:normalizeError(error)}));
     return true;

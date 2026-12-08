@@ -161,19 +161,22 @@ public static class PositivaProtheusExcelHost
     }
     private static Dictionary<string, object> SelectInvoicePdf(Dictionary<string, object> request)
     {
-        if (GetString(request, "environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        if (GetString(request, "environment") != "corretora" && GetString(request, "environment") != "administradora") throw new InvalidOperationException("Ambiente ADM/COR incorreto.");
         using (var picker = new System.Windows.Forms.OpenFileDialog())
         {
             picker.Title = "Selecione a nota fiscal (PDF)";
             picker.Filter = "Documentos PDF (*.pdf)|*.pdf";
-            picker.Multiselect = false; picker.CheckFileExists = true; picker.CheckPathExists = true;
+            picker.Multiselect = true; picker.CheckFileExists = true; picker.CheckPathExists = true;
             picker.RestoreDirectory = true; picker.ValidateNames = true;
             IntPtr owner = GetForegroundWindow();
             var result = owner == IntPtr.Zero ? picker.ShowDialog() : picker.ShowDialog(new InvoicePickerOwner(owner));
             if (result != System.Windows.Forms.DialogResult.OK) return new Dictionary<string, object> { { "ok", true }, { "cancelled", true } };
-            string path = Path.GetFullPath(picker.FileName);
-            ValidateInvoiceFile(path);
-            return new Dictionary<string, object> { { "ok", true }, { "path", path }, { "fileName", Path.GetFileName(path) } };
+            string[] paths = picker.FileNames.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if(paths.Length < 1 || paths.Length > 20) throw new InvalidDataException("Selecione de 1 a 20 PDFs.");
+            foreach(string path in paths) ValidateInvoiceFile(path);
+            if(paths.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=paths.Length) throw new InvalidDataException("Arquivos com nomes iguais nao podem entrar no mesmo lote.");
+            var files = paths.Select(path => new Dictionary<string, object> { { "path", path }, { "fileName", Path.GetFileName(path) } }).ToArray();
+            return new Dictionary<string, object> { { "ok", true }, { "path", paths[0] }, { "fileName", Path.GetFileName(paths[0]) }, { "files", files } };
         }
     }
     private static void ValidateInvoiceFile(string path)
@@ -237,7 +240,7 @@ public static class PositivaProtheusExcelHost
     [DllImport("pdfium.dll", CallingConvention = CallingConvention.StdCall)] private static extern int FPDF_PageToDevice(IntPtr page, int x, int y, int width, int height, int rotate, double pageX, double pageY, out int deviceX, out int deviceY);
     private static Dictionary<string, object> PreviewInvoicePdf(Dictionary<string, object> request)
     {
-        if (GetString(request, "environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        if (GetString(request, "environment") != "corretora" && GetString(request, "environment") != "administradora") throw new InvalidOperationException("Ambiente ADM/COR incorreto.");
         string path=GetString(request,"path"); ValidateInvoiceFile(path); path=Path.GetFullPath(path);
         int index; if (!int.TryParse(GetString(request,"pageIndex"),out index) || index<0 || index>=30) throw new InvalidDataException("Pagina invalida.");
         byte[] bytes=File.ReadAllBytes(path);
@@ -318,7 +321,7 @@ public static class PositivaProtheusExcelHost
     }
     private static Dictionary<string, object> AnalyzeInvoicePdf(Dictionary<string, object> request)
     {
-        if (GetString(request, "environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        if (GetString(request, "environment") != "corretora" && GetString(request, "environment") != "administradora") throw new InvalidOperationException("Ambiente ADM/COR incorreto.");
         string path = GetString(request, "path"); ValidateInvoiceFile(path); path = Path.GetFullPath(path);
         string arch = Environment.Is64BitProcess ? "x64" : "x86";
         string engineDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Positiva\ProtheusAutomations\pdfium-8193-" + arch);
@@ -619,7 +622,7 @@ public static class PositivaProtheusExcelHost
     private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int maxCount);
     private static string VerifiedInvoiceAttachmentPath(Dictionary<string, object> request)
     {
-        if (GetString(request,"environment") != "corretora") throw new InvalidOperationException("Rotina exclusiva da Corretora.");
+        if (GetString(request,"environment") != "corretora" && GetString(request,"environment") != "administradora") throw new InvalidOperationException("Ambiente ADM/COR incorreto.");
         string path=GetString(request,"path"); ValidateInvoiceFile(path); path=Path.GetFullPath(path);
         string fingerprint; using(var sha=System.Security.Cryptography.SHA256.Create()) using(var stream=File.OpenRead(path)) fingerprint=BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
         if (!string.Equals(fingerprint,GetString(request,"fingerprint"),StringComparison.Ordinal)) throw new InvalidDataException("PDF alterado desde a analise. Nao anexado.");

@@ -1,7 +1,16 @@
 # Extensao-Ptrotheus
 
-## Versão 6.2.26
+## Versão 6.3.2
 
-Código-fonte atualizado e pacote de atualização em [atualizacoes/Atualizacao_Protheus_6.2.26.zip](atualizacoes/Atualizacao_Protheus_6.2.26.zip).
+[Baixar atualização para Windows](atualizacoes/Atualizacao_Protheus_6.3.2.zip)
 
-Para atualizar uma instalação existente no Windows, extraia o pacote, execute `ATUALIZAR.cmd`, recarregue a extensão no Edge e reabra o Protheus. O atualizador compila o helper a partir do código-fonte antes de substituir os arquivos. O executável antigo em `helper/` foi preservado por compatibilidade e não corresponde à nova versão do código-fonte; use o helper recompilado pelo atualizador.
+Extraia o ZIP na pasta própria **Atualizacao_Protheus_6.3.2** e execute **ATUALIZAR.cmd**. Recarregue a extensão no Edge e reabra o Protheus.
+
+O instalador recompila o helper pelo código-fonte, faz backup e atualiza a instalação existente. Após o sucesso, mantém os três backups mais recentes e remove a pasta extraída se ela contiver apenas os arquivos do pacote. O executável antigo em `helper/` não é o da versão atual. Use o instalador.
+
+### Notas fiscais
+
+- Seleção de até 20 PDFs na Administradora e na Corretora.
+- Prioridade para a data de competência completa no campo de emissão do ERP.
+- Conferência em lote com opção de usar pedidos existentes, autorizar novos ou cancelar. Notas de comissão não geram novo pedido.
+- Espera pela tela de Documento de Entrada e validação da data-base antes da inclusão.
