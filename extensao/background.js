@@ -1,6 +1,6 @@
 const PROTHEUS_URLS = Object.freeze(['https://erp.positiva.com.br/*', 'https://erp-corretora.positiva.com.br/*']);
 const DEBUGGER_VERSION = '1.3';
-const CONTENT_VERSION = '6.3.2';
+const CONTENT_VERSION = '6.3.3';
 const REASSERT_INTERVAL_MS = 10000;
 const protectionSessions = new Map();
 const recorderSessions = new Map();
@@ -649,13 +649,18 @@ async function reassertProtection(tabId) {
     // Não usamos comandos que tragam a janela do Edge para frente. O lifecycle
     // permanece ativo e o foco é emulado
     // apenas quando necessário para a execução em segundo plano.
-    await sendCdp(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: shouldEmulateFocus });
-    await sendCdp(tabId, 'Page.setWebLifecycleState', { state: 'active' });
+    // Ler visibilidade a cada ação; reaplicar comandos apenas se necessário.
+    const refresh=!beforeState||session.lastError||session.focusEmulation!==shouldEmulateFocus||
+      !session.lastAppliedAt||Date.now()-session.lastAppliedAt>=1000;
+    if(refresh){
+      await sendCdp(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: shouldEmulateFocus });
+      await sendCdp(tabId, 'Page.setWebLifecycleState', { state: 'active' });
+      session.lastAppliedAt=Date.now();
+    }
 
-    session.lastAppliedAt = Date.now();
     session.lastError = '';
     session.focusEmulation = shouldEmulateFocus;
-    session.rendererState = await readRendererState(tabId) || beforeState;
+    session.rendererState = refresh ? (await readRendererState(tabId) || beforeState) : beforeState;
 
     return {
       ok: true,
@@ -1161,8 +1166,13 @@ chrome.debugger.onDetach.addListener((source, reason) => {
   recorderSessions.delete(tabId);
 });
 
+function invoiceSessionKeysForTab(keys,tabId){
+  const prefixes=['corretora','administradora'].map(env=>'invoiceSelected_'+env+'_'+tabId);
+  return keys.filter(k=>k==='invoiceCorSelected_'+tabId||k==='invoiceCorSelected_'+tabId+'_visual'||
+    prefixes.some(p=>k===p||k.startsWith(p+'_visual_')));
+}
 chrome.tabs.onRemoved.addListener((tabId) => {
-  chrome.storage.session.remove(['invoiceCorSelected_'+tabId,'invoiceCorSelected_'+tabId+'_visual']).catch(()=>{});
+  chrome.storage.session.get(null).then(all=>chrome.storage.session.remove(invoiceSessionKeysForTab(Object.keys(all),tabId))).catch(()=>{});
   const session = protectionSessions.get(tabId);
   if (session && session.timer) {
     try { clearInterval(session.timer); } catch (_) {}

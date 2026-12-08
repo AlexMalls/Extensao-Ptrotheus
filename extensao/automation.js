@@ -4806,22 +4806,22 @@
 
   function listIssActiveNodes(doc, predicate) {
     const source = doc || document;
-    const roots = collectRoots(source);
-    const matches = [];
-    const seen = new Set();
-    for (const root of roots) {
-      let nodes = [];
-      try { nodes = Array.from(root.querySelectorAll('*')); } catch (_) {}
-      for (const node of nodes) {
-        if (!node || seen.has(node)) continue;
-        seen.add(node);
-        try {
-          // Filtre a identidade antes de consultar layout de cada célula da grade.
-          if (predicate && !predicate(node)) continue;
-          if (isElementActive(node) && !isControlLocked(node)) matches.push(node);
-        } catch (_) {}
+    const matches = [], seen = new Set(), visited = new Set();
+    // Uma travessia por chamada: nunca reutilizar elementos após clique/await.
+    const visit = root => {
+      if(!root||visited.has(root))return;
+      visited.add(root);
+      let nodes=[];try{nodes=Array.from(root.querySelectorAll('*'));}catch(_){}
+      for(const node of nodes){
+        if(!node||seen.has(node))continue;seen.add(node);
+        try{if((!predicate||predicate(node))&&isElementActive(node)&&!isControlLocked(node))matches.push(node);}catch(_){}
       }
-    }
+      for(const node of nodes){
+        try{if(node.shadowRoot)visit(node.shadowRoot);}catch(_){}
+        try{if(node.tagName==='IFRAME'&&node.contentDocument)visit(node.contentDocument);}catch(_){}
+      }
+    };
+    visit(source);
     return matches;
   }
 
@@ -7372,6 +7372,7 @@
     return {grid:g.g,rows,empty:false,fingerprint:JSON.stringify(rows)};
   }
   async function scanInvoiceEntryDocuments(doc,fields,opts){
+    const scanStartedAt=Date.now();
     const number=invoiceEntryNumber(fields.number);if(!number)throw Error('NF: número da nota inválido.');
     const read=()=>invoiceEntryPage(doc,fields);const records=new Map();const key=r=>JSON.stringify([r.raw,r.series,r.supplier,r.store]);
     const stable=async()=>{let prior=null,since=0,last=null,error='';const ok=await waitForCondition(()=>{try{const page=read();if(page.fingerprint!==prior){prior=page.fingerprint;since=Date.now();}last=page;return Date.now()-since>=800;}catch(e){prior=null;last=null;error=String(e.message||e);return false;}},15000,150,opts.signal);if(!ok||!last)throw Error('NF: grade de entrada não estabilizou. '+error);return last;};
@@ -7381,9 +7382,10 @@
       if(!target||!invoiceOrderExposed(target))throw Error('NF: navegação '+action+' do Documento de Entrada indisponível.');
       const clicked=await invoiceOrderGuardedClick(target,()=>{const p=read();if(p.grid!==current.grid||p.fingerprint!==current.fingerprint||invoiceOrderNavButton(doc,p,action)!==target)throw Error('Grade de entrada mudou.');},opts);
       emitDiagnostic(opts.onLog,'NF_COR_ENTRY_NAV','Navegação da grade de entrada.',{action,attempt,clicked});
-      await abortableSleep(fastBoundary?Math.max(950,opts.stepDelayMs||200):1200,opts.signal);const after=await stable();if(after.fingerprint!==before.fingerprint)return after;
+      await waitForCondition(()=>{try{return read().fingerprint!==before.fingerprint;}catch(_){return false;}},fastBoundary?Math.max(950,opts.stepDelayMs||200):1200,150,opts.signal);
+      const after=await stable();if(after.fingerprint!==before.fingerprint)return after;
       // Mesma estabilização usada na busca de compras, apenas para conferir os dois extremos.
-      if(fastBoundary&&clicked)return after;
+      // Mesmo nos extremos, aguardar atualização tardia antes de concluir que nada mudou.
       // Retente só quando não houve efeito. Nunca avança novamente se a página mudou.
       if(await waitForCondition(()=>{try{return read().fingerprint!==before.fingerprint;}catch(_){return false;}},2000,150,opts.signal))return stable();
       if(clicked&&(action!=='pageDown'||probeOnce))return after;
@@ -7392,14 +7394,14 @@
     const collect=p=>{for(const row of p.rows){const k=key(row),old=records.get(k);if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('NF: documento mudou durante a conferência.');records.set(k,row);}};
     let current=await stable();let pages=0;
     opts.onStatus?.('NOTA FISCAL — conferindo documentos do fornecedor…');
-    // Grades curtas: confirme início e fim com a mesma abordagem da compra.
+    // Confira os extremos independentemente da quantidade de linhas visíveis.
     // Só conclui se TODOS os registros coincidirem nos dois extremos.
-    if(!current.empty&&current.rows.length<=10&&invoiceOrderNavButton(doc,current,'top')&&invoiceOrderNavButton(doc,current,'bottom')){
+    if(!current.empty&&invoiceOrderNavButton(doc,current,'top')&&invoiceOrderNavButton(doc,current,'bottom')){
       const top=await move('top',current,false,true);
-      if(!top.empty&&top.rows.length<=10){
+      if(!top.empty){
         const bottom=await move('bottom',top,false,true);
         const same=!bottom.empty&&bottom.fingerprint===top.fingerprint;
-        emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SHORT_FAST','Conferência rápida dos extremos da grade curta.',{rows:top.rows.length,confirmed:same});
+        emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SHORT_FAST','Conferência dos extremos da grade visível.',{rows:top.rows.length,confirmed:same});
         if(same){collect(bottom);current=bottom;pages=1;
           if(opts.locateEntry&&current.rows.some(r=>JSON.stringify(r)===JSON.stringify(opts.locateEntry))){await selectInvoiceAttachmentRow(doc,fields,opts.locateEntry,opts);return {located:true};}
         }else current=bottom;
@@ -7436,7 +7438,7 @@
       }
       if(!finished)throw Error('NF: limite de páginas excedido; não foi possível conferir todos os documentos.');
     }
-    const all=[...records.values()],matches=all.filter(r=>r.number===number),occupiedNumbers=[...new Set(all.map(r=>r.number).filter(Boolean))];emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SCAN','Conferência por número em toda a grade filtrada.',{number,pages,count:records.size,matches,empty:current.empty,occupiedCount:occupiedNumbers.length});return {matches,count:records.size,pages,occupiedNumbers,records:all};
+    const all=[...records.values()],matches=all.filter(r=>r.number===number),occupiedNumbers=[...new Set(all.map(r=>r.number).filter(Boolean))];emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SCAN','Conferência por número em toda a grade filtrada.',{number,pages,count:records.size,matches,empty:current.empty,occupiedCount:occupiedNumbers.length,elapsedMs:Date.now()-scanStartedAt});return {matches,count:records.size,pages,occupiedNumbers,records:all};
   }
   function invoiceEntryIncludeButton(doc){if(!invoiceEntryReady(doc))return null;return chooseIssReadyControl(listIssActiveNodes(doc,n=>n.tagName==='WA-BUTTON'&&n.getAttribute('data-advpl')==='tbrowsebutton'&&normalizeSantanderBankProtheusCaption(n.getAttribute('caption'))==='incluir'&&invoiceOrderExposed(n)));}
   // c103Form (Nao/Sim) identifica a tela, não é o número da nota.
@@ -8036,6 +8038,26 @@
   async function closeInvoiceEntryBatchBrowse(doc,opts){
     await invoicePurchaseClickWithEffect(doc,opts,{label:'Fechar Documento de Entrada',find:()=>invoiceAttachmentCloseButton(doc),allowed:()=>invoiceEntryBrowseExposed(doc)&&!invoicePaymentScope(doc),success:()=>invoiceHomeReady(doc),timeout:8000});
   }
+  function invoiceAttachmentScanReusable(scan,page,key){
+    return !!scan&&scan.key===key&&scan.records.length>0&&!page.empty&&
+      scan.records.length===page.rows.length&&
+      new Set(scan.records.map(r=>JSON.stringify(r))).size===scan.records.length&&
+      page.rows.every(r=>scan.records.some(q=>JSON.stringify(q)===JSON.stringify(r)));
+  }
+  async function invoiceAttachmentScan(doc,fields,opts){
+    const cache=opts.attachmentScans;
+    if(!(cache instanceof Map))return scanInvoiceEntryDocuments(doc,fields,opts);
+    const key=JSON.stringify([fields.environment,readSantanderProtheusBaseDate(doc),invoiceRecentRules(fields)]);
+    const saved=cache.get(key);let page=null;
+    try{page=invoiceEntryPage(doc,fields);}catch(_){cache.delete(key);}
+    if(page&&invoiceAttachmentScanReusable(saved,page,key)){
+      emitDiagnostic(opts.onLog,'NF_ATTACHMENT_SCAN_REUSED','Consulta completa ainda presente na grade; identidade será reconferida antes de cada clique.',{count:saved.records.length});
+      return {...saved,matches:saved.records.filter(r=>r.number===invoiceEntryNumber(fields.number))};
+    }
+    cache.clear();
+    const scan=await scanInvoiceEntryDocuments(doc,fields,opts);
+    cache.set(key,{...scan,key,records:scan.records.map(r=>({...r}))});return scan;
+  }
   async function attachInvoiceEntryPdf(doc,fields,prior,opts){
     const local={...opts,onTrustedClick:(n,o)=>opts.onTrustedClick(n,{...o,noScroll:true})};
     const step=cfg=>invoicePurchaseClickWithEffect(doc,local,cfg);
@@ -8044,7 +8066,7 @@
     const old=new Set(prior.matches.map(identity));let wanted=null;
     for(let i=1;i<=3;i++){
       opts.onStatus?.('NOTA FISCAL — localizando documento recém-gravado para anexar PDF…');
-      const after=await scanInvoiceEntryDocuments(doc,fields,local);
+      const after=await invoiceAttachmentScan(doc,fields,local);
       const fresh=after.matches.filter(r=>!old.has(identity(r))&&r.date===fields.issueDate&&r.store===fields.supplierStore&&r.series===fields.series&&r.cents===fields.netCents);
       emitDiagnostic(opts.onLog,'NF_COR_ATTACHMENT_RECORD','Identidade do novo documento.',{attempt:i,found:fresh});
       if(fresh.length>1)throw Error('NF: mais de um documento novo corresponde à nota; anexo bloqueado.');
@@ -15292,6 +15314,7 @@
     completeInvoiceEntryDraft,
     saveInvoiceEntryDocument,
     attachInvoiceEntryPdf,
+    invoiceAttachmentScanReusable,
     invoicePurchaseBlankDraft,
     invoiceEntryBlankDraft,
     closeInvoiceEntryBatchBrowse,
