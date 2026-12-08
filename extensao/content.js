@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '6.3.4';
+  const EXTENSION_VERSION = '6.3.5';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -6746,12 +6746,13 @@
         const first=[...supplierNotes].sort((a,b)=>a.fields.issueDate.split('/').reverse().join('').localeCompare(b.fields.issueDate.split('/').reverse().join('')))[0];
         return {first,supplierNotes,fields:first.fields};
       });
+      if(supplierQueries.length)await api.runInvoiceGroupFilters(document,supplierQueries.map(x=>x.fields),{...nav,purchaseOrders:true,filterName:'AUTO NF '+invoiceCompanyCode()});
       for(const {first,supplierNotes} of groups(supplierQueries).flat()){
         current=first;
         if(!purchaseOpen||!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra não está disponível para consulta do lote.');
         // A consulta usa a data explícita no filtro, não a data-base do lançamento.
         // Permanecer no browse e trocar apenas o filtro do fornecedor.
-        await filter(first.fields,false);
+        if(!api.invoicePurchaseOrderFilterApplied(document,api.invoiceRecentRules(first.fields)))throw Error('NF: filtro conjunto de pedidos não confirmado.');
         const scan=await api.scanInvoicePurchaseOrders(document,first.fields,{...nav,recentLimit});check();
         for(const x of supplierNotes){x.purchaseScan={...scan,matches:api.invoicePurchaseRecentMatches(scan.recent,x.fields)};x.known=x.purchaseScan.matches;x.purchaseState=x.known.length?'existing':'missing';mark(x,x.known.length?'pedido existente':'pedido pendente');}
       }
@@ -6816,13 +6817,10 @@
             diagnosticLogger.log('NF_BATCH_ENTRY_DAY','Documento de Entrada aberto uma vez para consultar, incluir e finalizar as notas da data.',{date:day,notes:group.map(x=>x.index)});
             // Fornecedor e data iguais usam exatamente o mesmo filtro dos últimos quatro meses.
             const byEntrySupplier=new Map();for(const x of group){const code=x.fields.supplierCode;if(!byEntrySupplier.has(code))byEntrySupplier.set(code,[]);byEntrySupplier.get(code).push(x);}
-            let activeFilter=null;
-            const ensureEntryFilter=async(f,force=false)=>{
-              await assertDayBrowse();const key=JSON.stringify(api.invoiceRecentRules(f));
-              if(!force&&activeFilter===key&&api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(f))){diagnosticLogger.log('NF_BATCH_ENTRY_FILTER_REUSED','Filtro já aplicado e conferido; sem recriar.',{date:day,supplier:f.supplierCode});return;}
-              activeFilter=null;await filter(f,true);await assertDayBrowse();
-              if(!api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(f)))throw Error('NF: filtro do Documento de Entrada não confirmado.');
-              activeFilter=key;
+            await api.runInvoiceGroupFilters(document,group.map(x=>x.fields),{...nav,entryDocuments:true,filterName:'AUTO NF '+invoiceCompanyCode()});
+            const ensureEntryFilter=async f=>{
+              await assertDayBrowse();
+              if(!api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(f)))throw Error('NF: filtro conjunto de entrada mudou; confira antes de continuar.');
             };
             for(const supplierNotes of byEntrySupplier.values()){
               current=supplierNotes[0];await ensureEntryFilter(current.fields,true);
@@ -6863,7 +6861,7 @@
       }
       success=true;status('Lote concluído: '+notes.filter(x=>x.state==='concluída').length+' nota(s) finalizada(s).');await diagnosticLogger.stopRun('concluida',{batch:record()});
     }catch(e){const message=controller.signal.aborted?'Lote cancelado.':String(e.message||e);status(message+' Confira o log antes de repetir; lançamentos anteriores podem estar gravados.');if(current)diagnosticLogger.log('NF_BATCH_INTERRUPTED',message,{index:current.index,state:current.state});await diagnosticLogger.stopRun(controller.signal.aborted?'interrompida':'erro',{message,batch:record()});}
-    finally{reviewBackdrop?.remove();interactive();if(protection)await stopBackgroundProtection().catch(()=>{});await callInvoiceNative('finish').catch(()=>{});if(runningController===controller){runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}item.disabled=false;}
+    finally{api.clearInvoiceFilterGroups(document);reviewBackdrop?.remove();interactive();if(protection)await stopBackgroundProtection().catch(()=>{});await callInvoiceNative('finish').catch(()=>{});if(runningController===controller){runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}item.disabled=false;}
   }
 
   async function runInvoiceCorRoutine(item,routine,options) {

@@ -6,10 +6,10 @@ let tests=0;
 async function scanTest(n,pages=1,lag=0,abort=false){
  let time=0,index=0,change=null,reads=0,clicks=0;
  const ctl=new AbortController();
- const m={Date:{now:()=>time},throwIfAborted:s=>s?.throwIfAborted(),abortableSleep:async ms=>{time+=ms;if(abort)ctl.abort()},emitDiagnostic(){},invoiceEntryPage:()=>{if(change&&time>=change.at){index=change.index;change=null}reads++;return {rows:Array.from({length:n},(_,i)=>({raw:String(i+index*n),number:String(i+index*n).padStart(9,'0')})),fingerprint:String(index),empty:!n,grid:1}},invoiceOrderNavButton:(d,p,k)=>k,isElementStateActive:()=>false,invoiceOrderExposed:()=>true,invoiceOrderGuardedClick:async(k,check)=>{check();clicks++;const next=k==='top'?0:k==='bottom'?pages-1:Math.min(pages-1,index+1);if(lag)change={index:next,at:time+lag};else index=next;return true}};
+ const m={Date:{now:()=>time},throwIfAborted:s=>s?.throwIfAborted(),abortableSleep:async ms=>{time+=ms;if(abort)ctl.abort()},emitDiagnostic(){},invoiceEntryPage:()=>{if(change&&time>=change.at){index=change.index;change=null}reads++;return {rows:Array.from({length:n},(_,i)=>({supplier:'A',raw:String(i+index*n),number:String(i+index*n).padStart(9,'0')})),fingerprint:String(index),empty:!n,grid:1}},invoiceOrderNavButton:(d,p,k)=>k,isElementStateActive:()=>false,invoiceOrderExposed:()=>true,invoiceOrderGuardedClick:async(k,check)=>{check();clicks++;const next=k==='top'?0:k==='bottom'?pages-1:Math.min(pages-1,index+1);if(lag)change={index:next,at:time+lag};else index=next;return true}};
  const source=part(a,'  async function waitForCondition(','  async function waitForStableCondition(')+a.split('\n').find(l=>l.includes('function invoiceEntryNumber(value)'))+'\n'+part(a,'  async function scanInvoiceEntryDocuments(','  function invoiceEntryIncludeButton(');
  const scan=new Function(...Object.keys(m),source+';return scanInvoiceEntryDocuments')(...Object.values(m));
- const work=scan({},{number:'2'},{stepDelayMs:200,signal:ctl.signal});
+ const work=scan({},{number:'2',supplierCode:'A'},{stepDelayMs:200,signal:ctl.signal});
  if(abort){await assert.rejects(work,{name:'AbortError'});tests++;return}
  const res=await work;assert.equal(res.count,n*pages);assert.equal(new Set(res.records.map(r=>r.raw)).size,res.count);
  tests++;return {n,pages,lag,ms:time,reads,clicks};

@@ -6944,8 +6944,45 @@
   function invoiceDateOperatorMatches(label){return String(label||'').trim()==='>='||invoiceDateOperatorAliases.includes(invoiceOrderNorm(label));}
   function invoiceRecentRules(fields){return [{field:'Fornecedor',operator:'Igual a',value:fields.supplierCode},{field:'Data Emissao',operator:'Maior ou igual a',value:invoiceFourMonthStart(fields.issueDate),valueType:'date',invoiceRecentDate:true}];}
   function invoiceRecentRulesValid(rules){return rules.length===2&&rules[0].field==='Fornecedor'&&rules[0].operator==='Igual a'&&invoiceDateFieldAliases.includes(invoiceOrderNorm(rules[1].field))&&invoiceDateOperatorMatches(rules[1].operator)&&rules[1].valueType==='date'&&!!invoiceDateKey(rules[1].value);}
-  function invoiceRecentGridMatches(grid,rules){if(!grid)return false;const cols=invoiceOrderColumns(grid.root,{supplier:['fornecedor'],date:invoiceDateFieldAliases});if(!cols)return false;const rows=[...grid.root.querySelectorAll('tbody tr')].filter(r=>[...r.querySelectorAll('td')].some(t=>invoiceOrderCellValue(t)));const min=invoiceDateKey(rules[1].value);return rows.length>0&&rows.every(r=>{const date=invoiceDateKey(invoiceOrderCellValue(invoiceOrderCell(r,cols.date)));return invoiceOrderCellValue(invoiceOrderCell(r,cols.supplier))===String(rules[0].value)&&!!date&&date>=min;});}
-  function invoicePurchaseOrderFilterApplied(doc,rules){return invoicePurchaseOrderReady(doc)&&!!findIssFilterBanner(doc)&&invoiceRecentRulesValid(rules)&&(invoicePurchaseOrderEmpty(doc)||invoiceRecentGridMatches(invoicePurchaseOrderGrid(doc),rules));}
+  const invoiceFilterGroups=new WeakMap();
+  function clearInvoiceFilterGroups(doc){invoiceFilterGroups.delete(doc);}
+  function invoiceGroupRules(doc,mode,rules){
+    const group=invoiceFilterGroups.get(doc)?.[mode];
+    if(!group)return [rules];
+    if(!group.some(r=>String(r[0].value)===String(rules[0].value)&&invoiceDateKey(r[1].value)<=invoiceDateKey(rules[1].value)))return [];
+    return group;
+  }
+  function invoiceGroupAccepts(doc,mode,fields,supplier,date){
+    const rules=invoiceRecentRules(fields);
+    return invoiceGroupRules(doc,mode,rules).some(r=>String(r[0].value)===supplier&&invoiceDateKey(date)&&invoiceDateKey(date)>=invoiceDateKey(r[1].value));
+  }
+  function invoiceFilterPlan(fields){
+    const bySupplier=new Map();
+    for(const f of fields){
+      if(!f.supplierCode||!invoiceDateKey(f.issueDate))throw Error('NF: fornecedor ou data inválida no lote.');
+      const previous=bySupplier.get(f.supplierCode);
+      if(!previous||invoiceDateKey(f.issueDate)<invoiceDateKey(previous.issueDate))bySupplier.set(f.supplierCode,f);
+    }
+    return [...bySupplier.values()].map(invoiceRecentRules);
+  }
+  async function runInvoiceGroupFilters(doc,fields,opts){
+    const plans=invoiceFilterPlan(fields),mode=opts.entryDocuments?'entry':'purchase';
+    if(!plans.length)throw Error('NF: lote sem fornecedores para filtrar.');
+    const prefix=String(opts.filterName||'AUTO NF')+' '+Date.now();
+    const names=plans.map((r,i)=>prefix+' '+r[0].value+' '+i);
+    const state=invoiceFilterGroups.get(doc)||{};delete state[mode];invoiceFilterGroups.set(doc,state);
+    try{
+      for(let i=0;i<plans.length;i++){
+        throwIfAborted(opts.signal);
+        if(i===plans.length-1)state[mode]=plans;
+        await runIssCorretoraDynamicFilter(doc,{...opts,rules:plans[i],filterName:names[i],invoiceGroup:true,
+          managerAlreadyOpen:i>0,prepareOnly:i<plans.length-1,selectedFilterNames:names.slice(0,i+1)});
+      }
+      emitDiagnostic(opts.onLog,'NF_GROUP_FILTERS_APPLIED','Filtros por fornecedor selecionados e aplicados juntos.',{mode,count:plans.length,names});
+    }catch(e){delete state[mode];throw e;}
+  }
+  function invoiceRecentGridMatches(grid,rules,alternatives=[rules]){if(!grid)return false;const cols=invoiceOrderColumns(grid.root,{supplier:['fornecedor'],date:invoiceDateFieldAliases});if(!cols)return false;const rows=[...grid.root.querySelectorAll('tbody tr')].filter(r=>[...r.querySelectorAll('td')].some(t=>invoiceOrderCellValue(t)));const min=invoiceDateKey(rules[1].value);return rows.length>0&&rows.every(r=>{const date=invoiceDateKey(invoiceOrderCellValue(invoiceOrderCell(r,cols.date)));return alternatives.some(rule=>invoiceOrderCellValue(invoiceOrderCell(r,cols.supplier))===String(rule[0].value)&&!!date&&date>=invoiceDateKey(rule[1].value));});}
+  function invoicePurchaseOrderFilterApplied(doc,rules){return invoicePurchaseOrderReady(doc)&&!!findIssFilterBanner(doc)&&invoiceRecentRulesValid(rules)&&invoiceGroupRules(doc,'purchase',rules).length>0&&(invoicePurchaseOrderEmpty(doc)||invoiceRecentGridMatches(invoicePurchaseOrderGrid(doc),rules,invoiceGroupRules(doc,'purchase',rules)));}
   // 6.2.18 — consulta dos últimos itens do fornecedor e inclusão assistida de um único pedido COR.
   // Nunca usa COMP fixo, nunca grava sem confirmação explícita, nem repete Salvar.
   const invoiceOrderNorm = v => normalizeSantanderBankProtheusCaption(v).replace(/[^a-z0-9]/g,'');
@@ -6977,11 +7014,11 @@
       const get=k=>invoiceOrderCellValue(invoiceOrderCell(row,cols[k]));
       const number=get('number'),item=get('item'),date=parseSantanderProtheusBaseDate(get('date')),supplier=get('supplier'),cents=parseSantanderSettlementFieldCents(get('value'));
       if(!Array.from(row.querySelectorAll('td')).some(td=>invoiceOrderCellValue(td)))continue;
-      if(!/^\d+$/.test(number)||!/^\d+$/.test(item)||!date||supplier!==fields.supplierCode||!Number.isSafeInteger(cents)||cents<0)throw Error('NF: registro da grade incompleto ou divergente; consulta interrompida.');
+      if(!/^\d+$/.test(number)||!/^\d+$/.test(item)||!date||!invoiceGroupAccepts(doc,'purchase',fields,supplier,date)||!Number.isSafeInteger(cents)||cents<0)throw Error('NF: registro da grade incompleto ou divergente; consulta interrompida.');
       rows.push({number,item,date,supplier,cents});
     }
     if(!rows.length)throw Error('NF: grade sem linhas, mas ausência de pedidos não confirmada.');
-    if(new Set(rows.map(r=>r.number+'|'+r.item)).size!==rows.length)throw Error('NF: identidade dos itens ambígua na grade.');
+    if(new Set(rows.map(r=>r.supplier+'|'+r.number+'|'+r.item)).size!==rows.length)throw Error('NF: identidade dos itens ambígua na grade.');
     return {grid:grid.g,rows,empty:false,fingerprint:JSON.stringify(rows)};
   }
   function invoiceOrderNavButton(doc,page,action){
@@ -7043,8 +7080,39 @@
       }
     }
   }
+  async function scanInvoicePurchaseGroup(doc,fields,opts,limit){
+    const records=new Map(),visited=new Set();
+    const identity=r=>JSON.stringify([r.supplier,r.number,r.item]);
+    let page=await invoiceOrderStablePage(doc,fields,opts);
+    if(!page.empty){
+      page=await invoiceOrderMove(doc,fields,opts,'top',page);
+      const verified=await invoiceOrderMove(doc,fields,opts,'top',page);
+      if(verified.fingerprint!==page.fingerprint)throw Error('NF: início da grade conjunta não confirmado.');
+      page=verified;let finished=false;
+      for(let i=0;i<500;i++){
+        throwIfAborted(opts.signal);
+        if(visited.has(page.fingerprint))throw Error('NF: paginação circular na grade conjunta.');
+        visited.add(page.fingerprint);
+        for(const row of page.rows){const k=identity(row),old=records.get(k);if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('NF: pedido alterado durante consulta.');records.set(k,row);}
+        const next=await invoiceOrderMove(doc,fields,opts,'pageDown',page);
+        if(next.empty)throw Error('NF: grade conjunta esvaziou durante consulta.');
+        if(next.fingerprint===page.fingerprint){
+          const end=await invoiceOrderMove(doc,fields,opts,'bottom',page);
+          if(end.fingerprint!==page.fingerprint)throw Error('NF: consulta conjunta incompleta.');
+          finished=true;break;
+        }
+        page=next;
+      }
+      if(!finished)throw Error('NF: limite de páginas na consulta conjunta.');
+    }
+    const recent=[...records.values()].filter(r=>r.supplier===fields.supplierCode).slice(-limit);
+    const matches=invoicePurchaseRecentMatches(recent,fields);
+    emitDiagnostic(opts.onLog,'NF_PURCHASE_GROUP_SCAN','Grade conjunta conferida; resultados separados por fornecedor.',{supplier:fields.supplierCode,total:records.size,count:recent.length});
+    return {recent,matches,fingerprint:page.fingerprint};
+  }
   async function scanInvoicePurchaseOrdersOnce(doc,fields,opts){
     const limit=Number.isInteger(opts.recentLimit)&&opts.recentLimit>=10&&opts.recentLimit<=200?opts.recentLimit:10;
+    if((invoiceFilterGroups.get(doc)?.purchase?.length||0)>1)return scanInvoicePurchaseGroup(doc,fields,opts,limit);
     opts.onStatus?.('NOTA FISCAL — conferindo os últimos '+limit+' registros do fornecedor…');
     let end=await invoiceOrderStablePage(doc,fields,opts),records=end.rows;
     if(!end.empty){
@@ -7091,6 +7159,7 @@
     return {recent,matches,fingerprint:end.fingerprint};
   }
   function invoicePurchaseRecentMatches(recent,fields){
+    recent=recent.filter(r=>r.supplier===fields.supplierCode);
     const matches=recent.filter(r=>r.date===fields.issueDate&&r.cents===fields.netCents);
     // Um pedido pode ter vários itens. Considere também a soma visível de itens
     // da mesma data/número como candidato, sem afirmar que está apto para entrada.
@@ -7326,7 +7395,7 @@
   function invoiceEntryEmpty(doc){if(!findInvoiceEntryMarker(doc)||findIssFilterManagerMarker(doc)||findIssFilterCreateDialog(doc))return false;const marker=findActiveTextMarker(doc,'sem registros para o filtro selecionado',{preferLeaf:true});if(!marker)return false;const g=invoiceEntryGrid(doc);return !g||!Array.from(g.root.querySelectorAll('tbody tr')).some(r=>invoiceOrderCellValue(invoiceOrderCell(r,g.cols.number)));}
   function invoiceEntryReady(doc){return !!findIssCorretoraFilterButton(doc)&&!!(invoiceEntryGrid(doc)||invoiceEntryEmpty(doc))&&!findIssFilterManagerMarker(doc)&&!findIssFilterCreateDialog(doc)&&!hasSantanderBankBlockingAlert(doc);}
   function invoiceEntrySupplierValues(doc){const g=invoiceEntryGrid(doc);return g?Array.from(g.root.querySelectorAll('tbody tr')).filter(r=>Array.from(r.querySelectorAll('td')).some(t=>invoiceOrderCellValue(t))).map(r=>invoiceOrderCellValue(invoiceOrderCell(r,g.cols.supplier))):[];}
-  function invoiceEntryFilterApplied(doc,rules){return invoiceEntryReady(doc)&&!!findIssFilterBanner(doc)&&invoiceRecentRulesValid(rules)&&(invoiceEntryEmpty(doc)||invoiceRecentGridMatches(invoiceEntryGrid(doc),rules));}
+  function invoiceEntryFilterApplied(doc,rules){return invoiceEntryReady(doc)&&!!findIssFilterBanner(doc)&&invoiceRecentRulesValid(rules)&&invoiceGroupRules(doc,'entry',rules).length>0&&(invoiceEntryEmpty(doc)||invoiceRecentGridMatches(invoiceEntryGrid(doc),rules,invoiceGroupRules(doc,'entry',rules)));}
   function invoiceHomeReady(doc){
     if(hasSantanderBankBlockingAlert(doc)||invoicePurchaseDraftVisible(doc)||findInvoicePurchaseOrderMarker(doc)||findInvoiceEntryMarker(doc)||findIssFilterManagerMarker(doc)||findIssFilterCreateDialog(doc)||findSantanderProtheusBaseDateDialog(doc))return false;
     if(listIssActiveNodes(doc,n=>['WA-TGRID','WA-TGETDADOS'].includes(n.tagName)).some(isElementStateActive))return false;
@@ -7368,7 +7437,7 @@
     const rows=[];for(const r of g.root.querySelectorAll('tbody tr')){if(!Array.from(r.querySelectorAll('td')).some(t=>invoiceOrderCellValue(t)))continue;
       const get=k=>invoiceOrderCellValue(invoiceOrderCell(r,g.cols[k]));const raw=get('number'),supplier=get('supplier'),store=get('store'),series=get('series'),date=parseSantanderProtheusBaseDate(get('date')),cents=parseSantanderSettlementFieldCents(get('value'));
       // Números antigos alfanuméricos são registros válidos, mas não equivalem a uma NF numérica.
-      if(!raw||supplier!==fields.supplierCode||!store)throw Error('NF: registro do Documento de Entrada incompleto ou fornecedor divergente.');
+      if(!raw||!invoiceGroupAccepts(doc,'entry',fields,supplier,date)||!store)throw Error('NF: registro do Documento de Entrada incompleto ou fornecedor divergente.');
       rows.push({number:invoiceEntryNumber(raw),raw,series,supplier,store,date,cents});
     }
     if(!rows.length)throw Error('NF: grade vazia sem confirmação de ausência de registros.');
@@ -7441,7 +7510,7 @@
       }
       if(!finished)throw Error('NF: limite de páginas excedido; não foi possível conferir todos os documentos.');
     }
-    const all=[...records.values()],matches=all.filter(r=>r.number===number),occupiedNumbers=[...new Set(all.map(r=>r.number).filter(Boolean))];emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SCAN','Conferência por número em toda a grade filtrada.',{number,pages,count:records.size,matches,empty:current.empty,occupiedCount:occupiedNumbers.length,elapsedMs:Date.now()-scanStartedAt});return {matches,count:records.size,pages,occupiedNumbers,records:all};
+    const all=[...records.values()].filter(r=>r.supplier===fields.supplierCode),matches=all.filter(r=>r.number===number),occupiedNumbers=[...new Set(all.map(r=>r.number).filter(Boolean))];emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SCAN','Conferência por número em toda a grade filtrada.',{number,pages,count:records.size,matches,empty:current.empty,occupiedCount:occupiedNumbers.length,elapsedMs:Date.now()-scanStartedAt});return {matches,count:all.length,pages,occupiedNumbers,records:all};
   }
   function invoiceEntryIncludeButton(doc){if(!invoiceEntryReady(doc))return null;return chooseIssReadyControl(listIssActiveNodes(doc,n=>n.tagName==='WA-BUTTON'&&n.getAttribute('data-advpl')==='tbrowsebutton'&&normalizeSantanderBankProtheusCaption(n.getAttribute('caption'))==='incluir'&&invoiceOrderExposed(n)));}
   // c103Form (Nao/Sim) identifica a tela, não é o número da nota.
@@ -7577,7 +7646,7 @@
       const check=row.querySelector('td[id="0"] .image-cell')||row.cells[0]?.querySelector('.image-cell');const icon=String(check?.getAttribute('style')||'').toLowerCase();const checked=/\blbok_mdi\.png\b/.test(icon)?true:/\blbno_mdi\.png\b/.test(icon)?false:null;
       const data={number:get('number'),item:get('item'),product:get('product'),quantity:parseSantanderSettlementFieldCents(get('qty')),price:parseSantanderSettlementFieldCents(get('price'))};if(!/^\d+$/.test(data.number)||!/^\d+$/.test(data.item)||!data.product||!Number.isSafeInteger(data.quantity)||!Number.isSafeInteger(data.price)||checked===null)return null;
       rows.push({...data,checked,check,row});}
-    if(new Set(rows.map(r=>r.number+'|'+r.item)).size!==rows.length)return null;return {...p,rows};
+    if(new Set(rows.map(r=>r.supplier+'|'+r.number+'|'+r.item)).size!==rows.length)return null;return {...p,rows};
   }
   const invoiceEntryOrderIdentity=r=>r.number+'|'+r.item;
   function invoiceEntryOrderCandidates(rows,known,fields){const numbers=new Set(known.map(r=>r.number));return rows.filter(r=>r.quantity===100&&r.price===fields.netCents&&(!numbers.size||numbers.has(r.number))&&(!numbers.size||known.some(k=>k.number===r.number&&(k.item===r.item||String(k.item).startsWith('soma de ')))));}
@@ -8301,6 +8370,7 @@
   async function runIssCorretoraDynamicFilter(doc, options) {
     const source = doc || document;
     const opts = options || {};
+    if(!opts.invoiceGroup){const state=invoiceFilterGroups.get(source);if(state){if(opts.entryDocuments)delete state.entry;if(opts.purchaseOrders)delete state.purchase;}}
     const purchaseMode=opts.purchaseOrders===true;
     const entryMode=opts.entryDocuments===true;
     const bankMode=opts.bankMovement===true;
@@ -8338,6 +8408,7 @@
       }
     };
 
+    if(!opts.managerAlreadyOpen){
     onStatus(entryMode?'NF — aguardando Documento de Entrada carregar...':purchaseMode?'NF — aguardando Pedidos de Compra carregar...':'ISS CORRETORA — aguardando Contas a Pagar carregar...');
     const accountsPayableReady=entryMode?await waitForCondition(()=>invoiceEntryReady(source),60000,100,signal):purchaseMode?await waitForCondition(()=>invoicePurchaseOrderReady(source),60000,100,signal):(bankMode||receivablesMode)
       ? await waitForCondition(()=>receivablesMode
@@ -8408,6 +8479,7 @@
     });
     if (!managerReady) throw new Error('ISS Corretora: Gerenciador de Filtros não ficou disponível após retry seguro.');
 
+    }else if(!findIssFilterManagerMarker(source)||findIssFilterCreateDialog(source))throw Error('NF: gerenciador indisponível entre filtros.');
     onStatus('ISS CORRETORA — criando filtro pelo código...');
     const createCondition = (currentDoc) => {
       return !!findIssFilterNameControl(currentDoc) && !!findIssFilterFieldControl(currentDoc) && !!findIssFilterOperatorControl(currentDoc) &&
@@ -8764,11 +8836,35 @@
       throw new Error('ISS Corretora: o filtro automático foi salvo, mas o checkbox não ficou marcado; Aplicar não será acionado sem seleção confirmada.');
     }
 
+    if(opts.prepareOnly)return {ok:true,filterName,prepared:true};
+    // Conferir todos os selecionados e desmarcar filtros anteriores não pertencentes ao lote.
+    const names=opts.selectedFilterNames||[filterName];
+    const selected=()=>names.map(n=>findIssSavedFilterCheckbox(source,n));
+    const managerCheckboxes=()=>{
+      let scope=findIssFilterManagerMarker(source);
+      while(scope&&scope.tagName!=='WA-DIALOG'&&scope.tagName!=='WA-WINDOW')scope=scope.parentElement||scope.getRootNode?.()?.host;
+      if(!scope)return [];
+      return listIssActiveNodes(scope,n=>n.tagName==='WA-CHECKBOX');
+    };
+    for(const checkbox of ((entryMode||purchaseMode)?managerCheckboxes():[])){
+      if(isIssCheckboxChecked(checkbox)&&!selected().includes(checkbox)){
+        const caption=checkbox.getAttribute('caption');
+        if(!await trustedClick(checkbox)||!await waitForCondition(()=>{const latest=findIssSavedFilterCheckbox(source,caption);return !!latest&&!isIssCheckboxChecked(latest);},4000,100,signal))throw Error('NF: filtro anterior não foi desmarcado.');
+      }
+    }
+    const selectionComplete=()=>!!findIssFilterManagerMarker(source)&&selected().every(n=>n&&(!(entryMode||purchaseMode)||managerCheckboxes().includes(n))&&isIssCheckboxChecked(n))&&
+      (!(entryMode||purchaseMode)||managerCheckboxes().filter(isIssCheckboxChecked).every(n=>selected().includes(n)));
+    for(const name of names){
+      const target=findIssSavedFilterCheckbox(source,name);
+      if(!target)throw Error('NF: filtro do lote desapareceu: '+name);
+      if(!isIssCheckboxChecked(target))await activateIssSavedFilterCheckbox(target,{onTrustedClick:trustedClick,onLog});
+    }
+    if(!await waitForStableCondition(selectionComplete,5000,100,200,signal))throw Error('NF: seleção de todos os filtros não confirmada.');
     onStatus('ISS CORRETORA — aplicando filtro criado pelo código...');
     const applied = await performVerifiedAction(source, {
       label: 'ISS Corretora — Aplicar filtros selecionados',
       findTarget: findIssFilterApplyButton,
-      execute: trustedClick,
+      execute: target=>trustedClick(target,()=>{if(!selectionComplete())throw Error('NF: seleção dos filtros mudou antes de Aplicar.');}),
       isSuccess: (currentDoc) => !!findIssFilterBanner(currentDoc) && filterApplied(currentDoc),
       inspectRetryState: (currentDoc) => {
         if (findIssFilterBanner(currentDoc) && filterApplied(currentDoc)) {
@@ -15397,6 +15493,9 @@
     isIssGridFilteredByRules,
     getSantanderCorFilterRules,
     runIssCorretoraDynamicFilter,
+    runInvoiceGroupFilters,
+    clearInvoiceFilterGroups,
+    invoiceFilterPlan,
     findSoomarUpdatesButton,
     findSoomarUpdatesOption,
     isSoomarUpdatesMenuReady,
