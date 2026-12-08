@@ -3577,7 +3577,7 @@
     return '';
   }
 
-  function listSantanderProtheusHeaderDateButtons(doc) {
+  function listSantanderProtheusHeaderDateButtons(doc, readOnly = false) {
     const source = doc || document;
     const seen = new Set();
     const candidates = [];
@@ -3605,23 +3605,23 @@
               const advpl = String(parent.getAttribute && parent.getAttribute('data-advpl') || '').toLowerCase();
               // Apenas a janela-raiz maximizada e aberta serve para esta busca.
               if (advpl === 'twindow' && parent.hasAttribute('opened') &&
-                  parent.getAttribute('state') === 'maximized') hasMainWindow = true;
+                  (readOnly || parent.getAttribute('state') === 'maximized')) hasMainWindow = true;
               else { insideModalDialog = true; break; }
             }
             parent = parent.parentElement || (parent.getRootNode && parent.getRootNode().host);
           }
-          if (!hasMainWindow || insideModalDialog || hidden || !isElementStateActive(node) ||
+          if (!hasMainWindow || insideModalDialog || hidden || !(readOnly ? isElementActive(node) : isElementStateActive(node)) ||
               node.hidden === true ||
               (node.hasAttribute && (node.hasAttribute('hidden') || node.hasAttribute('inert')))) continue;
           if (typeof node.getBoundingClientRect === 'function') {
             const rect = node.getBoundingClientRect();
-            if (!rect || rect.width <= 0 || rect.height <= 0 || rect.top > 155) continue;
+            if (!rect || rect.width <= 0 || rect.height <= 0 || (!readOnly && rect.top > 155)) continue;
             // COMP3078 pode ficar parcialmente recortado ao fechar o browse (ex.: y=-13, h=33).
             // Apenas o componente conhecido, com centro ainda visível, pode usar esta exceção.
-            if (rect.top < -10 && !(node.id === 'COMP3078' && rect.top + rect.height / 2 >= 0)) continue;
+            if (!readOnly && rect.top < -10 && !(node.id === 'COMP3078' && rect.top + rect.height / 2 >= 0)) continue;
             // Uma copia oculta, renderizada fora da viewport, nao e candidata.
             const view = node.ownerDocument && node.ownerDocument.defaultView;
-            if (view && view.innerWidth > 0 && (rect.right <= 0 || rect.left >= view.innerWidth)) continue;
+            if (!readOnly && view && view.innerWidth > 0 && (rect.right <= 0 || rect.left >= view.innerWidth)) continue;
           }
           candidates.push({ node, date });
         } catch (_) {}
@@ -3640,7 +3640,10 @@
   }
 
   function readSantanderProtheusBaseDate(doc) {
-    return readSantanderProtheusBaseDateButtonText(findSantanderProtheusBaseDateButton(doc));
+    // Ler não é clicar: o cabeçalho pode sair da viewport após aplicar um filtro vazio.
+    // Sempre reler o controle atual da janela principal, sem usar a última data conhecida.
+    const candidates=listSantanderProtheusHeaderDateButtons(doc,true);
+    return candidates.length===1?candidates[0].date:'';
   }
 
   function findSantanderProtheusBaseDateDialog(doc) {
@@ -7844,7 +7847,7 @@
       return observed===day&&ready&&include;
     },15000,150,300,opts.signal);
     if(stable)return;
-    emitDiagnostic(opts.onLog,'NF_BATCH_ENTRY_NOT_READY','Documento de Entrada não estabilizou.',{day,observed,ready,requireInclude,include});
+    emitDiagnostic(opts.onLog,'NF_BATCH_ENTRY_NOT_READY','Documento de Entrada não estabilizou.',{day,observed,ready,requireInclude,include,headerCandidates:listSantanderProtheusHeaderDateButtons(doc,true).map(x=>({id:x.node.id,date:x.date})),empty:invoiceEntryEmpty(doc)});
     if(!observed)throw Error('NF: não foi possível ler a data-base. Esperada: '+day+'.');
     if(observed!==day)throw Error('NF: data-base do Protheus '+observed+'; esperada '+day+'.');
     throw Error(ready&&requireInclude?'NF: botão Incluir indisponível no Documento de Entrada.':'NF: grade do Documento de Entrada indisponível. Confira se há uma janela aberta.');

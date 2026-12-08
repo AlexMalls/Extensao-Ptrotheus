@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Positiva - Automacao Protheus",
-  "version": "6.3.3",
+  "version": "6.3.4",
   "description": "Automação do Protheus por ambiente, com rotinas financeiras e Gravador Geral para mapear fluxos manuais.",
   "permissions": [
     "scripting",

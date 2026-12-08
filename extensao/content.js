@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '6.3.3';
+  const EXTENSION_VERSION = '6.3.4';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection

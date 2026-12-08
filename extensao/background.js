@@ -1,6 +1,6 @@
 const PROTHEUS_URLS = Object.freeze(['https://erp.positiva.com.br/*', 'https://erp-corretora.positiva.com.br/*']);
 const DEBUGGER_VERSION = '1.3';
-const CONTENT_VERSION = '6.3.3';
+const CONTENT_VERSION = '6.3.4';
 const REASSERT_INTERVAL_MS = 10000;
 const protectionSessions = new Map();
 const recorderSessions = new Map();
