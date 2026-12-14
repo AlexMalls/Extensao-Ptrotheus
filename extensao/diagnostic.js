@@ -61,7 +61,7 @@
     if (value == null) return '';
     try {
       const text = JSON.stringify(value, function (_key, item) {
-        if (typeof item === 'string' && item.length > 500) return item.slice(0, 500) + '…';
+        if (typeof item === 'string') { const max = ['stack','domPath','selector','guardError'].includes(_key) ? 6000 : 500; if (item.length > max) return item.slice(0, max) + '…[truncado; original='+item.length+']'; }
         return item;
       });
       return text && text !== '{}' ? text : '';
@@ -96,6 +96,11 @@
     if (title) result.title = title.trim();
     if (name) result.name = name;
     if (type && type.toLowerCase() !== 'password') result.type = type;
+    const attrs=['role','slot','tabindex','picture','aria-label','aria-disabled','aria-hidden','data-advpl','name','type'];
+    for(const key of attrs){const value=attr(el,key);if(value&&key!=='name'&&key!=='type'&&key!=='data-advpl')result[key]=value;}
+    const selector=node=>{const tag=String(node.tagName||'').toLowerCase();if(!tag)return '';const id=attr(node,'id');if(id)return tag+'[id='+JSON.stringify(id)+']';const name=attr(node,'name'),role=attr(node,'role'),slot=attr(node,'slot');let q=tag;if(name)q+='[name='+JSON.stringify(name)+']';if(role)q+='[role='+JSON.stringify(role)+']';if(slot)q+='[slot='+JSON.stringify(slot)+']';if(!name&&!role&&!slot&&node.parentElement){const siblings=[...node.parentElement.children].filter(n=>n.tagName===node.tagName);if(siblings.length>1)q+=':nth-of-type('+(siblings.indexOf(node)+1)+')';}return q;};
+    try{result.selector=selector(el);const path=[];let node=el;for(let i=0;node&&i<8;i++){path.unshift(selector(node));if(node.parentElement)node=node.parentElement;else{node=node.getRootNode?.()?.host;if(node)path.unshift('::shadow');}}result.domPath=path.join(' > ');}catch(_){}
+    try{const r=el.getBoundingClientRect?.();if(r)result.rect={x:Math.round(r.x??r.left),y:Math.round(r.y??r.top),w:Math.round(r.width),h:Math.round(r.height)};result.connected=el.isConnected!==false;result.disabled=!!el.disabled||el.hasAttribute?.('disabled')||attr(el,'aria-disabled')==='true';}catch(_){}
     return result;
   }
 
@@ -266,9 +271,13 @@
       }
     }
 
+    let runStartedAt=0, lastLineAt=0, sequence=0;
     function log(category, message, data) {
       if (!runId) return;
-      pendingLines.push(formatLogLine(new Date(), runId, category, message, data));
+      const now=Date.now();
+      const detail=data&&typeof data==='object'&&!Array.isArray(data)?{...data}:data==null?{}:{detail:data};
+      pendingLines.push(formatLogLine(new Date(now), runId, category, message, {...detail,seq:++sequence,elapsedRunMs:Math.max(0,now-runStartedAt),sincePreviousMs:Math.max(0,now-lastLineAt)}));
+      lastLineAt=now;
       if (pendingLines.length > MAX_PENDING_LINES) {
         const excess = pendingLines.length - MAX_PENDING_LINES;
         pendingLines.splice(0, excess);
@@ -382,6 +391,7 @@
       runId = createRunId();
       fileName = createLogFileName(new Date(), runId);
       active = true;
+      runStartedAt=lastLineAt=Date.now();sequence=0;
       pendingLines = [];
       lastError = '';
       clipboardStatus = '';
@@ -400,10 +410,11 @@
 
     async function stopRun(outcome, data) {
       if (!runId) return;
+      if(typeof opts.beforeStop==='function'){try{await opts.beforeStop();}catch(error){log('RUN_CANCEL_EDGE','Falha na espera de encerramento.',{error:String(error?.message||error)});}}
       log('RUN', 'Rotina finalizada.', Object.assign({ outcome: String(outcome || 'concluída') }, data || {}));
       const saved=await flush();
       active = false;
-      if(/^erro$/i.test(String(outcome||''))){
+      if(/^(?:erro|interrompida(?: internamente)?|cancelada pelo usuário)$/i.test(String(outcome||''))||['user-f11','user-shortcut','user-debug-x'].includes(data?.origin||data?.reason)){
         clipboardStatus='falha ao copiar LOG';
         if(saved&&typeof opts.onCopyErrorLog==='function'){
           try {

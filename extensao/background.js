@@ -1,8 +1,28 @@
 const PROTHEUS_URLS = Object.freeze(['https://erp.positiva.com.br/*', 'https://erp-corretora.positiva.com.br/*']);
 const DEBUGGER_VERSION = '1.3';
-const CONTENT_VERSION = '6.3.5';
+const CONTENT_VERSION = '7.2.19';
 const REASSERT_INTERVAL_MS = 10000;
 const protectionSessions = new Map();
+const cancelledRoutineTokens=new Map(),routineWork=new Map();
+function validRoutineToken(token){return typeof token==='string'&&/^[a-f0-9-]{36}$/i.test(token);}
+function assertRoutineLive(tabId,token){if(token!=null&&(!validRoutineToken(token)||cancelledRoutineTokens.get(tabId)?.has(token)))throw Error('ROTINA_CANCELADA: nenhuma nova acao enviada.');}
+function withRoutineWork(tabId,token,action){
+  assertRoutineLive(tabId,token);
+  if(!token)return action();
+  let pending=routineWork.get(tabId);if(!pending){pending=new Map();routineWork.set(tabId,pending);}
+  let jobs=pending.get(token);if(!jobs){jobs=new Set();pending.set(token,jobs);}
+  const work=Promise.resolve().then(()=>{assertRoutineLive(tabId,token);return action();});jobs.add(work);
+  return work.finally(()=>{jobs.delete(work);if(!jobs.size)pending.delete(token);if(!pending.size&&routineWork.get(tabId)===pending)routineWork.delete(tabId);});
+}
+async function cancelRoutineWork(tabId,token){
+  if(!Number.isInteger(tabId)||!validRoutineToken(token))throw Error('Cancelamento invalido.');
+  let stopped=cancelledRoutineTokens.get(tabId);if(!stopped){stopped=new Set();cancelledRoutineTokens.set(tabId,stopped);}
+  stopped.add(token);
+  const jobs=[...(routineWork.get(tabId)?.get(token)||[])];
+  await Promise.allSettled(jobs);
+  const protection=await stopProtection(tabId);
+  return {ok:true,drained:jobs.length,protection};
+}
 const recorderSessions = new Map();
 // Alias mantido apenas para compatibilidade de diagnóstico/testes antigos; a UI agora usa o Gravador Geral.
 const filterCaptureSessions = recorderSessions;
@@ -436,7 +456,8 @@ async function verifyTrustedTarget(tabId, expected, mode, skipValue) {
   return result;
 }
 
-async function dispatchTrustedClick(tabId, x, y, expectedTarget) {
+async function dispatchTrustedClick(tabId, x, y, expectedTarget, runToken) {
+  assertRoutineLive(tabId,runToken);
   if (!Number.isInteger(tabId)) throw new Error('A aba do Protheus não pôde ser identificada.');
   let clientX = Number(x);
   let clientY = Number(y);
@@ -454,6 +475,7 @@ async function dispatchTrustedClick(tabId, x, y, expectedTarget) {
     clientY = point.y;
   }
 
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.dispatchMouseEvent', {
     type: 'mouseMoved',
     x: clientX,
@@ -467,6 +489,7 @@ async function dispatchTrustedClick(tabId, x, y, expectedTarget) {
     if (point.alreadyChecked) return { ok: true, trusted: true, alreadyChecked: true, clickDispatched: false };
     if (Math.abs(point.x - clientX) > 1 || Math.abs(point.y - clientY) > 1) throw new Error('ISS_INPUT_GUARD: target-moved');
   }
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.dispatchMouseEvent', {
     type: 'mousePressed',
     x: clientX,
@@ -487,7 +510,8 @@ async function dispatchTrustedClick(tabId, x, y, expectedTarget) {
   return { ok: true, trusted: true, rendererSettled, x: clientX, y: clientY };
 }
 
-async function dispatchTrustedHover(tabId, x, y, expectedTarget) {
+async function dispatchTrustedHover(tabId, x, y, expectedTarget, runToken) {
+  assertRoutineLive(tabId,runToken);
   if (!Number.isInteger(tabId)) throw new Error('A aba do Protheus não pôde ser identificada.');
   let clientX = Number(x);
   let clientY = Number(y);
@@ -499,6 +523,7 @@ async function dispatchTrustedHover(tabId, x, y, expectedTarget) {
     clientX = point.x;
     clientY = point.y;
   }
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.dispatchMouseEvent', {
     type: 'mouseMoved', x: clientX, y: clientY, button: 'none', buttons: 0
   });
@@ -508,7 +533,8 @@ async function dispatchTrustedHover(tabId, x, y, expectedTarget) {
 }
 
 
-async function dispatchTrustedDoubleClick(tabId, x, y, expectedTarget) {
+async function dispatchTrustedDoubleClick(tabId, x, y, expectedTarget, runToken) {
+  assertRoutineLive(tabId,runToken);
   if (!Number.isInteger(tabId)) throw new Error('A aba do Protheus não pôde ser identificada.');
   let clientX = Number(x);
   let clientY = Number(y);
@@ -521,11 +547,13 @@ async function dispatchTrustedDoubleClick(tabId, x, y, expectedTarget) {
 
   if (expectedTarget) {const point=await verifyTrustedTarget(tabId,expectedTarget,'click');clientX=point.x;clientY=point.y;}
   const recheck=async()=>{if(!expectedTarget)return;const point=await verifyTrustedTarget(tabId,expectedTarget,'click');if(Math.abs(point.x-clientX)>1||Math.abs(point.y-clientY)>1)throw Error('ISS_INPUT_GUARD: target-moved');};
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.dispatchMouseEvent', {
     type: 'mouseMoved', x: clientX, y: clientY, button: 'none', buttons: 0
   });
   const rendererSettled = await yieldRendererInputTurn(tabId);
   await recheck();
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.dispatchMouseEvent', {
     type: 'mousePressed', x: clientX, y: clientY, button: 'left', buttons: 1, clickCount: 1
   });
@@ -533,6 +561,7 @@ async function dispatchTrustedDoubleClick(tabId, x, y, expectedTarget) {
     type: 'mouseReleased', x: clientX, y: clientY, button: 'left', buttons: 0, clickCount: 1
   });
   await recheck();
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.dispatchMouseEvent', {
     type: 'mousePressed', x: clientX, y: clientY, button: 'left', buttons: 1, clickCount: 2
   });
@@ -556,7 +585,8 @@ async function yieldRendererInputTurn(tabId) {
   }
 }
 
-async function dispatchTrustedKey(tabId, key, expectedTarget) {
+async function dispatchTrustedKey(tabId, key, expectedTarget, runToken) {
+  assertRoutineLive(tabId,runToken);
   if (!Number.isInteger(tabId)) throw new Error('A aba do Protheus não pôde ser identificada.');
   const normalized = String(key || '').trim();
   if (normalized === 'F6' && !expectedTarget?.invoiceEntryF6) throw new Error('F6 exige grade de Documento de Entrada confirmada.');
@@ -596,11 +626,13 @@ async function dispatchTrustedKey(tabId, key, expectedTarget) {
   else await reassertProtection(tabId);
 
   await verifyTrustedTarget(tabId, expectedTarget, 'key');
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.dispatchKeyEvent', Object.assign({ type: 'keyDown' }, keyInfo));
   try {
     if (printable) {
       // keyDown pode trocar o foco antes do evento char. Não escreva no novo alvo.
       await verifyTrustedTarget(tabId, expectedTarget, 'key', true);
+      assertRoutineLive(tabId,runToken);
       await sendCdp(tabId, 'Input.dispatchKeyEvent', Object.assign({ type: 'char', text: normalized, unmodifiedText: normalized }, keyInfo));
     }
   } finally {
@@ -609,7 +641,8 @@ async function dispatchTrustedKey(tabId, key, expectedTarget) {
   return { ok: true, trusted: true, key: normalized };
 }
 
-async function dispatchTrustedText(tabId, text, expectedTarget) {
+async function dispatchTrustedText(tabId, text, expectedTarget, runToken) {
+  assertRoutineLive(tabId,runToken);
   if (!Number.isInteger(tabId)) throw new Error('A aba do Protheus não pôde ser identificada.');
   const value = String(text == null ? '' : text);
 
@@ -617,6 +650,7 @@ async function dispatchTrustedText(tabId, text, expectedTarget) {
   else await reassertProtection(tabId);
 
   await verifyTrustedTarget(tabId, expectedTarget, 'text');
+  assertRoutineLive(tabId,runToken);
   await sendCdp(tabId, 'Input.insertText', { text: value });
   return { ok: true, trusted: true, textLength: value.length };
 }
@@ -756,7 +790,220 @@ function getProtectionStatus(tabId) {
   };
 }
 
+// 7.1.7 — only files selected by the native picker, on a new file-manager tab
+// associated with the freshly saved COR reimbursement. Never reuse a URL/key.
+const reimbursementUploadLeases=new Map();
+const reimbursementPickerKey=id=>'reimbursementPicker_'+id;
+const reimbursementArmKey=id=>'reimbursementArm_'+id;
+const reimbursementFileName=path=>String(path||'').split(/[\\/]/).pop();
+const reimbursementValidExtension=name=>/\.(?:png|jpe?g|gif|pdf|csv|pptx?|xlsx?|docx?)$/i.test(name);
+function reimbursementFileManagerUrl(raw){
+  try{const u=new URL(raw);return u.origin==='https://filemanager.positiva.com.br'&&u.pathname==='/index.php'&&/^[a-f0-9]{20,128}$/i.test(u.searchParams.get('key')||'');}catch(_){return false;}
+}
+function validateReimbursementFiles(files,selected){
+  if(!Array.isArray(files)||!Array.isArray(selected))throw Error('Seleção de comprovantes inválida.');
+  const names=new Set();
+  for(const f of files){
+    if(typeof f?.path!=='string'||typeof f.fileName!=='string'||f.fileName!==reimbursementFileName(f.path)||!selected.some(p=>p.path===f.path&&p.fileName===f.fileName))throw Error('Selecione novamente os comprovantes nesta sessão.');
+    if(!reimbursementValidExtension(f.fileName))throw Error('Formato de comprovante não aceito pelo File Manager: '+f.fileName);
+    const name=f.fileName.toLowerCase();if(names.has(name))throw Error('Comprovantes com nomes repetidos no mesmo reembolso: '+f.fileName);names.add(name);
+  }
+  return files.map(f=>({path:f.path,fileName:f.fileName}));
+}
+// Runs in MAIN world, no network calls other than the page's own Adicionar button.
+// The current document is validated again for every operation.
+function reimbursementFileManagerPage(command,expected,nonce,names){
+  const out=(ok,reason,extra={})=>({ok,reason,...extra});
+  const norm=s=>String(s||'').normalize('NFC').replace(/\s+/g,' ').trim().toUpperCase();
+  const visible=n=>!!n&&n.getClientRects().length>0&&getComputedStyle(n).display!=='none'&&getComputedStyle(n).visibility!=='hidden';
+  const unique=s=>{const nodes=document.querySelectorAll(s);return nodes.length===1?nodes[0]:null;};
+  const value=s=>unique(s)?.value||'';
+  const u=new URL(location.href);
+  if(u.origin!=='https://filemanager.positiva.com.br'||u.pathname!=='/index.php'||!/^[a-f0-9]{20,128}$/i.test(u.searchParams.get('key')||''))return out(false,'url');
+  const root=unique('#myDrop.dropzone'),button=unique('#add_file'),locale=unique('.filemanager .locale'),listing=unique('.filemanager ul.data');
+  const folder=value('#folder_ini'),current=value('#cur_folder'),zip=value('#nome_zip');
+  const expectedZip='02__'+expected.code;
+  if(!root||!button||!locale||!listing||!folder||!current||!zip)return out(false,'aguardando-html');
+  if(zip!==expectedZip||folder!==current||!new RegExp('^files/[^/]+/PV6/'+expectedZip+'/[a-f0-9]+$','i').test(folder))return out(false,'pasta-divergente');
+  const match=norm(locale.textContent).match(/^ENTIDADE:\s*REEMBOLSO\/PRESTAÇÃO DE CONTAS\s*-\s*DESCRIÇÃO:\s*(\d{6})\s*-\s*(.+)$/u);
+  if(!match||match[1]!==expected.code||match[2]!==norm(expected.name))return out(false,'identidade-divergente');
+  const dz=root.dropzone;
+  if(!dz||typeof dz.on!=='function'||typeof dz.getQueuedFiles!=='function'||dz.options?.autoProcessQueue!==false||dz.options?.uploadMultiple!==true||!Array.isArray(dz.files))return out(false,'aguardando-dropzone');
+  // File Manager listing: require each exact filename in a distinct displayed list item.
+  const items=Array.from(listing.querySelectorAll('li')).filter(visible);
+  const listNames=items.map(li=>Array.from(new Set([li.textContent.trim(),...Array.from(li.querySelectorAll('.name,[title],a[download]')).flatMap(n=>[n.textContent.trim(),n.getAttribute('title'),n.getAttribute('download')])].filter(Boolean))));
+  const listed=name=>listNames.filter(values=>values.includes(name)).length===1;
+  const empty=unique('.filemanager .nothingfound');
+  const ready=document.readyState==='complete'&&(!window.jQuery||window.jQuery.active===0)&&(items.length>0||(visible(empty)&&norm(empty.textContent).includes('PASTA VAZIA')));
+  const state=window.__positivaReimbursementUpload;
+  const data={code:expected.code,queue:dz.files.map(f=>({name:f.name,size:f.size,status:f.status,accepted:f.accepted===true})),listed:names.filter(listed),listReady:ready,buttonVisible:visible(button)};
+  if(command==='inspect')return out(ready,'listagem',{...data});
+  if(command==='prepare'){
+    if(!ready||dz.files.length||names.some(listed)||state?.submitted&&!state?.finished)return out(false,'fila-ou-arquivo-preexistente',data);
+    const inputs=Array.from(document.querySelectorAll('input[type="file"][multiple]'));
+    if(inputs.length!==1||inputs[0]!==dz.hiddenFileInput)return out(false,'input-nao-identificado',data);
+    if(state?.handlers)for(const [event,handler] of Object.entries(state.handlers))dz.off(event,handler);
+    const next={nonce,submitted:false,finished:false,success:[],errors:[],handlers:{}};
+    next.handlers.success=(file)=>{if(next.submitted&&names.includes(file.name)&&!next.success.includes(file.name))next.success.push(file.name);};
+    next.handlers.error=(file)=>{if(names.includes(file.name))next.errors.push(file.name);};
+    for(const [event,handler] of Object.entries(next.handlers))dz.on(event,handler);
+    window.__positivaReimbursementUpload=next;
+    return out(true,'input-confirmado',data);
+  }
+  if(!state||state.nonce!==nonce)return out(false,'sessao-divergente',data);
+  const queueOK=dz.files.length===names.length&&names.every(name=>dz.files.filter(f=>f.name===name&&f.accepted===true&&f.status==='queued'&&f.size>0&&f.size<=20*1024*1024).length===1);
+  const msg=unique('#msg');const failure=state.errors.length>0||!!msg?.querySelector('.alert-danger,.alert-error');
+  if(command==='queued')return out(queueOK&&!failure,'fila',{...data,errors:state.errors});
+  if(command==='submit'){
+    if(state.submitted||!queueOK||failure||!visible(button)||button.disabled||names.some(listed))return out(false,'envio-bloqueado',data);
+    state.submitted=true;button.click();return out(true,'adicionar-acionado',data);
+  }
+  if(command==='result'){
+    const complete=ready&&state.submitted&&!failure&&state.success.length===names.length&&names.every(listed)&&dz.files.length===0;
+    if(complete)state.finished=true;
+    return out(complete,failure?'erro-upload':'aguardando-confirmacao',{...data,success:state.success,errors:state.errors,failed:failure});
+  }
+  return out(false,'acao-invalida');
+}
+async function reimbursementPageCall(tabId,documentId,command,expected,nonce,names){
+  const target=documentId?{tabId,documentIds:[documentId]}:{tabId,frameIds:[0]};
+  const results=await chrome.scripting.executeScript({target,world:'MAIN',func:reimbursementFileManagerPage,args:[command,expected,nonce,names]});
+  if(results.length!==1||!results[0].result)throw Error('File Manager: documento principal não confirmado.');
+  return {documentId:results[0].documentId,result:results[0].result};
+}
+async function processReimbursementUpload(sender,message){
+  const source=sender.tab.id,token=message.runToken,armKey=reimbursementArmKey(source);
+  let sourceGone=false;const assert=()=>{if(sourceGone)throw Error('A aba original do Protheus foi fechada.');assertRoutineLive(source,token);};
+  const wait=async(ms)=>{assert();await new Promise(r=>setTimeout(r,ms));assert();};
+  if(!validRoutineToken(token))throw Error('Rotina de reembolso não autorizada.');
+  assert();
+  const picked=(await chrome.storage.session.get(reimbursementPickerKey(source)))[reimbursementPickerKey(source)];
+  const selected=picked?.documentId===(sender.documentId||null)?picked.files:[];
+  if(message.action==='validate'){
+    if(!Array.isArray(message.groups))throw Error('Lote inválido.');
+    message.groups.forEach(files=>validateReimbursementFiles(files,selected));return {ok:true};
+  }
+  if(message.action==='arm'){
+    const expected=message.expected;
+    if(!/^\d{6}$/.test(expected?.code||'')||typeof expected.name!=='string'||!expected.name.trim())throw Error('Identidade do reembolso inválida.');
+    const files=validateReimbursementFiles(message.files,selected);
+    const existing=(await chrome.tabs.query({})).map(t=>t.id);assert();
+    await chrome.storage.session.set({[armKey]:{token,documentId:sender.documentId||null,expected,files,existing,created:Date.now()}});
+    return {ok:true};
+  }
+  if(message.action!=='upload')throw Error('Ação de comprovantes inválida.');
+  const arm=(await chrome.storage.session.get(armKey))[armKey];
+  if(!arm||arm.token!==token||arm.documentId!==(sender.documentId||null)||Date.now()-arm.created>60000)throw Error('Abertura de Anexos não autorizada ou expirada.');
+  // Consume before acting. No repeat upload or reuse of an earlier page.
+  await chrome.storage.session.remove(armKey);assert();
+  const events=[];let tabId=null,documentId=null,attached=false,managerUrl='',lease=null;
+  const sourceRemoved=id=>{if(id===source)sourceGone=true;};
+  chrome.tabs.onRemoved.addListener(sourceRemoved);
+  const sourceCheck=async()=>{assert();const t=await chrome.tabs.get(source);if(!String(t.url||'').startsWith('https://erp-corretora.positiva.com.br/'))throw Error('A aba original deixou o ambiente COR.');assert();return t;};
+  const log=(stage,data)=>events.push({stage,...data});
+  try{
+    const deadline=Date.now()+30000;let stablePage='',lastDiscovery='',lastInspection='';
+    const names=arm.files.map(f=>f.fileName);
+    log('busca-pagina',{sourceTabId:source,expectedCode:arm.expected.code,existingCount:arm.existing.length,timeoutMs:30000,pollMs:300});
+    while(Date.now()<deadline){
+      assert();const tabs=await chrome.tabs.query({});assert();
+      const candidates=tabs.filter(t=>Number.isInteger(t.id)&&t.id!==source&&!arm.existing.includes(t.id)&&reimbursementFileManagerUrl(t.url));
+      const discovery=candidates.map(t=>({tabId:t.id,openerTabId:t.openerTabId??null,windowId:t.windowId,active:!!t.active}));
+      const discoveryKey=JSON.stringify(discovery);
+      if(discoveryKey!==lastDiscovery){lastDiscovery=discoveryKey;log('candidatos-pagina',{sourceTabId:source,candidates:discovery});}
+      if(candidates.length>1)throw Error('Mais de uma nova página de Anexos; não é seguro escolher.');
+      const tab=candidates[0];
+      if(!tab){stablePage='';await wait(300);continue;}
+      if(reimbursementUploadLeases.has(tab.id))throw Error('A página de Anexos já está vinculada a outra rotina.');
+      // Edge can report an opener different from the ERP tab. The opener is diagnostic,
+      // not proof of identity: only a unique NEW page, exact reimbursement code/name,
+      // matching PV6 folder, stable document and the original armed routine may proceed.
+      tabId=tab.id;
+      let page;try{page=await reimbursementPageCall(tabId,null,'inspect',arm.expected,'',names);}catch(error){
+        stablePage='';const reason=normalizeError(error).replace(/([?&]key=)[^&\s]+/gi,'$1[REDACTED]');
+        const inspectionKey=JSON.stringify([tabId,'leitura',reason]);if(inspectionKey!==lastInspection){lastInspection=inspectionKey;log('leitura-pagina',{tabId,ok:false,reason});}
+        await wait(300);continue;
+      }
+      assert();
+      const inspectionKey=JSON.stringify([tabId,page.documentId,page.result.ok,page.result.reason]);
+      if(inspectionKey!==lastInspection){lastInspection=inspectionKey;log('leitura-pagina',{tabId,documentId:page.documentId||null,ok:page.result.ok,reason:page.result.reason,expectedCode:arm.expected.code,foundCode:page.result.code||null});}
+      if(['pasta-divergente','identidade-divergente','url'].includes(page.result.reason))throw Error('File Manager: '+page.result.reason+'.');
+      if(page.result.ok&&page.documentId&&page.result.code===arm.expected.code){
+        const signature=JSON.stringify([tab.id,page.documentId,tab.url]);
+        if(stablePage!==signature){stablePage=signature;await wait(300);continue;}
+        // Recheck immediately before taking ownership; no await between test and set.
+        if(reimbursementUploadLeases.has(tabId))throw Error('A página de Anexos já está vinculada a outra rotina.');
+        documentId=page.documentId;managerUrl=tab.url;lease={source,token,documentId};reimbursementUploadLeases.set(tabId,lease);
+        log('pagina-confirmada',{tabId,sourceTabId:source,openerTabId:tab.openerTabId??null,openerConfirmed:tab.openerTabId===source,validation:tab.openerTabId===source?'nova-aba-e-identidade':'nova-aba-e-identidade-exata-sem-vinculo-opener',code:arm.expected.code,documentId,selector:'#myDrop, #nome_zip, #folder_ini, #cur_folder, .locale'});break;
+      }
+      stablePage='';await wait(300);
+    }
+    if(!documentId||!lease)throw Error('Nova página de Anexos não identificada dentro do prazo.');
+    await sourceCheck();
+    // Forward emergency key from the attachment page to the original ERP tab.
+    await chrome.scripting.executeScript({target:{tabId,documentIds:[documentId]},func:()=>{if(window.__positivaReimbursementCancel)window.removeEventListener('keydown',window.__positivaReimbursementCancel,true);window.__positivaReimbursementCancel=e=>{if(e.key==='F11'||(e.ctrlKey&&e.shiftKey&&e.code==='Digit9')){e.preventDefault();e.stopImmediatePropagation();chrome.runtime.sendMessage({type:'pos-protheus-reimbursement-upload-cancel'}).catch(()=>{});}};window.addEventListener('keydown',window.__positivaReimbursementCancel,true);}});
+    const call=async(command,nonce,names)=>{assert();if(reimbursementUploadLeases.get(tabId)!==lease)throw Error('Vínculo da página de Anexos perdido.');const current=await chrome.tabs.get(tabId);assert();if(current.url!==managerUrl)throw Error('A página de Anexos mudou.');const r=await reimbursementPageCall(tabId,documentId,command,arm.expected,nonce,names);assert();if(r.documentId!==documentId)throw Error('Documento de Anexos mudou.');return r.result;};
+    if(arm.files.length){
+      const first=await call('inspect','',arm.files.map(f=>f.fileName));
+      if(!first.ok||first.listed.length||first.queue.length)throw Error('Anexos já presentes ou fila não vazia. Confira manualmente.');
+      await chrome.debugger.attach(getTarget(tabId),'1.3');attached=true;assert();
+      for(let offset=0;offset<arm.files.length;offset+=50){
+        const files=arm.files.slice(offset,offset+50),names=files.map(f=>f.fileName),nonce=crypto.randomUUID();
+        const prep=await call('prepare',nonce,names);log('preparacao-fila',{ok:prep.ok,reason:prep.reason,names,selector:'input[type="file"][multiple]'});
+        if(!prep.ok)throw Error('File Manager: '+prep.reason+'.');
+        const dom=await sendCdp(tabId,'DOM.getDocument',{depth:0});assert();
+        const input=await sendCdp(tabId,'DOM.querySelectorAll',{nodeId:dom.root.nodeId,selector:'input[type="file"][multiple]'});assert();
+        if(input.nodeIds.length!==1)throw Error('Seletor de arquivos não identificado unicamente.');
+        await sendCdp(tabId,'DOM.setFileInputFiles',{nodeId:input.nodeIds[0],files:files.map(f=>f.path)});assert();
+        let queue;for(let i=0;i<15;i++){queue=await call('queued',nonce,names);if(queue.ok||queue.errors?.length)break;await wait(200);}
+        log('fila-validada',{ok:queue?.ok,queue:queue?.queue,errors:queue?.errors});
+        if(!queue?.ok)throw Error('Arquivo inválido, acima de 20 MB ou não incluído na fila. Nenhum novo envio iniciado.');
+        await sourceCheck();const submitted=await call('submit',nonce,names);log('adicionar',{ok:submitted.ok,reason:submitted.reason,selector:'#add_file'});
+        if(!submitted.ok)throw Error('Adicionar não confirmado. Não repetir o envio.');
+        let result,stable=0;const until=Date.now()+120000;
+        while(Date.now()<until){result=await call('result',nonce,names);if(result.failed)break;if(result.ok){if(++stable>=2)break;}else stable=0;await wait(500);}
+        log('resultado-upload',{ok:result?.ok&&stable>=2,reason:result?.reason,success:result?.success,listed:result?.listed,errors:result?.errors});
+        if(!result?.ok||stable<2)throw Error('Upload ou listagem final não confirmados. Página mantida; não repetir o reembolso.');
+      }
+      await chrome.debugger.detach(getTarget(tabId));attached=false;assert();
+    }
+    const final=await call('inspect','',arm.files.map(f=>f.fileName));
+    if(!final.ok||final.queue.length||final.listed.length!==arm.files.length)throw Error('Conferência final dos anexos não confirmada.');
+    const erp=await sourceCheck();const manager=await chrome.tabs.get(tabId);assert();
+    if(manager.url!==managerUrl)throw Error('A página de Anexos mudou antes do fechamento.');
+    const last=await call('inspect','',arm.files.map(f=>f.fileName));if(!last.ok||last.queue.length||last.listed.length!==arm.files.length)throw Error('A página mudou antes do fechamento.');
+    assert();await chrome.tabs.remove(tabId);assert();
+    await chrome.tabs.update(source,{active:true});assert();
+    if(erp.windowId!==manager.windowId&&manager.active)await chrome.windows.update(erp.windowId,{focused:true});
+    log('pagina-fechada',{tabId,count:arm.files.length});
+    return {ok:true,count:arm.files.length,events};
+  }catch(error){return {ok:false,error:normalizeError(error).replace(/([?&]key=)[^&\s]+/gi,'$1[REDACTED]'),events};}
+  finally{chrome.tabs.onRemoved.removeListener(sourceRemoved);if(attached)try{await chrome.debugger.detach(getTarget(tabId));}catch(_){}if(tabId!=null&&lease&&reimbursementUploadLeases.get(tabId)===lease){reimbursementUploadLeases.delete(tabId);if(documentId)try{await chrome.scripting.executeScript({target:{tabId,documentIds:[documentId]},func:()=>{if(window.__positivaReimbursementCancel){window.removeEventListener('keydown',window.__positivaReimbursementCancel,true);delete window.__positivaReimbursementCancel;}}});}catch(_){}}}
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if(message?.type==='pos-protheus-reimbursement-upload'){
+    if(sender.frameId!==0||!Number.isInteger(sender.tab?.id)||!String(sender.url||'').startsWith('https://erp-corretora.positiva.com.br/')||!validRoutineToken(message.runToken)){sendResponse({ok:false,error:'Origem ou rotina inválida.'});return false;}
+    Promise.resolve().then(()=>withRoutineWork(sender.tab.id,message.runToken,()=>processReimbursementUpload(sender,message))).then(sendResponse,e=>sendResponse({ok:false,error:normalizeError(e)}));return true;
+  }
+  if(message?.type==='pos-protheus-reimbursement-upload-cancel'){
+    const lease=reimbursementUploadLeases.get(sender.tab?.id);
+    if(!lease||sender.frameId!==0||sender.documentId!==lease.documentId||!reimbursementFileManagerUrl(sender.url)){sendResponse({ok:false});return false;}
+    let stopped=cancelledRoutineTokens.get(lease.source);if(!stopped){stopped=new Set();cancelledRoutineTokens.set(lease.source,stopped);}stopped.add(lease.token);
+    chrome.tabs.sendMessage(lease.source,{type:'pos-protheus-emergency-command'}).then(()=>sendResponse({ok:true}),()=>sendResponse({ok:false}));return true;
+  }
+
+  if(message?.type==='pos-protheus-reimbursement-pick'){
+    const env=String(message.environment||'');
+    const origin=env==='corretora'?'https://erp-corretora.positiva.com.br/':env==='administradora'?'https://erp.positiva.com.br/':'';
+    if(!origin||sender.frameId!==0||!sender.tab?.id||!String(sender.url||'').startsWith(origin)){sendResponse({ok:false,error:'Origem inválida.'});return false;}
+    (async()=>{const tab=await chrome.tabs.get(sender.tab.id);const win=await chrome.windows.get(tab.windowId);if(!tab.active||!win.focused)throw Error('Mantenha o Protheus em primeiro plano para selecionar os comprovantes.');const result=await new Promise(resolve=>chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',{action:'selectReimbursementFiles',environment:env},result=>{const error=chrome.runtime.lastError;resolve(error?{ok:false,error:error.message}:result||{ok:false,error:'Helper sem resposta.'});}));if(result.ok&&!result.cancelled&&Array.isArray(result.files)){const key=reimbursementPickerKey(sender.tab.id),previous=(await chrome.storage.session.get(key))[key],files=previous?.documentId===(sender.documentId||null)?previous.files.slice():[];for(const f of result.files)if(!files.some(p=>p.path===f.path))files.push({path:f.path,fileName:f.fileName});await chrome.storage.session.set({[key]:{documentId:sender.documentId||null,files}});}return result;})().then(sendResponse,e=>sendResponse({ok:false,error:normalizeError(e)}));return true;
+  }
+
+  if(message?.type==='pos-protheus-cancel-run'){
+    if(!/^https:\/\/erp(?:-corretora)?\.positiva\.com\.br\//i.test(String(sender?.url||''))||sender.frameId!==0){sendResponse({ok:false,error:'Origem invalida.'});return false;}
+    cancelRoutineWork(sender.tab?.id,message.runToken).then(sendResponse,error=>sendResponse({ok:false,error:normalizeError(error)}));return true;
+  }
   if(message?.type==='pos-protheus-copy-error-log'){
     const url=String(sender?.url||'');
     const fileName=String(message.fileName||'');
@@ -775,7 +1022,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.type === 'pos-protheus-trusted-hover') {
     const tabId = sender && sender.tab && sender.tab.id;
     (async () => {
-      try { return await dispatchTrustedHover(tabId, message.x, message.y, message.expectedTarget); }
+      try { return await withRoutineWork(tabId,message.runToken,()=>dispatchTrustedHover(tabId, message.x, message.y, message.expectedTarget,message.runToken)); }
       catch (error) { return { ok: false, trusted: false, error: normalizeError(error) }; }
     })().then(sendResponse, (error) => sendResponse({ ok: false, trusted: false, error: normalizeError(error) }));
     return true;
@@ -784,7 +1031,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender && sender.tab && sender.tab.id;
     (async () => {
       try {
-        return await dispatchTrustedClick(tabId, message.x, message.y, message.expectedTarget);
+        return await withRoutineWork(tabId,message.runToken,()=>dispatchTrustedClick(tabId, message.x, message.y, message.expectedTarget,message.runToken));
       } catch (error) {
         return { ok: false, trusted: false, error: normalizeError(error) };
       }
@@ -796,7 +1043,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender && sender.tab && sender.tab.id;
     (async () => {
       try {
-        return await dispatchTrustedDoubleClick(tabId, message.x, message.y, message.expectedTarget);
+        return await withRoutineWork(tabId,message.runToken,()=>dispatchTrustedDoubleClick(tabId, message.x, message.y, message.expectedTarget,message.runToken));
       } catch (error) {
         return { ok: false, trusted: false, error: normalizeError(error) };
       }
@@ -808,7 +1055,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender && sender.tab && sender.tab.id;
     (async () => {
       try {
-        return await dispatchTrustedKey(tabId, message.key, message.expectedTarget);
+        return await withRoutineWork(tabId,message.runToken,()=>dispatchTrustedKey(tabId, message.key, message.expectedTarget,message.runToken));
       } catch (error) {
         return { ok: false, trusted: false, error: normalizeError(error) };
       }
@@ -820,7 +1067,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender && sender.tab && sender.tab.id;
     (async () => {
       try {
-        return await dispatchTrustedText(tabId, message.text, message.expectedTarget);
+        return await withRoutineWork(tabId,message.runToken,()=>dispatchTrustedText(tabId, message.text, message.expectedTarget,message.runToken));
       } catch (error) {
         return { ok: false, trusted: false, error: normalizeError(error) };
       }
@@ -863,11 +1110,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const url=new URL(String(sender&&sender.url||'https://invalid.local/'));
       const env=url.origin==='https://erp-corretora.positiva.com.br'?'corretora':url.origin==='https://erp.positiva.com.br'?'administradora':'';
       if(!env||message.environment!==env||sender.frameId!==0||!Number.isInteger(sender?.tab?.id))return {ok:false,error:'Ambiente ADM/COR incorreto.'};
+      if(message.action!=='finish')assertRoutineLive(sender.tab.id,message.runToken);
       const key='invoiceSelected_'+env+'_'+sender.tab.id, visualPrefix=key+'_visual_', visualKey=visualPrefix+encodeURIComponent(String(message.path||''));
       const clear=async()=>{const all=await chrome.storage.session.get(null);await chrome.storage.session.remove(Object.keys(all).filter(k=>k===key||k.startsWith(visualPrefix)));};
-      const invoke=payload=>new Promise(resolve=>chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',payload,res=>{
+      const invoke=payload=>new Promise(resolve=>{assertRoutineLive(sender.tab.id,message.runToken);chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',payload,res=>{
         const err=chrome.runtime.lastError;resolve(err?{ok:false,error:err.message}:res||{ok:false,error:'Helper sem resposta.'});
-      }));
+      });});
       if(message.action==='select'){
         await clear();
         const result=await invoke({action:'selectInvoicePdf',environment:env});
@@ -879,6 +1127,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const selection=saved[key];if(typeof message.path!=='string'||!message.path||selection?.documentId!==(sender.documentId||null)||!selection.paths?.includes(message.path))return {ok:false,error:'Selecione novamente o PDF antes de iniciar.'};
         await chrome.storage.session.set({[key]:{...selection,paths:selection.paths.filter(p=>p!==message.path)}});
         const result=await invoke({action:'analyzeInvoicePdf',environment:env,path:message.path});
+        assertRoutineLive(sender.tab.id,message.runToken);
         if(result.ok&&/^[a-f0-9]{64}$/.test(result.fingerprint||''))await chrome.storage.session.set({[visualKey]:{path:message.path,fingerprint:result.fingerprint,pages:result.pages.length,documentId:sender.documentId||null,visualUsed:false,expires:Date.now()+1800000,attachmentExpires:Date.now()+43200000}});
         return result;
       }
@@ -900,6 +1149,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if(!tab.active||(message.action==='prepareAttachment'&&!win.focused))return {ok:false,error:'Mantenha a janela do Protheus em primeiro plano para anexar o PDF.'};
         if(message.action==='prepareAttachment'){
           const result=await invoke({action:'prepareInvoiceAttachment',environment:env,path:saved.path,fingerprint:saved.fingerprint});
+          assertRoutineLive(sender.tab.id,message.runToken);
           if(result.ok&&result.owner)await chrome.storage.session.set({[visualKey]:{...saved,attachmentOwner:result.owner,attachmentPreparedAt:Date.now()}});
           return result;
         }
@@ -1128,8 +1378,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   (async () => {
     try {
-      if (message.action === 'start') return await startProtection(tabId);
-      if (message.action === 'refresh') return await reassertProtection(tabId);
+      if (message.action === 'start') return await withRoutineWork(tabId,message.runToken,()=>startProtection(tabId));
+      if (message.action === 'refresh') return await withRoutineWork(tabId,message.runToken,()=>reassertProtection(tabId));
       if (message.action === 'stop') return await stopProtection(tabId);
       if (message.action === 'status') return getProtectionStatus(tabId);
       throw new Error('Ação de proteção desconhecida.');
@@ -1172,6 +1422,8 @@ function invoiceSessionKeysForTab(keys,tabId){
     prefixes.some(p=>k===p||k.startsWith(p+'_visual_')));
 }
 chrome.tabs.onRemoved.addListener((tabId) => {
+  cancelledRoutineTokens.delete(tabId);routineWork.delete(tabId);
+  chrome.storage.session.remove([reimbursementPickerKey(tabId),reimbursementArmKey(tabId)]).catch(()=>{});
   chrome.storage.session.get(null).then(all=>chrome.storage.session.remove(invoiceSessionKeysForTab(Object.keys(all),tabId))).catch(()=>{});
   const session = protectionSessions.get(tabId);
   if (session && session.timer) {
@@ -1217,5 +1469,5 @@ if (typeof globalThis !== 'undefined') {
 // Alternativa ao F11, reservado pelo navegador em algumas instalações.
 chrome.commands?.onCommand.addListener(async(command,tab)=>{
   if(command!=='cancel-protheus')return;
-  try{const target=tab|| (await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0];if(Number.isInteger(target?.id)&&/^https:\/\/erp(?:-corretora)?\.positiva\.com\.br\//i.test(target.url||''))await chrome.tabs.sendMessage(target.id,{type:'pos-protheus-emergency-command'});}catch(_){}
+  try{const target=tab|| (await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0];const lease=reimbursementUploadLeases.get(target?.id);if(lease){let stopped=cancelledRoutineTokens.get(lease.source);if(!stopped){stopped=new Set();cancelledRoutineTokens.set(lease.source,stopped);}stopped.add(lease.token);await chrome.tabs.sendMessage(lease.source,{type:'pos-protheus-emergency-command'});}else if(Number.isInteger(target?.id)&&/^https:\/\/erp(?:-corretora)?\.positiva\.com\.br\//i.test(target.url||''))await chrome.tabs.sendMessage(target.id,{type:'pos-protheus-emergency-command'});}catch(_){}
 });

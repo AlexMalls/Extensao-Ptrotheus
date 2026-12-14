@@ -1,0 +1,24 @@
+// Exercita o preenchimento real; somente as operações no ERP são simuladas.
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'../extensao/automation.js'),'utf8');
+function fn(name){const a=source.search(new RegExp('  (?:async )?function '+name+'\\('));assert(a>=0,name);const b=source.slice(a+3).search(/\n  (?:async )?function /);return source.slice(a,a+3+b);}
+const fields={supplierCode:'000057',supplierKey:'000057|01',issueDate:'11/12/2026',netCents:150000};
+function setup({center='15102',laterCenter='',rejectCenter=false}={}){
+ const rows=new Map([['0001',{product:'2120051',quantity:0,price:0,total:0,warehouse:'01',center,supplier:'000057',condition:'001'}]]),edits=[];
+ const c={throwIfAborted:s=>{if(s?.aborted)throw Error('cancelado');},emitDiagnostic:()=>{},invoicePurchaseDraftVisible:()=>false,invoiceDraftGrid:()=>({}),invoiceDraftField:()=>({}),hasSantanderBankBlockingAlert:()=>false,invoicePurchaseOrderReady:()=>true,invoiceDraftButton:()=>({}),invoiceDraftFillHeader:async()=>{},invoicePurchaseClickWithEffect:async()=>{},waitForStableCondition:async p=>p(),readSantanderProtheusBaseDate:()=>fields.issueDate,invoiceDraftAssert:()=>{},invoiceDraftRows:()=>({ids:[...rows.keys()]}),invoiceDraftRead:(doc,item)=>({...rows.get(item||'0001')}),invoiceDraftEditCell:async(doc,key,value,expected,opts)=>{const item=opts.purchaseItem||'0001',r=rows.get(item);edits.push({item,key,value});if(key==='center'&&rejectCenter)return;const property={qty:'quantity',product:'product',price:'price',center:'center'}[key];r[property]=expected;if(key==='price')r.total=expected;},invoiceDraftAppendItem:async()=>{const item=String(rows.size+1).padStart(4,'0');rows.set(item,{product:'2120051',quantity:0,price:0,total:0,warehouse:'01',center:laterCenter,supplier:'000057',condition:'001'});return item;}};
+ vm.createContext(c);for(const name of ['invoiceDraftVerify','invoiceDraftVerifyGroup','prepareInvoicePurchaseOrder','prepareInvoicePurchaseGroup'])vm.runInContext(fn(name),c);
+ return {c,rows,edits,run:(notes=[fields,{...fields,netCents:633688}],opts={})=>c.prepareInvoicePurchaseGroup({},fields,notes,{matches:[]},opts)};
+}
+let total=0,failed=0;async function test(name,f){try{await f();total++;console.log('OK',name);}catch(e){failed++;console.error('FALHOU',name,e.message);}}
+(async()=>{
+ await test('Duas notas: replica 15102 preenchido pelo fornecedor para o segundo item vazio',async()=>{const h=setup(),r=await h.run();assert.equal(h.rows.get('0002').center,'15102');assert(r.review.ok);});
+ await test('Três notas: substitui padrão diferente dos demais itens pelo centro do primeiro',async()=>{const h=setup({laterCenter:'13102'}),r=await h.run([fields,{...fields,netCents:633688},{...fields,netCents:50000}]);assert.deepEqual([...h.rows.values()].map(r=>r.center),['15102','15102','15102']);assert(r.review.ok);assert.equal(r.review.values.total,833688);});
+ await test('Itens já com o centro correto não recebem edição desnecessária',async()=>{const h=setup({laterCenter:'15102'});await h.run();assert.equal(h.edits.filter(e=>e.key==='center').length,0);});
+ await test('Fornecedor sem centro mantém o padrão anterior e replica para os demais',async()=>{const h=setup({center:''}),r=await h.run();assert.deepEqual([...h.rows.values()].map(r=>r.center),['13102','13102']);assert(r.review.ok);});
+ await test('Outro pedido captura seu próprio centro, sem herdar o fornecedor anterior',async()=>{await setup().run();const h=setup({center:'17104'});await h.run();assert.deepEqual([...h.rows.values()].map(r=>r.center),['17104','17104']);});
+ await test('Mudança posterior do centro bloqueia a validação que antecede Salvar',async()=>{const h=setup(),r=await h.run();h.rows.get('0002').center='13102';const review=h.c.invoiceDraftVerifyGroup({},fields,r.items);assert.equal(review.ok,false);assert(review.errors.some(e=>/0002.*Centro de custo/i.test(e)));});
+ await test('Protheus que recusa o centro interrompe antes de adicionar o terceiro item',async()=>{const h=setup({rejectCenter:true});await assert.rejects(h.run([fields,{...fields,netCents:10000},{...fields,netCents:20000}]),/Centro de custo|centro de custo/);assert.equal(h.rows.size,2);});
+ await test('Pedido individual preserva centro preenchido pelo fornecedor',async()=>{const h=setup(),r=await h.c.prepareInvoicePurchaseOrder({},fields,{matches:[]},{});assert(r.review.ok);assert.equal(h.rows.get('0001').center,'15102');});
+ await test('Execução cancelada não altera itens',async()=>{const h=setup();await assert.rejects(h.run(undefined,{signal:{aborted:true}}),/cancelado/);assert.equal(h.rows.size,1);assert.equal(h.edits.length,0);});
+ console.log(total+' cenários de centro de custo aprovados; '+failed+' falhas.');if(failed)process.exitCode=1;
+})().catch(e=>{console.error(e);process.exitCode=1;});

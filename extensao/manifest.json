@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Positiva - Automacao Protheus",
-  "version": "6.3.5",
+  "version": "7.2.19",
   "description": "Automação do Protheus por ambiente, com rotinas financeiras e Gravador Geral para mapear fluxos manuais.",
   "permissions": [
     "scripting",
@@ -12,7 +12,8 @@
   ],
   "host_permissions": [
     "https://erp.positiva.com.br/*",
-    "https://erp-corretora.positiva.com.br/*"
+    "https://erp-corretora.positiva.com.br/*",
+    "https://filemanager.positiva.com.br/*"
   ],
   "background": {
     "service_worker": "background.js"

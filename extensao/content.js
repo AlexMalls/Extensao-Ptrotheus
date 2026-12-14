@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '6.3.5';
+  const EXTENSION_VERSION = '7.2.19';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -155,7 +155,7 @@
     }
 
     .pos-ui-launcher:hover {
-      border-color: #94acba !important;
+      border-color: var(--pos-ui-border-94acba, #94acba) !important;
       box-shadow: 0 7px 20px rgba(0, 0, 0, .23) !important;
       scale: 1.025;
     }
@@ -163,7 +163,7 @@
     .pos-ui-launcher.pos-ui-launcher-expanded {
       transform: translateX(16px);
       animation: posLauncherReveal 390ms cubic-bezier(.16, 1, .3, 1) both;
-      border-color: #94acba !important;
+      border-color: var(--pos-ui-border-94acba, #94acba) !important;
       box-shadow: 0 7px 20px rgba(0, 0, 0, .23) !important;
     }
 
@@ -188,14 +188,14 @@
     }
 
     .pos-ui-routine:hover:not(:disabled) {
-      background: #eef6fb !important;
+      background: var(--pos-ui-bg-eef6fb, #eef6fb) !important;
       transform: translateX(3px) scale(1);
       box-shadow: inset 3px 0 0 rgba(0, 121, 184, .42);
     }
 
     .pos-ui-routine:active:not(:disabled) {
       transform: translateX(2px) scale(.985);
-      background: #e5f2f9 !important;
+      background: var(--pos-ui-bg-e5f2f9, #e5f2f9) !important;
     }
 
     .pos-ui-routine:focus-visible {
@@ -231,9 +231,9 @@
       width: min(390px, calc(100vw - 40px));
       box-sizing: border-box;
       padding: 18px;
-      border: 1px solid #d3dce2;
+      border: 1px solid var(--pos-ui-border-d3dce2, #d3dce2);
       border-radius: 14px;
-      background: #fff;
+      background: var(--pos-ui-bg-fff, #fff);
       box-shadow: 0 18px 55px rgba(0,0,0,.24);
       transform: translateY(9px) scale(.97);
       transition: transform 220ms cubic-bezier(.16, 1, .3, 1);
@@ -259,8 +259,268 @@
         transform: translateX(16px);
       }
     }
+
+    html[data-pos-protheus-theme="dark"] {
+      --pos-ui-accent-0079b8: #329bdb;
+      --pos-ui-bg-263238-icon: #dce8ef;
+      --pos-ui-bg-a3b4bc: #465865;
+      --pos-ui-bg-d9f2e4: #203d30;
+      --pos-ui-bg-dce7ec: #293b49;
+      --pos-ui-bg-def4e7: #203d30;
+      --pos-ui-bg-e5f2f9: #263641;
+      --pos-ui-bg-e8f1f5: #263641;
+      --pos-ui-bg-e8f6ed: #203d30;
+      --pos-ui-bg-e9efff: #263641;
+      --pos-ui-bg-e9f3f8: #263641;
+      --pos-ui-bg-eaf3f7: #263641;
+      --pos-ui-bg-eaf4f9: #263641;
+      --pos-ui-bg-eaf4ff: #263641;
+      --pos-ui-bg-eaf5fb: #263641;
+      --pos-ui-bg-eaf7ee: #203d30;
+      --pos-ui-bg-ebf4f8: #263641;
+      --pos-ui-bg-edf4f7: #263641;
+      --pos-ui-bg-edf7fc: #263641;
+      --pos-ui-bg-eef1f4: #263641;
+      --pos-ui-bg-eef6fb: #263641;
+      --pos-ui-bg-eef7ff: #263641;
+      --pos-ui-bg-eef9f2: #203d30;
+      --pos-ui-bg-f1f4f6: #263641;
+      --pos-ui-bg-f1f5f7: #263641;
+      --pos-ui-bg-f1f6f8: #263641;
+      --pos-ui-bg-f2f6f8: #263641;
+      --pos-ui-bg-f3e8ff: #382c4c;
+      --pos-ui-bg-f3f5f6: #2b3742;
+      --pos-ui-bg-f3f9fc: #263641;
+      --pos-ui-bg-f4f8fa: #263641;
+      --pos-ui-bg-f4f9fc: #263641;
+      --pos-ui-bg-f5efff: #382c4c;
+      --pos-ui-bg-f5f9fb: #263641;
+      --pos-ui-bg-f5fafc: #263641;
+      --pos-ui-bg-f7fbfd: #263641;
+      --pos-ui-bg-f8fbfc: #263641;
+      --pos-ui-bg-f8fbfd: #263641;
+      --pos-ui-bg-f9fcfe: #263641;
+      --pos-ui-bg-fbfdfe: #263641;
+      --pos-ui-bg-ffecef: #442b30;
+      --pos-ui-bg-fff: #202a34;
+      --pos-ui-bg-fff0d5: #44371f;
+      --pos-ui-bg-fff0db: #44371f;
+      --pos-ui-bg-fff1dd: #44371f;
+      --pos-ui-bg-fff1f0: #442b30;
+      --pos-ui-bg-fff2d8: #44371f;
+      --pos-ui-bg-fff4df: #44371f;
+      --pos-ui-bg-fff5e8: #44371f;
+      --pos-ui-bg-fff8e8: #44371f;
+      --pos-ui-bg-fff9dd: #44371f;
+      --pos-ui-bg-fff9e9: #44371f;
+      --pos-ui-bg-fff9ee: #44371f;
+      --pos-ui-bg-fffaf0: #44371f;
+      --pos-ui-bg-ffffff: #202a34;
+      --pos-ui-border-0079b8: #4a9acc;
+      --pos-ui-border-1681c4: #4a9acc;
+      --pos-ui-border-217245: #489970;
+      --pos-ui-border-24854d: #489970;
+      --pos-ui-border-627985: #4a9acc;
+      --pos-ui-border-7b4bc4: #927bc0;
+      --pos-ui-border-89b6d0: #617887;
+      --pos-ui-border-94acba: #617887;
+      --pos-ui-border-9eb5c3: #617887;
+      --pos-ui-border-a7c7d6: #617887;
+      --pos-ui-border-b4cbd7: #617887;
+      --pos-ui-border-b55d1e: #bb9850;
+      --pos-ui-border-b5c8d1: #617887;
+      --pos-ui-border-b6c8d3: #617887;
+      --pos-ui-border-b8cdda: #617887;
+      --pos-ui-border-b8dbe9: #617887;
+      --pos-ui-border-b9c3ca: #617887;
+      --pos-ui-border-bccbd3: #617887;
+      --pos-ui-border-becbd3: #617887;
+      --pos-ui-border-bfcfd7: #617887;
+      --pos-ui-border-c5d6dd: #617887;
+      --pos-ui-border-c6d0d7: #617887;
+      --pos-ui-border-c7d4da: #617887;
+      --pos-ui-border-c7dce8: #465968;
+      --pos-ui-border-c88612: #bb9850;
+      --pos-ui-border-c8dce7: #465968;
+      --pos-ui-border-c9d8e0: #617887;
+      --pos-ui-border-c9dce7: #465968;
+      --pos-ui-border-cbd6dc: #617887;
+      --pos-ui-border-cbd8df: #617887;
+      --pos-ui-border-cbdbe4: #465968;
+      --pos-ui-border-cfdbe1: #465968;
+      --pos-ui-border-d3dce2: #465968;
+      --pos-ui-border-d3e2ea: #465968;
+      --pos-ui-border-d4dbe0: #465968;
+      --pos-ui-border-d5b64d: #bb9850;
+      --pos-ui-border-d5e0e5: #465968;
+      --pos-ui-border-d5e4ed: #465968;
+      --pos-ui-border-d87a72: #87545a;
+      --pos-ui-border-d8a54f: #bb9850;
+      --pos-ui-border-d8e1e6: #465968;
+      --pos-ui-border-d8e4eb: #465968;
+      --pos-ui-border-d8e5eb: #465968;
+      --pos-ui-border-dae7ec: #465968;
+      --pos-ui-border-dce7ed: #465968;
+      --pos-ui-border-e1e7eb: #465968;
+      --pos-ui-border-e2d6b8: #7f673c;
+      --pos-ui-border-e2eaee: #465968;
+      --pos-ui-border-e3eaee: #465968;
+      --pos-ui-border-e4d7bc: #7f673c;
+      --pos-ui-border-e4eaed: #465968;
+      --pos-ui-border-e4eaee: #465968;
+      --pos-ui-border-e5ebef: #465968;
+      --pos-ui-border-e6edf0: #465968;
+      --pos-ui-border-e7eef2: #465968;
+      --pos-ui-border-e8eef1: #465968;
+      --pos-ui-border-edf1f3: #465968;
+      --pos-ui-border-eef2f4: #465968;
+      --pos-ui-border-f0e7d5: #7f673c;
+      --pos-ui-border-fff: #202a34;
+      --pos-ui-shadow-43515a: rgba(0,0,0,.42);
+      --pos-ui-shadow-aab7bd: rgba(0,0,0,.42);
+      --pos-ui-surface-debug: rgba(30,39,49,.97);
+      --pos-ui-text-005f9e: #86cdf3;
+      --pos-ui-text-00659a: #86cdf3;
+      --pos-ui-text-0079b8: #86cdf3;
+      --pos-ui-text-153846: #86cdf3;
+      --pos-ui-text-155c3a: #91dfaf;
+      --pos-ui-text-156139: #91dfaf;
+      --pos-ui-text-16262d: #e2eaf0;
+      --pos-ui-text-16633f: #91dfaf;
+      --pos-ui-text-17313f: #86cdf3;
+      --pos-ui-text-173847: #86cdf3;
+      --pos-ui-text-17455b: #86cdf3;
+      --pos-ui-text-183b4b: #86cdf3;
+      --pos-ui-text-193b48: #86cdf3;
+      --pos-ui-text-19743b: #91dfaf;
+      --pos-ui-text-1a1a1a: #e2eaf0;
+      --pos-ui-text-1a7749: #91dfaf;
+      --pos-ui-text-1b536d: #86cdf3;
+      --pos-ui-text-1f3c48: #e2eaf0;
+      --pos-ui-text-203844: #e2eaf0;
+      --pos-ui-text-21834a: #91dfaf;
+      --pos-ui-text-227a40: #91dfaf;
+      --pos-ui-text-236247: #91dfaf;
+      --pos-ui-text-244654: #e2eaf0;
+      --pos-ui-text-246b45: #91dfaf;
+      --pos-ui-text-263238: #e2eaf0;
+      --pos-ui-text-263e4b: #e2eaf0;
+      --pos-ui-text-285268: #86cdf3;
+      --pos-ui-text-28754b: #91dfaf;
+      --pos-ui-text-2b4d5d: #e2eaf0;
+      --pos-ui-text-304650: #e2eaf0;
+      --pos-ui-text-314651: #e2eaf0;
+      --pos-ui-text-315364: #e2eaf0;
+      --pos-ui-text-33404a: #e2eaf0;
+      --pos-ui-text-33754c: #91dfaf;
+      --pos-ui-text-344b58: #e2eaf0;
+      --pos-ui-text-344fa7: #86cdf3;
+      --pos-ui-text-36815a: #91dfaf;
+      --pos-ui-text-4a606d: #aebfcb;
+      --pos-ui-text-506975: #aebfcb;
+      --pos-ui-text-526b76: #aebfcb;
+      --pos-ui-text-526e79: #aebfcb;
+      --pos-ui-text-52717d: #aebfcb;
+      --pos-ui-text-53616a: #aebfcb;
+      --pos-ui-text-536b77: #aebfcb;
+      --pos-ui-text-536e7b: #aebfcb;
+      --pos-ui-text-594c36: #f2c77e;
+      --pos-ui-text-5b6770: #aebfcb;
+      --pos-ui-text-5c7180: #aebfcb;
+      --pos-ui-text-5c7380: #aebfcb;
+      --pos-ui-text-607782: #aebfcb;
+      --pos-ui-text-617580: #aebfcb;
+      --pos-ui-text-627985: #aebfcb;
+      --pos-ui-text-637e89: #aebfcb;
+      --pos-ui-text-667782: #aebfcb;
+      --pos-ui-text-69767d: #aebfcb;
+      --pos-ui-text-71838c: #aebfcb;
+      --pos-ui-text-77540e: #f2c77e;
+      --pos-ui-text-798995: #aebfcb;
+      --pos-ui-text-7a4d17: #f2c77e;
+      --pos-ui-text-7a8d96: #aebfcb;
+      --pos-ui-text-80510b: #f2c77e;
+      --pos-ui-text-855100: #f2c77e;
+      --pos-ui-text-886a12: #f2c77e;
+      --pos-ui-text-89969c: #aebfcb;
+      --pos-ui-text-935d00: #f2c77e;
+      --pos-ui-text-954900: #f2c77e;
+      --pos-ui-text-986014: #f2c77e;
+      --pos-ui-text-9a5400: #f2c77e;
+      --pos-ui-text-a12622: #ffaaa7;
+      --pos-ui-text-a14d18: #f2c77e;
+      --pos-ui-text-a53c4e: #ffaaa7;
+      --pos-ui-text-aa2a22: #ffaaa7;
+      --pos-ui-text-ae342d: #ffaaa7;
+      --pos-ui-text-b12d31: #ffaaa7;
+      --pos-ui-text-b32929: #ffaaa7;
+      --pos-ui-text-b34138: #ffaaa7;
+    }
+    html[data-pos-protheus-theme="dark"] [data-pos-ui-theme-root] {
+      color-scheme: dark;
+      color: #e2eaf0;
+    }
+    html[data-pos-protheus-theme="dark"] [data-pos-ui-theme-root] input::placeholder { color: #aebfcb; }
   `;
   (document.head || document.documentElement || document.body).appendChild(motionStyle);
+
+
+  // Tema do próprio ERP, não a preferência de cores do Windows/Edge.
+  function protheusThemeRgb(value) {
+    const text = String(value || '').trim().toLowerCase();
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text);
+    if (hex) {
+      const raw = hex[1].length === 3 ? [...hex[1]].map(c => c + c).join('') : hex[1];
+      return [0, 2, 4].map(i => parseInt(raw.slice(i, i + 2), 16));
+    }
+    const rgb = /^rgba?\(\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(text);
+    if (!rgb || (rgb[4] !== undefined && Number(rgb[4]) < .95)) return null;
+    const values = rgb.slice(1, 4).map(Number);
+    return values.every(n => n >= 0 && n <= 255) ? values : null;
+  }
+  function detectProtheusUiTheme() {
+    const samples = [];
+    // Painéis transparentes/ocultos e pequenos elementos de realce não decidem o tema.
+    for (const panel of document.querySelectorAll('wa-panel')) {
+      if (samples.length >= 120) break;
+      const rect = panel.getBoundingClientRect();
+      if (rect.width < 30 || rect.height < 18 || rect.bottom <= 0 || rect.right <= 0 || rect.top >= window.innerHeight || rect.left >= window.innerWidth) continue;
+      const style = window.getComputedStyle(panel);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const bg = protheusThemeRgb(style.getPropertyValue('--wa-panel-background-color'));
+      const fg = protheusThemeRgb(style.getPropertyValue('--wa-panel-color'));
+      if (!bg || !fg) continue;
+      const white = bg.every(n => n === 251) && fg.every(n => n === 0);
+      const neutral = Math.max(...bg) - Math.min(...bg) <= 75;
+      const area = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
+      const height = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+      samples.push({ white, neutral, weight: Math.min(8, Math.max(1, Math.sqrt(area * height) / 100)) });
+    }
+    if (!samples.length) return null;
+    const neutral = samples.filter(x => x.neutral);
+    const selected = neutral.length ? neutral : samples;
+    const lightWeight = selected.reduce((sum, x) => sum + (x.white ? x.weight : 0), 0);
+    const total = selected.reduce((sum, x) => sum + x.weight, 0);
+    return lightWeight >= total / 2 ? 'light' : 'dark';
+  }
+  const themeRoot = document.documentElement;
+  let uiThemeProbeTimer = null;
+  function refreshProtheusUiTheme() {
+    let detected = null;
+    try { detected = detectProtheusUiTheme(); } catch (_) {}
+    if (detected) themeRoot.setAttribute('data-pos-protheus-theme', detected);
+    else if (!themeRoot.hasAttribute('data-pos-protheus-theme')) themeRoot.setAttribute('data-pos-protheus-theme', 'light');
+    return detected;
+  }
+  // document_idle pode chegar antes de os painéis do ERP serem renderizados.
+  if (!refreshProtheusUiTheme()) {
+    let attempts = 0;
+    uiThemeProbeTimer = window.setInterval(() => {
+      if (refreshProtheusUiTheme() || ++attempts >= 40) {
+        window.clearInterval(uiThemeProbeTimer); uiThemeProbeTimer = null;
+      }
+    }, 500);
+  }
 
   function isPointerWithinLauncherRange(clientX, clientY, viewportHeight) {
     const x = Number(clientX);
@@ -287,18 +547,31 @@
     const current = state || {};
     if (current.active && current.ok !== false) {
       debugBackgroundStatus.textContent = 'Segundo plano: protegido via Edge/CDP';
-      debugBackgroundStatus.style.color = '#227a40';
+      debugBackgroundStatus.style.color = 'var(--pos-ui-text-227a40, #227a40)';
       return;
     }
     if (current.error) {
       debugBackgroundStatus.textContent = 'Segundo plano: ' + String(current.error);
-      debugBackgroundStatus.style.color = '#a12622';
+      debugBackgroundStatus.style.color = 'var(--pos-ui-text-a12622, #a12622)';
       return;
     }
     debugBackgroundStatus.textContent = 'Segundo plano: proteção inativa';
-    debugBackgroundStatus.style.color = '#53616a';
+    debugBackgroundStatus.style.color = 'var(--pos-ui-text-53616a, #53616a)';
   }
 
+  const routineTokens=new WeakMap(), emergencyStops=new WeakMap();
+  function routineToken(controller=runningController){if(!controller)return null;if(!routineTokens.has(controller))routineTokens.set(controller,crypto.randomUUID());return routineTokens.get(controller);}
+  function requestWorkerStop(controller){
+    if(emergencyStops.has(controller))return emergencyStops.get(controller);
+    const work=new Promise(resolve=>{try{chrome.runtime.sendMessage({type:'pos-protheus-cancel-run',runToken:routineToken(controller)},result=>{const error=chrome.runtime.lastError;resolve(error?{ok:false,error:error.message}:result||{ok:false,error:'Sem resposta do Edge'});});}catch(e){resolve({ok:false,error:String(e.message||e)});}}).then(result=>{if(runningController===controller){diagnosticLogger.log('RUN_CANCEL_EDGE','Bloqueio de novas ações e encerramento da sessão CDP.',result);if(result.ok)backgroundProtectionActive=false;renderBackgroundProtection(result.protection||result);}return result;});
+    emergencyStops.set(controller,work);return work;
+  }
+  async function waitEmergencyStop(controller){if(controller&&emergencyStops.has(controller)){const result=await emergencyStops.get(controller);if(!result.ok){setDebugStatus('Cancelamento solicitado; Edge não confirmou encerramento. Não repita a gravação.');}return result;}}
+  function assertRunInput(){if(runningController?.signal.aborted)throw api.makeAbortError();}
+  function sendRoutineMessage(message,callback){assertRunInput();chrome.runtime.sendMessage({...message,runToken:routineToken()},callback);}
+  function actionHtmlTarget(element){try{return {host:diagnosticApi.describeElement(element),native:diagnosticApi.describeElement(api.getNativeActionTarget(element))};}catch(_){return {host:{tag:'unknown'}};}}
+  function actionHtmlStart(kind,element,details){const started=Date.now();if(diagnosticLogger.isActive())diagnosticLogger.log('ACTION_HTML_START','Tentativa de interação: '+kind,{action:kind,...actionHtmlTarget(element),...details});return started;}
+  function actionHtmlEnd(kind,started,result){if(diagnosticLogger.isActive())diagnosticLogger.log('ACTION_HTML_RESULT','Resultado da interação: '+kind,{action:kind,durationMs:Date.now()-started,...result});}
   function sendBackgroundProtection(action) {
     return new Promise((resolve) => {
       try {
@@ -306,9 +579,10 @@
           resolve({ ok: false, active: false, error: 'API da extensão do Edge indisponível nesta tela.' });
           return;
         }
+        if(action!=='stop'&&action!=='status')assertRunInput();
         chrome.runtime.sendMessage({
           type: 'pos-protheus-background-protection',
-          action
+          action,runToken:routineToken()
         }, (response) => {
           const runtimeError = chrome.runtime.lastError;
           if (runtimeError) {
@@ -395,7 +669,9 @@
 
   async function sendTrustedClick(element, options) {
     let guard = null;
+    const started=actionHtmlStart('click',element,{guarded:!!options?.issGuard,noScroll:options?.noScroll===true});
     try {
+      assertRunInput();
       if (!element) return false;
       const nativeTarget = api && typeof api.getNativeActionTarget === 'function' ? api.getNativeActionTarget(element) : element;
       if (!nativeTarget || typeof nativeTarget.getBoundingClientRect !== 'function') return false;
@@ -416,7 +692,7 @@
       if (options && options.issGuard) guard = markIssTrustedTarget(element, false, options);
 
       const response = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: 'pos-protheus-trusted-click', x, y, expectedTarget: guard && guard.expectedTarget }, (result) => {
+        sendRoutineMessage({ type: 'pos-protheus-trusted-click', x, y, expectedTarget: guard && guard.expectedTarget }, (result) => {
           const runtimeError = chrome.runtime && chrome.runtime.lastError;
           if (runtimeError) {
             resolve({ ok: false, error: runtimeError.message || 'Falha no clique confiável.' });
@@ -425,12 +701,16 @@
           resolve(result || { ok: false, error: 'Sem resposta do service worker.' });
         });
       });
-      diagnosticLogger.log('TRUSTED_CLICK', 'Resultado do clique confiável via Edge/CDP.', response);
+      diagnosticLogger.log('TRUSTED_CLICK', 'Resultado do clique confiável via Edge/CDP.', {...response,requestedPoint:{x,y},noScroll:options?.noScroll===true,targetAfter:actionHtmlTarget(element),guardBlocked:!!guard?.blocked()});
+      actionHtmlEnd('click',started,{ok:response?.ok===true,error:response?.error||null,guardBlocked:!!guard?.blocked(),cancelled:!!runningController?.signal.aborted});
+      assertRunInput();
       // target-moved ocorre antes de mousePressed no worker. Outros erros podem ter entregue o clique.
       if(response?.ok===false&&response.error==='ISS_INPUT_GUARD: target-moved')options?.onPreDispatchBlocked?.();
       return !!(response && response.ok === true);
     } catch (error) {
       diagnosticLogger.log('TRUSTED_CLICK_FAIL', 'Falha ao executar clique confiável via Edge/CDP.', { message: String(error && error.message || error) });
+      actionHtmlEnd('click',started,{ok:false,error:String(error?.message||error),cancelled:!!runningController?.signal.aborted});
+      if(runningController?.signal.aborted)throw api.makeAbortError();
       return false;
     } finally {
       if (guard) guard.release();
@@ -439,7 +719,9 @@
 
   async function sendTrustedHover(element) {
     let guard = null;
+    const started=actionHtmlStart('hover',element,{});
     try {
+      assertRunInput();
       if (!element) return false;
       const anchor = api.getIssTrustedClickAnchor(element);
       if (!anchor || typeof anchor.getBoundingClientRect !== 'function') return false;
@@ -449,16 +731,20 @@
       const y = Number(rect && rect.top) + (Number(rect && rect.height) / 2);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
       const response = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: 'pos-protheus-trusted-hover', x, y, expectedTarget: guard.expectedTarget }, (result) => {
+        sendRoutineMessage({ type: 'pos-protheus-trusted-hover', x, y, expectedTarget: guard.expectedTarget }, (result) => {
           const runtimeError = chrome.runtime && chrome.runtime.lastError;
           resolve(runtimeError ? { ok: false, error: runtimeError.message || 'Falha no hover confiável.' } :
             (result || { ok: false, error: 'Sem resposta do service worker.' }));
         });
       });
       diagnosticLogger.log('TRUSTED_HOVER', 'Resultado do hover confiável via Edge/CDP.', response);
+      actionHtmlEnd('hover',started,{ok:response?.ok===true,error:response?.error||null,guardBlocked:!!guard?.blocked(),cancelled:!!runningController?.signal.aborted});
+      assertRunInput();
       return !!(response && response.ok === true);
     } catch (error) {
       diagnosticLogger.log('TRUSTED_HOVER_FAIL', 'Falha ao executar hover confiável via Edge/CDP.', { message: String(error && error.message || error) });
+      actionHtmlEnd('hover',started,{ok:false,error:String(error?.message||error),cancelled:!!runningController?.signal.aborted});
+      if(runningController?.signal.aborted)throw api.makeAbortError();
       return false;
     } finally {
       if (guard) guard.release();
@@ -468,7 +754,9 @@
 
   async function sendTrustedDoubleClick(element, options) {
     let guard=null;
+    const started=actionHtmlStart('double-click',element,{guarded:!!options?.issGuard});
     try {
+      assertRunInput();
       if (!element) return false;
       const nativeTarget = api && typeof api.getNativeActionTarget === 'function' ? api.getNativeActionTarget(element) : element;
       if (!nativeTarget || typeof nativeTarget.getBoundingClientRect !== 'function') return false;
@@ -482,7 +770,7 @@
 
       if(options?.issGuard)guard=markIssTrustedTarget(element,false,{noScroll:true});
       const response = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: 'pos-protheus-trusted-double-click', x, y, expectedTarget:guard&&guard.expectedTarget }, (result) => {
+        sendRoutineMessage({ type: 'pos-protheus-trusted-double-click', x, y, expectedTarget:guard&&guard.expectedTarget }, (result) => {
           const runtimeError = chrome.runtime && chrome.runtime.lastError;
           if (runtimeError) {
             resolve({ ok: false, error: runtimeError.message || 'Falha no duplo clique confiável.' });
@@ -492,19 +780,25 @@
         });
       });
       diagnosticLogger.log('TRUSTED_DOUBLE_CLICK', 'Resultado do duplo clique confiável via Edge/CDP.', response);
+      actionHtmlEnd('double-click',started,{ok:response?.ok===true,error:response?.error||null,guardBlocked:!!guard?.blocked(),cancelled:!!runningController?.signal.aborted});
+      assertRunInput();
       return !!(response && response.ok === true);
     } catch (error) {
       diagnosticLogger.log('TRUSTED_DOUBLE_CLICK_FAIL', 'Falha ao executar duplo clique confiável via Edge/CDP.', { message: String(error && error.message || error) });
+      actionHtmlEnd('double-click',started,{ok:false,error:String(error?.message||error),cancelled:!!runningController?.signal.aborted});
+      if(runningController?.signal.aborted)throw api.makeAbortError();
       return false;
     } finally { if(guard)guard.release(); }
   }
 
   async function sendTrustedKey(key, expectedControl, options) {
     let guard = null;
+    const started=actionHtmlStart('key',expectedControl,{key:String(key||'').length===1?'[printable]':String(key||'')});
     try {
+      assertRunInput();
       if (expectedControl) guard = markIssTrustedTarget(expectedControl, true, options);
       const response = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: 'pos-protheus-trusted-key', key: String(key || ''), expectedTarget: guard && guard.expectedTarget }, (result) => {
+        sendRoutineMessage({ type: 'pos-protheus-trusted-key', key: String(key || ''), expectedTarget: guard && guard.expectedTarget }, (result) => {
           const runtimeError = chrome.runtime && chrome.runtime.lastError;
           if (runtimeError) {
             resolve({ ok: false, error: runtimeError.message || 'Falha na tecla confiável.' });
@@ -514,10 +808,14 @@
         });
       });
       diagnosticLogger.log('TRUSTED_KEY', 'Resultado da tecla confiável via Edge/CDP.', response);
+      actionHtmlEnd('key',started,{ok:response?.ok===true,error:response?.error||null,guardBlocked:!!guard?.blocked(),cancelled:!!runningController?.signal.aborted});
+      assertRunInput();
       if (guard && guard.blocked()) diagnosticLogger.log('ISS_INPUT_GUARD_BLOCKED', 'Evento de tecla bloqueado antes de atingir outro campo.');
       return !!(response && response.ok === true) && !(guard && guard.blocked());
     } catch (error) {
       diagnosticLogger.log('TRUSTED_KEY_FAIL', 'Falha ao executar tecla confiável via Edge/CDP.', { message: String(error && error.message || error), key: String(key || '') });
+      actionHtmlEnd('key',started,{ok:false,error:String(error?.message||error),cancelled:!!runningController?.signal.aborted});
+      if(runningController?.signal.aborted)throw api.makeAbortError();
       return false;
     } finally {
       if (guard) guard.release();
@@ -526,10 +824,12 @@
 
   async function sendTrustedText(text, expectedControl) {
     let guard = null;
+    const started=actionHtmlStart('text',expectedControl,{textLength:String(text??'').length});
     try {
+      assertRunInput();
       if (expectedControl) guard = markIssTrustedTarget(expectedControl, true);
       const response = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: 'pos-protheus-trusted-text', text: String(text == null ? '' : text), expectedTarget: guard && guard.expectedTarget }, (result) => {
+        sendRoutineMessage({ type: 'pos-protheus-trusted-text', text: String(text == null ? '' : text), expectedTarget: guard && guard.expectedTarget }, (result) => {
           const runtimeError = chrome.runtime && chrome.runtime.lastError;
           if (runtimeError) {
             resolve({ ok: false, error: runtimeError.message || 'Falha na digitação confiável.' });
@@ -539,10 +839,14 @@
         });
       });
       diagnosticLogger.log('TRUSTED_TEXT', 'Resultado da digitação confiável via Edge/CDP.', response);
+      actionHtmlEnd('text',started,{ok:response?.ok===true,error:response?.error||null,guardBlocked:!!guard?.blocked(),cancelled:!!runningController?.signal.aborted});
+      assertRunInput();
       if (guard && guard.blocked()) diagnosticLogger.log('ISS_INPUT_GUARD_BLOCKED', 'Evento de texto bloqueado antes de atingir outro campo.');
       return !!(response && response.ok === true) && !(guard && guard.blocked());
     } catch (error) {
       diagnosticLogger.log('TRUSTED_TEXT_FAIL', 'Falha ao executar digitação confiável via Edge/CDP.', { message: String(error && error.message || error) });
+      actionHtmlEnd('text',started,{ok:false,error:String(error?.message||error),cancelled:!!runningController?.signal.aborted});
+      if(runningController?.signal.aborted)throw api.makeAbortError();
       return false;
     } finally {
       if (guard) guard.release();
@@ -552,6 +856,7 @@
   async function startBackgroundProtection() {
     setDebugStatus('Ativando proteção de segundo plano do Edge...');
     const result = await sendBackgroundProtection('start');
+    assertRunInput();
     renderBackgroundProtection(result);
     diagnosticLogger.log('BACKGROUND', 'Resultado ao ativar proteção de segundo plano.', result);
     if (!result || result.ok !== true || result.active !== true) {
@@ -562,6 +867,7 @@
   }
 
   async function stopBackgroundProtection() {
+    if(emergencyStops.has(runningController)){const stopped=await waitEmergencyStop(runningController);if(stopped?.ok)return stopped.protection||{ok:true,active:false};}
     if (!backgroundProtectionActive) return { ok: true, active: false };
     const result = await sendBackgroundProtection('stop');
     diagnosticLogger.log('BACKGROUND', 'Resultado ao desativar proteção de segundo plano.', result);
@@ -598,6 +904,7 @@
     window,
     indexedDB: window.indexedDB,
     onStateChange: renderLoggerState,
+    beforeStop: async()=>{if(runningController?.signal.aborted)await waitEmergencyStop(runningController);},
     onCopyErrorLog: (fileName) => new Promise((resolve) => {
       try {
         chrome.runtime.sendMessage({type:'pos-protheus-copy-error-log',fileName},(result)=>{
@@ -1387,10 +1694,10 @@
     width: '340px',
     boxSizing: 'border-box',
     padding: '10px 12px 11px',
-    border: '1px solid #c6d0d7',
+    border: '1px solid var(--pos-ui-border-c6d0d7, #c6d0d7)',
     borderRadius: '9px',
-    background: 'rgba(255,255,255,.97)',
-    color: '#263238',
+    background: 'var(--pos-ui-surface-debug, rgba(255,255,255,.97))',
+    color: 'var(--pos-ui-text-263238, #263238)',
     boxShadow: '0 5px 18px rgba(0,0,0,.20)',
     fontFamily: 'Arial, sans-serif',
     fontSize: '12px',
@@ -1408,7 +1715,7 @@
 
   const debugTitle = document.createElement('div');
   debugTitle.textContent = 'Automação Protheus · ' + EXTENSION_VERSION;
-  Object.assign(debugTitle.style, { fontWeight: '700', color: '#0079b8' });
+  Object.assign(debugTitle.style, { fontWeight: '700', color: 'var(--pos-ui-text-0079b8, #0079b8)' });
 
   const debugCancel = document.createElement('button');
   debugCancel.id = DEBUG_CANCEL_ID;
@@ -1424,7 +1731,7 @@
     border: '0',
     borderRadius: '5px',
     background: 'transparent',
-    color: '#69767d',
+    color: 'var(--pos-ui-text-69767d, #69767d)',
     fontSize: '20px',
     lineHeight: '20px',
     cursor: 'default'
@@ -1438,16 +1745,16 @@
   const debugElapsed = document.createElement('div');
   debugElapsed.id = DEBUG_ELAPSED_ID;
   debugElapsed.textContent = 'Tempo nesta etapa: 00:00';
-  Object.assign(debugElapsed.style, { color: '#53616a' });
+  Object.assign(debugElapsed.style, { color: 'var(--pos-ui-text-53616a, #53616a)' });
 
   const debugUpdated = document.createElement('div');
   debugUpdated.id = DEBUG_UPDATED_ID;
   debugUpdated.textContent = 'Última atualização: ' + formatClock(new Date());
-  Object.assign(debugUpdated.style, { color: '#53616a' });
+  Object.assign(debugUpdated.style, { color: 'var(--pos-ui-text-53616a, #53616a)' });
 
   debugBackgroundStatus = document.createElement('div');
   debugBackgroundStatus.textContent = 'Segundo plano: proteção inativa';
-  Object.assign(debugBackgroundStatus.style, { color: '#53616a', marginTop: '3px', fontSize: '11px' });
+  Object.assign(debugBackgroundStatus.style, { color: 'var(--pos-ui-text-53616a, #53616a)', marginTop: '3px', fontSize: '11px' });
 
   const debugLogRow = document.createElement('div');
   Object.assign(debugLogRow.style, {
@@ -1457,14 +1764,14 @@
     gap: '8px',
     marginTop: '7px',
     paddingTop: '7px',
-    borderTop: '1px solid #e1e7eb'
+    borderTop: '1px solid var(--pos-ui-border-e1e7eb, #e1e7eb)'
   });
 
   debugLogStatus = document.createElement('div');
   debugLogStatus.id = DEBUG_LOG_STATUS_ID;
   debugLogStatus.textContent = 'Logs: verificando autorização...';
   debugLogStatus.title = diagnosticApi.EXPECTED_DIRECTORY;
-  Object.assign(debugLogStatus.style, { color: '#53616a', fontSize: '11px', minWidth: '0', flex: '1 1 auto', overflowWrap: 'anywhere' });
+  Object.assign(debugLogStatus.style, { color: 'var(--pos-ui-text-53616a, #53616a)', fontSize: '11px', minWidth: '0', flex: '1 1 auto', overflowWrap: 'anywhere' });
 
   debugLogAuthorize = document.createElement('button');
   debugLogAuthorize.id = DEBUG_LOG_AUTH_ID;
@@ -1474,10 +1781,10 @@
   Object.assign(debugLogAuthorize.style, {
     flex: '0 0 auto',
     padding: '4px 7px',
-    border: '1px solid #9eb5c3',
+    border: '1px solid var(--pos-ui-border-9eb5c3, #9eb5c3)',
     borderRadius: '5px',
-    background: '#f7fbfd',
-    color: '#00659a',
+    background: 'var(--pos-ui-bg-f7fbfd, #f7fbfd)',
+    color: 'var(--pos-ui-text-00659a, #00659a)',
     fontFamily: 'Arial, sans-serif',
     fontSize: '10px',
     cursor: 'pointer'
@@ -1487,11 +1794,11 @@
   debugLogRow.appendChild(debugLogAuthorize);
 
   const debugRecorderRow = document.createElement('div');
-  Object.assign(debugRecorderRow.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '8px', paddingTop: '7px', borderTop: '1px solid #e1e7eb' });
+  Object.assign(debugRecorderRow.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '8px', paddingTop: '7px', borderTop: '1px solid var(--pos-ui-border-e1e7eb, #e1e7eb)' });
 
   debugRecorderStatus = document.createElement('div');
   debugRecorderStatus.textContent = 'Gravador: inativo';
-  Object.assign(debugRecorderStatus.style, { color: '#53616a', fontSize: '11px', minWidth: '0', flex: '1 1 auto', overflowWrap: 'anywhere' });
+  Object.assign(debugRecorderStatus.style, { color: 'var(--pos-ui-text-53616a, #53616a)', fontSize: '11px', minWidth: '0', flex: '1 1 auto', overflowWrap: 'anywhere' });
 
   debugRecorderButton = document.createElement('button');
   debugRecorderButton.id = DEBUG_RECORDER_ID;
@@ -1499,8 +1806,8 @@
   debugRecorderButton.textContent = '● Gravar';
   debugRecorderButton.title = 'Grava ações, elementos HTML/Shadow DOM, mudanças, screenshots e comunicação do Protheus.';
   Object.assign(debugRecorderButton.style, {
-    flex: '0 0 auto', padding: '4px 8px', border: '1px solid #0079b8', borderRadius: '5px',
-    background: '#f7fbfd', color: '#0079b8', fontFamily: 'Arial, sans-serif', fontSize: '10px', cursor: 'pointer', fontWeight: '700'
+    flex: '0 0 auto', padding: '4px 8px', border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', borderRadius: '5px',
+    background: 'var(--pos-ui-bg-f7fbfd, #f7fbfd)', color: 'var(--pos-ui-text-0079b8, #0079b8)', fontFamily: 'Arial, sans-serif', fontSize: '10px', cursor: 'pointer', fontWeight: '700'
   });
   debugRecorderRow.appendChild(debugRecorderStatus);
   debugRecorderRow.appendChild(debugRecorderButton);
@@ -1514,7 +1821,7 @@
   debugPanel.appendChild(debugBackgroundStatus);
   debugPanel.appendChild(debugLogRow);
   debugPanel.appendChild(debugRecorderRow);
-  document.body.appendChild(debugPanel);
+  (debugPanel.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(debugPanel));
 
   function showDebugPanel() {
     debugPanel.classList.add('pos-ui-debug-visible');
@@ -1540,8 +1847,8 @@
   function setCancelEnabled(enabled) {
     debugCancel.disabled = false;
     debugCancel.style.cursor = 'pointer';
-    debugCancel.style.color = enabled ? '#a12622' : '#69767d';
-    debugCancel.style.background = enabled ? '#fff1f0' : 'transparent';
+    debugCancel.style.color = enabled ? 'var(--pos-ui-text-a12622, #a12622)' : 'var(--pos-ui-text-69767d, #69767d)';
+    debugCancel.style.background = enabled ? 'var(--pos-ui-bg-fff1f0, #fff1f0)' : 'transparent';
     debugCancel.title = enabled ? 'Cancelar rotina em execução' : 'Fechar painel de debug';
     debugCancel.setAttribute('aria-label', debugCancel.title);
   }
@@ -1549,7 +1856,7 @@
   setCancelEnabled(false);
 
   debugTimer = window.setInterval(() => {
-    debugElapsed.textContent = 'Tempo nesta etapa: ' + formatElapsed(Date.now() - debugStepStartedAt);
+    if(runningController&&!runningController.signal.aborted)debugElapsed.textContent = 'Tempo nesta etapa: ' + formatElapsed(Date.now() - debugStepStartedAt);
     if (generalRecorderActive) renderRecorderStatus();
   }, 1000);
 
@@ -1576,7 +1883,7 @@
       lineHeight: '1.35'
     });
 
-    document.body.appendChild(toast);
+    (toast.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(toast));
     window.setTimeout(() => toast.remove(), 6000);
   }
 
@@ -1585,7 +1892,6 @@
     if (activeController?.signal.aborted) return true;
     if (activeController && !activeController.signal.aborted) {
       runningAbortOrigin = origin === 'user-f11' ? 'user-f11' : origin==='user-shortcut'?'user-shortcut':'user-debug-x';
-      try { activeController.abort(); } catch (_) {}
       const byF11 = runningAbortOrigin === 'user-f11';
       setDebugStatus(byF11 ? 'EMERGÊNCIA F11 — cancelando rotina imediatamente...' : 'Cancelando rotina...');
       diagnosticLogger.log(
@@ -1593,6 +1899,8 @@
         byF11 ? 'F11 acionado; cancelamento imediato solicitado.' : runningAbortOrigin==='user-shortcut'?'Cancelamento solicitado pelo atalho alternativo.':'Cancelamento solicitado pelo X do painel de debug.',
         { origin: runningAbortOrigin, state: runtimeState() }
       );
+      requestWorkerStop(activeController);
+      try { activeController.abort(); } catch (_) {}
       setCancelEnabled(false);
       return true;
     }
@@ -1646,14 +1954,14 @@
   const setRecorderButtonInactive = () => {
     if (debugRecorderButton) {
       debugRecorderButton.textContent = '● Gravar';
-      debugRecorderButton.style.background = '#f7fbfd';
-      debugRecorderButton.style.color = '#0079b8';
-      debugRecorderButton.style.borderColor = '#0079b8';
+      debugRecorderButton.style.background = 'var(--pos-ui-bg-f7fbfd, #f7fbfd)';
+      debugRecorderButton.style.color = 'var(--pos-ui-text-0079b8, #0079b8)';
+      debugRecorderButton.style.borderColor = 'var(--pos-ui-border-0079b8, #0079b8)';
     }
     if (menuRecorderButton) {
       menuRecorderButton.textContent = '● Gravador Geral';
-      menuRecorderButton.style.color = '#00659a';
-      menuRecorderButton.style.background = '#f3f9fc';
+      menuRecorderButton.style.color = 'var(--pos-ui-text-00659a, #00659a)';
+      menuRecorderButton.style.background = 'var(--pos-ui-bg-f3f9fc, #f3f9fc)';
     }
     renderRecorderStatus();
   };
@@ -1661,14 +1969,14 @@
   const setRecorderButtonActive = () => {
     if (debugRecorderButton) {
       debugRecorderButton.textContent = '■ Parar e baixar';
-      debugRecorderButton.style.background = '#fff1f0';
-      debugRecorderButton.style.color = '#a12622';
-      debugRecorderButton.style.borderColor = '#d87a72';
+      debugRecorderButton.style.background = 'var(--pos-ui-bg-fff1f0, #fff1f0)';
+      debugRecorderButton.style.color = 'var(--pos-ui-text-a12622, #a12622)';
+      debugRecorderButton.style.borderColor = 'var(--pos-ui-border-d87a72, #d87a72)';
     }
     if (menuRecorderButton) {
       menuRecorderButton.textContent = '■ Gravando — abrir Debug';
-      menuRecorderButton.style.color = '#a12622';
-      menuRecorderButton.style.background = '#fff1f0';
+      menuRecorderButton.style.color = 'var(--pos-ui-text-a12622, #a12622)';
+      menuRecorderButton.style.background = 'var(--pos-ui-bg-fff1f0, #fff1f0)';
     }
     renderRecorderStatus();
   };
@@ -1710,6 +2018,7 @@
     if (!event || event.isTrusted !== true || !diagnosticLogger.isActive()) return;
     diagnosticLogger.log('BROWSER_CLICK', 'Clique observado no Protheus (pode ser manual ou enviado via CDP).', {
       target: diagnosticApi.describeEventTarget(event),
+      event:{x:event.clientX,y:event.clientY,button:event.button,detail:event.detail,defaultPrevented:event.defaultPrevented,timeStamp:event.timeStamp},
       state: runtimeState()
     });
   };
@@ -1815,8 +2124,8 @@
     bottom: '70px',
     zIndex: '2147483646',
     width: '240px',
-    background: '#ffffff',
-    border: '1px solid #d4dbe0',
+    background: 'var(--pos-ui-bg-ffffff, #ffffff)',
+    border: '1px solid var(--pos-ui-border-d4dbe0, #d4dbe0)',
     borderRadius: '10px',
     boxShadow: '0 8px 26px rgba(0,0,0,.24)',
     overflow: 'hidden',
@@ -1858,7 +2167,7 @@
         fontFamily: 'Arial, sans-serif',
         fontSize: '16px',
         fontWeight: '700',
-        color: '#17313f',
+        color: 'var(--pos-ui-text-17313f, #17313f)',
         marginBottom: '5px'
       });
 
@@ -1867,7 +2176,7 @@
       Object.assign(subtitle.style, {
         fontFamily: 'Arial, sans-serif',
         fontSize: '12px',
-        color: '#667782',
+        color: 'var(--pos-ui-text-667782, #667782)',
         marginBottom: '15px'
       });
 
@@ -1881,20 +2190,20 @@
           alignItems: 'center',
           gap: '10px',
           padding: '12px',
-          border: '1px solid #d8e1e6',
+          border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',
           borderRadius: '10px',
-          background: '#f8fbfd',
+          background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)',
           cursor: 'pointer',
           fontFamily: 'Arial, sans-serif',
           fontSize: '13px',
-          color: '#203844',
+          color: 'var(--pos-ui-text-203844, #203844)',
           userSelect: 'none'
         });
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.style.width = '17px';
         checkbox.style.height = '17px';
-        checkbox.style.accentColor = '#0079b8';
+        checkbox.style.accentColor = 'var(--pos-ui-accent-0079b8, #0079b8)';
         const optionText = document.createElement('span');
         optionText.textContent = text;
         option.appendChild(checkbox);
@@ -1925,10 +2234,10 @@
           minWidth: '86px',
           height: '36px',
           padding: '0 14px',
-          border: primary ? '1px solid #0079b8' : '1px solid #cbd6dc',
+          border: primary ? '1px solid var(--pos-ui-border-0079b8, #0079b8)' : '1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)',
           borderRadius: '8px',
-          background: primary ? '#0079b8' : '#ffffff',
-          color: primary ? '#ffffff' : '#304650',
+          background: primary ? '#0079b8' : 'var(--pos-ui-bg-ffffff, #ffffff)',
+          color: primary ? '#ffffff' : 'var(--pos-ui-text-304650, #304650)',
           fontFamily: 'Arial, sans-serif',
           fontSize: '12px',
           fontWeight: primary ? '700' : '600',
@@ -1951,7 +2260,7 @@
       card.appendChild(optionsWrap);
       card.appendChild(actions);
       backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
+      (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
 
       const finish = (value) => {
         if (!backdrop.isConnected) return;
@@ -2160,47 +2469,19 @@
     });
   }
 
-  async function showSoomarRunOptions(titleText) {
-    const initialDelayMs = await loadSoomarStepDelayPreference();
-    return new Promise((resolve) => {
-      const existing = document.getElementById('positiva-soomar-run-options');
-      if (existing) existing.remove();
-
-      const backdrop = document.createElement('div');
-      backdrop.id = 'positiva-soomar-run-options';
-      Object.assign(backdrop.style, {
-        position: 'fixed', inset: '0', zIndex: '2147483647',
-        background: 'rgba(15, 27, 34, .48)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '24px', boxSizing: 'border-box'
-      });
-
-      const card = document.createElement('div');
-      Object.assign(card.style, {
-        width: 'min(430px, 92vw)', background: '#fff', borderRadius: '12px',
-        boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
-        fontFamily: 'Arial, sans-serif'
-      });
-
-      const title = document.createElement('div');
-      title.textContent = String(titleText || 'Soomar – Despesas');
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847', marginBottom: '6px' });
-
-      const subtitle = document.createElement('div');
-      subtitle.textContent = 'Escolha as opções desta execução.';
-      Object.assign(subtitle.style, { fontSize: '12px', color: '#526b76', marginBottom: '14px' });
-
+  function renderLegacyReimbursementOptions(container, state, initialDelayMs, onDelay) {
       const option = document.createElement('label');
       Object.assign(option.style, {
         display: 'flex', alignItems: 'center', gap: '10px', padding: '12px',
-        border: '1px solid #d8e1e6', borderRadius: '10px', background: '#f8fbfd',
-        cursor: 'pointer', fontSize: '13px', color: '#203844', userSelect: 'none'
+        border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '10px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)',
+        cursor: 'pointer', fontSize: '13px', color: 'var(--pos-ui-text-203844, #203844)', userSelect: 'none'
       });
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
-      checkbox.checked = false;
+      checkbox.checked = state.showDataValidator === true;
       checkbox.style.width = '17px';
       checkbox.style.height = '17px';
-      checkbox.style.accentColor = '#0079b8';
+      checkbox.style.accentColor = 'var(--pos-ui-accent-0079b8, #0079b8)';
       const optionText = document.createElement('span');
       optionText.textContent = 'Mostrar validador de dados';
       option.appendChild(checkbox);
@@ -2209,15 +2490,15 @@
       const approvalOption = document.createElement('label');
       Object.assign(approvalOption.style, {
         display: 'flex', alignItems: 'center', gap: '10px', padding: '12px',
-        marginTop: '10px', border: '1px solid #d8e1e6', borderRadius: '10px', background: '#f8fbfd',
-        cursor: 'pointer', fontSize: '13px', color: '#203844', userSelect: 'none'
+        marginTop: '10px', border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '10px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)',
+        cursor: 'pointer', fontSize: '13px', color: 'var(--pos-ui-text-203844, #203844)', userSelect: 'none'
       });
       const approvalCheckbox = document.createElement('input');
       approvalCheckbox.type = 'checkbox';
-      approvalCheckbox.checked = false;
+      approvalCheckbox.checked = state.startAtApproval === true;
       approvalCheckbox.style.width = '17px';
       approvalCheckbox.style.height = '17px';
-      approvalCheckbox.style.accentColor = '#0079b8';
+      approvalCheckbox.style.accentColor = 'var(--pos-ui-accent-0079b8, #0079b8)';
       const approvalOptionText = document.createElement('span');
       approvalOptionText.textContent = 'Iniciar na etapa de aprovação';
       approvalOption.appendChild(approvalCheckbox);
@@ -2225,17 +2506,17 @@
 
       const delayBox = document.createElement('div');
       Object.assign(delayBox.style, {
-        marginTop: '12px', padding: '12px', border: '1px solid #d8e1e6', borderRadius: '10px',
-        background: '#f8fbfd'
+        marginTop: '12px', padding: '12px', border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '10px',
+        background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)'
       });
       const delayHeader = document.createElement('div');
       Object.assign(delayHeader.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '9px' });
       const delayLabel = document.createElement('span');
       delayLabel.textContent = 'Delay entre ações';
-      Object.assign(delayLabel.style, { fontSize: '13px', color: '#203844', fontWeight: '700' });
+      Object.assign(delayLabel.style, { fontSize: '13px', color: 'var(--pos-ui-text-203844, #203844)', fontWeight: '700' });
       const delayValue = document.createElement('span');
       delayValue.textContent = initialDelayMs >= 1000 ? '1 s' : (initialDelayMs + ' ms');
-      Object.assign(delayValue.style, { fontSize: '12px', color: '#0079b8', fontWeight: '700', minWidth: '58px', textAlign: 'right' });
+      Object.assign(delayValue.style, { fontSize: '12px', color: 'var(--pos-ui-text-0079b8, #0079b8)', fontWeight: '700', minWidth: '58px', textAlign: 'right' });
       delayHeader.appendChild(delayLabel);
       delayHeader.appendChild(delayValue);
 
@@ -2246,11 +2527,11 @@
       slider.step = '100';
       slider.value = String(initialDelayMs);
       slider.style.width = '100%';
-      slider.style.accentColor = '#0079b8';
+      slider.style.accentColor = 'var(--pos-ui-accent-0079b8, #0079b8)';
       slider.setAttribute('aria-label', 'Delay entre ações');
 
       const delayScale = document.createElement('div');
-      Object.assign(delayScale.style, { display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px', color: '#71838c' });
+      Object.assign(delayScale.style, { display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px', color: 'var(--pos-ui-text-71838c, #71838c)' });
       const fast = document.createElement('span');
       fast.textContent = '100 ms';
       const slow = document.createElement('span');
@@ -2263,45 +2544,328 @@
       slider.addEventListener('input', () => {
         const value = Math.max(100, Math.min(1000, Number(slider.value) || 200));
         delayValue.textContent = value >= 1000 ? '1 s' : (value + ' ms');
+        onDelay(value);
       });
 
-      const actions = document.createElement('div');
-      Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' });
-      const cancel = document.createElement('button');
-      cancel.type = 'button';
-      cancel.textContent = 'Cancelar';
-      const start = document.createElement('button');
-      start.type = 'button';
-      start.textContent = 'Iniciar';
-      for (const button of [cancel, start]) {
-        Object.assign(button.style, {
-          minWidth: '86px', height: '36px', padding: '0 14px', borderRadius: '8px',
-          fontFamily: 'Arial, sans-serif', fontSize: '12px', fontWeight: '700', cursor: 'pointer'
-        });
-      }
-      Object.assign(cancel.style, { border: '1px solid #cbd6dc', background: '#fff', color: '#304650' });
-      Object.assign(start.style, { border: '1px solid #0079b8', background: '#0079b8', color: '#fff' });
-      actions.appendChild(cancel);
-      actions.appendChild(start);
+      checkbox.addEventListener('change',()=>{state.showDataValidator=checkbox.checked;});
+      approvalCheckbox.addEventListener('change',()=>{state.startAtApproval=approvalCheckbox.checked;});
+      container.append(option,approvalOption,delayBox);
+  }
 
-      card.appendChild(title);
-      card.appendChild(subtitle);
-      card.appendChild(option);
-      card.appendChild(approvalOption);
-      card.appendChild(delayBox);
-      card.appendChild(actions);
-      backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
-
-      const finish = (value) => {
-        if (backdrop.isConnected) backdrop.remove();
-        resolve(value);
-      };
-      cancel.addEventListener('click', () => finish(null));
-      start.addEventListener('click', async () => { const selectedDelayMs = Math.max(100, Math.min(1000, Number(slider.value) || 200)); await saveSoomarStepDelayPreference(selectedDelayMs); finish({ showDataValidator: checkbox.checked === true, startAtApproval: approvalCheckbox.checked === true, stepDelayMs: selectedDelayMs }); });
-      backdrop.addEventListener('click', (event) => { if (event.target === backdrop) finish(null); });
-      try { start.focus(); } catch (_) {}
+  // Reembolso manual COR: cadastro, conferência e gravação autorizada.
+  let reimbursementUiOpen = false;
+  const reimbursementStorageKey = (environment, kind) => 'manualReimbursementV1.'+environment+'.'+kind;
+  function reimbursementRead(key) {
+    return new Promise((resolve,reject)=>{
+      try { chrome.storage.local.get([key], data=>{
+        const error=chrome.runtime.lastError;
+        if(error) reject(Error(error.message)); else resolve(data?.[key]);
+      }); } catch(error) { reject(error); }
     });
+  }
+  function reimbursementWrite(key,value) {
+    return new Promise((resolve,reject)=>{
+      try { chrome.storage.local.set({[key]:value},()=>{
+        const error=chrome.runtime.lastError;
+        if(error) reject(Error(error.message)); else resolve();
+      }); } catch(error) { reject(error); }
+    });
+  }
+  function reimbursementText(text,style={}) {
+    const element=document.createElement('div');element.textContent=text;Object.assign(element.style,style);return element;
+  }
+  function reimbursementField(container,label,control) {
+    const wrapper=document.createElement('label');Object.assign(wrapper.style,{display:'block',fontSize:'12px',fontWeight:'700',marginBottom:'10px',minWidth:'0'});
+    wrapper.append(reimbursementText(label,{marginBottom:'5px'}),control);container.append(wrapper);
+    Object.assign(control.style,{width:'100%',minWidth:'0',boxSizing:'border-box',padding:'9px',border:'1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)',borderRadius:'7px',fontFamily:'Arial,sans-serif',fontSize:'13px',color:'var(--pos-ui-text-203844, #203844)',background:'var(--pos-ui-bg-fff, #fff)'});
+    control.setAttribute('aria-label',label);return control;
+  }
+  function reimbursementInput(placeholder='',maxLength) {
+    const input=document.createElement('input');input.type='text';input.placeholder=placeholder;if(maxLength)input.maxLength=maxLength;return input;
+  }
+  function reimbursementActions(container,buttons) {
+    const actions=document.createElement('div');Object.assign(actions.style,{display:'flex',justifyContent:'flex-end',flexWrap:'wrap',gap:'8px',marginTop:'14px'});
+    actions.append(...buttons);container.append(actions);return actions;
+  }
+  function reimbursementError(container) {
+    const error=reimbursementText('',{color:'var(--pos-ui-text-a12622, #a12622)',fontSize:'12px',minHeight:'16px',marginTop:'8px'});error.setAttribute('role','status');container.append(error);return error;
+  }
+  async function showManualReimbursementRoutine(item,routine) {
+    if(reimbursementUiOpen||runningController||generalRecorderActive||document.getElementById(RUN_OPTIONS_ID)||!['corretora','administradora'].includes(protheusEnvironment)||!invoiceEnvironmentConfirmed())return;
+    reimbursementUiOpen=true;closeMenu();
+    const env=protheusEnvironment, company=env==='administradora'?'Administradora':'Corretora', shortCompany=env==='administradora'?'ADM':'COR', key=reimbursementStorageKey(env,'collaborators'), delayKey=reimbursementStorageKey(env,'stepDelayMs');
+    let modal=null;
+    try {
+      let collaborators=[],expenseTypes=[],storedDelay,rosterError='';
+      const typesKey='manualReimbursementV1.shared.expenseTypes';
+      try {const saved=await reimbursementRead(key);collaborators=saved===undefined?api.getReimbursementDefaultCollaborators(env):api.normalizeReimbursementCollaborators(saved);storedDelay=await reimbursementRead(delayKey);const savedTypes=await reimbursementRead(typesKey);expenseTypes=savedTypes===undefined?api.getReimbursementDefaultExpenseTypes():api.normalizeReimbursementExpenseTypes(savedTypes);}
+      catch(error){rosterError=String(error.message||error);}
+      let legacyDelay=await loadSoomarStepDelayPreference();
+      if(runningController||generalRecorderActive||document.getElementById(RUN_OPTIONS_ID)||!invoiceEnvironmentConfirmed())return;
+      modal=invoiceModal('Reembolso','Configuração da rotina');
+      const {backdrop,card,subtitle}=modal;
+      Object.assign(card.style,{width:'min(690px,94vw)',maxHeight:'88vh',overflowY:'auto'});
+      const title=card.firstElementChild;
+      const body=document.createElement('div');card.append(body);
+      let closed=false,busy=false,resolveClosed;
+      const finished=new Promise(resolve=>{resolveClosed=resolve;});
+      const close=(choice=null)=>{if(closed||busy)return;closed=true;backdrop.remove();resolveClosed(choice);};
+      const changePage=(heading,sub)=>{if(closed)return;title.textContent=heading;card.setAttribute('aria-label',heading);subtitle.textContent=sub;body.replaceChildren();card.scrollTop=0;};
+      let delay=api.normalizeSoomarStepDelayMs(storedDelay??200);
+      const blankExpense=()=>({dateText:'',typeCode:'',description:'',value:'',receiptNumber:'',observation:''});
+      const blankDraft=()=>({collaboratorCode:'',rows:[blankExpense()],attachments:[]});
+      const drafts=[blankDraft()];let activeDraft=0,draft=drafts[0];
+      const tabBar=document.createElement('div');tabBar.setAttribute('role','tablist');tabBar.setAttribute('aria-label','Reembolsos do lote');Object.assign(tabBar.style,{display:'none',gap:'4px',alignItems:'flex-end',overflowX:'auto',padding:'0 12px',boxSizing:'border-box',maxWidth:'96vw'});
+      const shell=document.createElement('div');Object.assign(shell.style,{maxWidth:'96vw',display:'flex',flexDirection:'column'});backdrop.append(shell);shell.append(tabBar,card);
+      const pickAttachments=()=>new Promise((resolve,reject)=>{try{chrome.runtime.sendMessage({type:'pos-protheus-reimbursement-pick',environment:env},result=>{const error=chrome.runtime.lastError;if(error||!result?.ok)reject(Error(error?.message||result?.error||'Seletor indisponível.'));else resolve(result);});}catch(e){reject(e);}}); 
+      let activeTab='manual',ignoreAttachments=false;
+      const legacyStates={jorge:{showDataValidator:false,startAtApproval:false},soomar:{showDataValidator:false,startAtApproval:false}};
+      const banner=()=>body.append(reimbursementText((ignoreAttachments?'Anexos ignorados. A rotina grava todos os reembolsos e prepara a aprovação.':'A rotina grava, abre os Anexos para envio manual e aguarda Continuar. Ao final, prepara a aprovação.'),{padding:'9px 11px',borderRadius:'7px',background:'var(--pos-ui-bg-eef6fb, #eef6fb)',fontSize:'12px',marginBottom:'14px'}));
+      const showSetup=()=>{
+        tabBar.style.display='none';card.style.maxHeight='88vh';
+        changePage('Reembolso','Escolha a rotina e as opções desta execução.');
+        card.style.width='min(790px,94vw)';
+        const layout=document.createElement('div');Object.assign(layout.style,{display:'grid',gridTemplateColumns:'155px minmax(0,1fr)',gap:'16px'});body.append(layout);
+        const tabs=document.createElement('div');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Rotinas de reembolso');tabs.setAttribute('aria-orientation','vertical');Object.assign(tabs.style,{display:'flex',flexDirection:'column',gap:'6px',borderRight:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',paddingRight:'10px'});layout.append(tabs);
+        const settings=document.createElement('div');settings.id='positiva-reimbursement-tabpanel';settings.setAttribute('role','tabpanel');settings.setAttribute('aria-labelledby','positiva-reimbursement-tab-'+activeTab);layout.append(settings);
+        const tabDefs=env==='corretora'?[['manual','Reembolso'],['jorge','Plano Jorge Geraldo'],['soomar','Soomar']]:[['manual','Reembolso']];
+        for(const [id,label] of tabDefs){const tab=invoiceButton(label,activeTab===id);tab.id='positiva-reimbursement-tab-'+id;tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(activeTab===id));tab.setAttribute('aria-controls',settings.id);Object.assign(tab.style,{height:'auto',minHeight:'36px',padding:'9px',textAlign:'left',whiteSpace:'normal'});tab.addEventListener('click',()=>{if(!busy){activeTab=id;showSetup();}});tabs.append(tab);}
+        if(activeTab!=='manual'){
+          const tab=activeTab,state=legacyStates[tab];
+          renderLegacyReimbursementOptions(settings,state,legacyDelay,value=>{legacyDelay=value;});
+          const error=reimbursementError(settings),cancel=invoiceButton('Cancelar',false),start=invoiceButton('Iniciar',true);
+          cancel.addEventListener('click',()=>close());start.addEventListener('click',async()=>{
+            if(busy||closed||runningController||generalRecorderActive||!invoiceEnvironmentConfirmed())return;
+            busy=true;start.disabled=true;cancel.disabled=true;
+            try {const ok=await saveSoomarStepDelayPreference(legacyDelay);if(!ok)throw Error('Não foi possível salvar o delay.');
+              if(!backdrop.isConnected||runningController||generalRecorderActive||!invoiceEnvironmentConfirmed()){busy=false;close();return;}
+              busy=false;close({tab,options:{...state,stepDelayMs:legacyDelay}});
+            }catch(e){error.textContent=String(e.message||e);}
+            finally{busy=false;start.disabled=false;cancel.disabled=false;}
+          });reimbursementActions(settings,[cancel,start]);return;
+        }
+        settings.append(reimbursementText((ignoreAttachments?'Anexos ignorados. A rotina grava todos os reembolsos e prepara a aprovação.':'A rotina grava, abre os Anexos para envio manual e aguarda Continuar. Ao final, prepara a aprovação.'),{padding:'9px 11px',borderRadius:'7px',background:'var(--pos-ui-bg-eef6fb, #eef6fb)',fontSize:'12px',marginBottom:'14px'}));
+        const delayBox=document.createElement('div');Object.assign(delayBox.style,{padding:'12px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'10px',background:'var(--pos-ui-bg-f8fbfd, #f8fbfd)',marginBottom:'12px'});
+        const heading=document.createElement('div');Object.assign(heading.style,{display:'flex',justifyContent:'space-between',fontSize:'13px',fontWeight:'700'});
+        const delayValue=reimbursementText(delay>=1000?'1 s':delay+' ms',{color:'var(--pos-ui-text-0079b8, #0079b8)'});
+        heading.append(reimbursementText('Delay entre ações'),delayValue);
+        const slider=document.createElement('input');slider.type='range';slider.min='100';slider.max='1000';slider.step='100';slider.value=String(delay);slider.setAttribute('aria-label','Delay entre ações');Object.assign(slider.style,{width:'100%',accentColor:'var(--pos-ui-accent-0079b8, #0079b8)'});
+        const scale=document.createElement('div');Object.assign(scale.style,{display:'flex',justifyContent:'space-between',fontSize:'10px',color:'var(--pos-ui-text-71838c, #71838c)'});scale.append(reimbursementText('100 ms'),reimbursementText('1 s'));
+        slider.addEventListener('input',()=>{delay=api.normalizeSoomarStepDelayMs(slider.value);delayValue.textContent=delay>=1000?'1 s':delay+' ms';});delayBox.append(heading,slider,scale);settings.append(delayBox);
+        const skipLabel=document.createElement('label');skipLabel.style.cssText='display:flex;gap:8px;align-items:center;margin:12px 0;font-size:13px;font-weight:700';const skip=document.createElement('input');skip.type='checkbox';skip.checked=ignoreAttachments;skip.setAttribute('aria-label','Ignorar anexos');skip.onchange=()=>{ignoreAttachments=skip.checked;if(ignoreAttachments)for(const d of drafts)d.attachments=[];};skipLabel.append(skip,document.createTextNode('Ignorar anexos'));settings.append(skipLabel);
+        const listButton=invoiceButton('Lista de colaboradores',false);listButton.addEventListener('click',()=>{if(!busy)showRoster();});
+        const listLine=document.createElement('div');Object.assign(listLine.style,{display:'flex',alignItems:'center',gap:'10px',flexWrap:'wrap'});listLine.append(listButton,reimbursementText(collaborators.length+' cadastrado(s) na '+shortCompany,{fontSize:'12px',color:'var(--pos-ui-text-526b76, #526b76)'}));settings.append(listLine);
+        const typeButton=invoiceButton('Lista de tipos de despesa',false);typeButton.onclick=()=>{if(!busy)showRoster(true);};const typeLine=document.createElement('div');Object.assign(typeLine.style,{display:'flex',gap:'10px',alignItems:'center',flexWrap:'wrap',marginTop:'8px'});typeLine.append(typeButton,reimbursementText(expenseTypes.length+' tipo(s) · ADM e COR',{fontSize:'12px',color:'var(--pos-ui-text-526b76, #526b76)'}));settings.append(typeLine);
+        const error=reimbursementError(settings),cancel=invoiceButton('Cancelar',false),start=invoiceButton('Iniciar',true);
+        if(rosterError){error.textContent='Não foi possível carregar a lista: '+rosterError;listButton.disabled=true;typeButton.disabled=true;start.disabled=true;}
+        cancel.addEventListener('click',()=>close());start.addEventListener('click',async()=>{
+          if(busy||closed)return;
+          if(!collaborators.length||!expenseTypes.length){error.textContent='Cadastre ao menos um colaborador e um tipo de despesa.';return;}
+          busy=true;start.disabled=true;listButton.disabled=true;cancel.disabled=true;
+          try {await reimbursementWrite(delayKey,delay);if(!backdrop.isConnected||!invoiceEnvironmentConfirmed()){closed=true;backdrop.remove();resolveClosed();return;}showForm();}
+          catch(e){error.textContent='Não foi possível salvar a configuração: '+String(e.message||e);}
+          finally{busy=false;start.disabled=false;listButton.disabled=false;cancel.disabled=false;}
+        });reimbursementActions(settings,[cancel,start]);
+      };
+      const showRoster=(isTypes=false)=>{
+        const width=isTypes?3:6,entity=isTypes?'tipo de despesa':'colaborador';
+        // Subjanela real: fica sobre a configuração, mantendo o slider e o formulário originais.
+        const sub=invoiceModal(isTypes?'Lista de tipos de despesa':'Lista de colaboradores',isTypes?'Cadastro compartilhado entre ADM e COR.':'Cadastro local exclusivo da '+company+'.');
+        sub.backdrop.id=RUN_OPTIONS_ID+'-reimbursement-roster';
+        backdrop.append(sub.backdrop);card.hidden=true;
+        const rosterCard=sub.card;Object.assign(rosterCard.style,{width:'min(650px,94vw)',maxHeight:'88vh',overflowY:'auto'});
+        let working=(isTypes?expenseTypes:collaborators).map(r=>({...r})),saving=false;
+        const search=reimbursementField(rosterCard,isTypes?'Pesquisar por código ou descrição':'Pesquisar por código ou nome',reimbursementInput('Pesquisar...'));
+        const scroll=document.createElement('div');Object.assign(scroll.style,{maxHeight:'255px',overflowY:'auto',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px',marginBottom:'12px'});rosterCard.append(scroll);
+        const status=reimbursementText('',{fontSize:'12px',color:'var(--pos-ui-text-526b76, #526b76)',marginBottom:'10px'});rosterCard.append(status);
+        rosterCard.append(reimbursementText('Adicionar '+entity,{fontSize:'14px',fontWeight:'700',margin:'12px 0 9px'}));
+        const fields=document.createElement('div');Object.assign(fields.style,{display:'grid',gridTemplateColumns:'minmax(95px,1fr) minmax(0,3fr)',gap:'10px'});rosterCard.append(fields);
+        const code=reimbursementField(fields,'Número',reimbursementInput(isTypes?'054':'000031',width));code.inputMode='numeric';
+        const name=reimbursementField(fields,isTypes?'Descrição':'Nome',reimbursementInput(isTypes?'Descrição do tipo':'Nome do colaborador'));
+        const add=invoiceButton('Adicionar',true);rosterCard.append(add);
+        const error=reimbursementError(rosterCard),cancel=invoiceButton('Voltar sem salvar',false),save=invoiceButton('Salvar lista',true);
+        const render=()=>{
+          scroll.replaceChildren();const query=search.value.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+          const shown=working.filter(r=>(r.code+' '+r.name).toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(query));
+          for(const r of shown){const line=document.createElement('div');Object.assign(line.style,{display:'grid',gridTemplateColumns:'68px minmax(0,1fr) auto',alignItems:'center',gap:'8px',padding:'7px 9px',borderBottom:'1px solid var(--pos-ui-border-e6edf0, #e6edf0)',fontSize:'12px'});
+            const remove=invoiceButton('Excluir',false);remove.style.minWidth='62px';remove.style.height='28px';remove.style.padding='0 8px';remove.setAttribute('aria-label','Excluir '+r.code+' — '+r.name);remove.addEventListener('click',()=>{if(saving)return;working=working.filter(x=>x.code!==r.code);error.textContent='';render();});
+            line.append(reimbursementText(r.code,{fontWeight:'700'}),reimbursementText(r.name,{overflowWrap:'anywhere'}),remove);scroll.append(line);}
+          if(!shown.length)scroll.append(reimbursementText('Nenhum '+entity+' encontrado.',{padding:'12px',fontSize:'12px'}));status.textContent=shown.length+' de '+working.length+(isTypes?' tipo(s).':' colaborador(es).');
+        };
+        const back=()=>{sub.backdrop.remove();card.hidden=false;showSetup();};
+        search.addEventListener('input',render);add.addEventListener('click',()=>{if(saving)return;const n=code.value.trim(),label=name.value.trim();
+          if(!/^\d+$/.test(n)||n.length>width||!label){error.textContent='Informe um número de até '+width+' dígitos e '+(isTypes?'uma descrição.':'um nome.');return;}
+          const padded=n.padStart(width,'0');if(working.some(r=>r.code===padded)){error.textContent='Este código já está cadastrado.';return;}
+          working.push({code:padded,name:label});working.sort((a,b)=>a.code.localeCompare(b.code));code.value='';name.value='';search.value='';error.textContent='';render();});
+        cancel.addEventListener('click',()=>{if(!saving)back();});
+        save.addEventListener('click',async()=>{if(saving)return;saving=true;save.disabled=true;cancel.disabled=true;add.disabled=true;try{
+          const valid=isTypes?api.normalizeReimbursementExpenseTypes(working):api.normalizeReimbursementCollaborators(working);await reimbursementWrite(isTypes?typesKey:key,valid);if(isTypes)expenseTypes=valid;else{collaborators=valid;for(const d of drafts)if(d.collaboratorCode&&!valid.some(r=>r.code===d.collaboratorCode))d.collaboratorCode='';}
+          if(backdrop.isConnected)back();
+        }catch(e){error.textContent='Falha ao salvar lista: '+String(e.message||e);}finally{saving=false;save.disabled=false;cancel.disabled=false;add.disabled=false;}});
+        reimbursementActions(rosterCard,[cancel,save]);render();search.focus();
+      };
+      const showForm=()=>{
+        draft=drafts[activeDraft];changePage('Reembolso — despesas','Selecione um colaborador e informe uma ou mais despesas.');card.style.width='min(1250px,96vw)';card.style.maxHeight='84vh';banner();
+        tabBar.replaceChildren();tabBar.style.display='flex';
+        drafts.forEach((d,index)=>{const tab=invoiceButton('Reembolso '+(index+1),false);tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(index===activeDraft));Object.assign(tab.style,{flexShrink:'0',height:'30px',minWidth:'0',borderRadius:'9px 9px 0 0',background:index===activeDraft?'var(--pos-ui-bg-fff, #fff)':'var(--pos-ui-bg-dce7ec, #dce7ec)',borderBottom:index===activeDraft?'1px solid var(--pos-ui-border-fff, #fff)':'1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)'});tab.onclick=()=>{if(!busy){activeDraft=index;showForm();}};tabBar.append(tab);});
+        const plus=invoiceButton('+',false);plus.setAttribute('aria-label','Adicionar reembolso');Object.assign(plus.style,{minWidth:'28px',width:'28px',height:'26px',padding:'0',borderRadius:'8px 8px 0 0',flexShrink:'0'});plus.onclick=()=>{if(!busy){drafts.push(blankDraft());activeDraft=drafts.length-1;showForm();}};tabBar.append(plus);
+        if(drafts.length>1){const removeTab=invoiceButton('Excluir reembolso',false);Object.assign(removeTab.style,{height:'26px',flexShrink:'0',minWidth:'0',padding:'0 8px',borderRadius:'8px 8px 0 0'});removeTab.onclick=()=>{if(!busy&&window.confirm('Excluir o reembolso '+(activeDraft+1)+' e suas despesas e comprovantes?')){drafts.splice(activeDraft,1);activeDraft=Math.min(activeDraft,drafts.length-1);showForm();}};tabBar.append(removeTab);}
+        const typeMap=new Map(expenseTypes.map(r=>[r.code,r.name]));
+        const typeList=document.createElement('datalist');typeList.id='positiva-reimbursement-types';for(const r of expenseTypes){const option=document.createElement('option');option.value=r.code;option.label=r.name;typeList.append(option);}body.append(typeList);
+        const selected=document.createElement('select');const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Selecione um colaborador';placeholder.disabled=true;selected.append(placeholder);
+        for(const row of collaborators){const option=document.createElement('option');option.value=row.code;option.textContent=row.code+' — '+row.name;selected.append(option);}
+        reimbursementField(body,'Colaborador',selected);selected.value=draft.collaboratorCode||'';selected.addEventListener('change',()=>{draft.collaboratorCode=selected.value;});
+        const scroll=document.createElement('div');Object.assign(scroll.style,{overflowX:'auto',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px'});body.append(scroll);
+        const table=document.createElement('table');Object.assign(table.style,{width:'100%',minWidth:'990px',tableLayout:'fixed',borderCollapse:'collapse',fontSize:'12px'});scroll.append(table);
+        const widths=['34px','116px','100px','18%','116px','112px','auto','78px'];
+        const colgroup=document.createElement('colgroup');for(const width of widths){const col=document.createElement('col');col.style.width=width;colgroup.append(col);}table.append(colgroup);
+        const head=document.createElement('thead'),hr=document.createElement('tr');head.append(hr);table.append(head);
+        for(const label of ['Item','Data Despesa','Tipo Despesa','Descrição','Vlr. Despesa (R$)','Num. Recibo','Observação','']){const th=document.createElement('th');th.scope='col';th.textContent=label;Object.assign(th.style,{textAlign:'left',padding:'8px 5px',background:'var(--pos-ui-bg-eef6fb, #eef6fb)',fontSize:'11px',color:'var(--pos-ui-text-173847, #173847)'});hr.append(th);}
+        const tbody=document.createElement('tbody');table.append(tbody);
+        const controlsLine=document.createElement('div');Object.assign(controlsLine.style,{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',marginTop:'10px'});body.append(controlsLine);
+        const add=invoiceButton('+ Adicionar despesa',false),total=reimbursementText('',{fontWeight:'700',fontSize:'13px',color:'var(--pos-ui-text-173847, #173847)'});controlsLine.append(add,total);
+        const clearFormError=()=>{const el=body.querySelector('[role="status"]');if(el)el.textContent='';};
+        const refreshTotal=()=>{const cents=draft.rows.reduce((sum,row)=>sum+(api.parseManualReimbursementMoney(row.value)||0),0);total.textContent=draft.rows.length+' despesa(s) · Total: '+(Number.isSafeInteger(cents)?formatSoomarMoney(cents):'Valor inválido');};
+        const renderRows=()=>{
+          tbody.replaceChildren();
+          draft.rows.forEach((row,i)=>{
+            const tr=document.createElement('tr');tbody.append(tr);
+            const cell=()=>{const td=document.createElement('td');Object.assign(td.style,{padding:'5px',verticalAlign:'top',borderBottom:'1px solid var(--pos-ui-border-e6edf0, #e6edf0)'});tr.append(td);return td;};cell().textContent=String(i+1);
+            const controls={dateText:reimbursementInput('DD/MM/AAAA',10),typeCode:reimbursementInput('053',3),description:reimbursementInput('Descrição'),value:reimbursementInput('0,00'),receiptNumber:reimbursementInput('AAAAMMDD',8),observation:reimbursementInput('Observação')};
+            controls.dateText.inputMode='numeric';controls.typeCode.inputMode='numeric';controls.value.inputMode='decimal';controls.receiptNumber.inputMode='numeric';
+            const labels={dateText:'Data Despesa',typeCode:'Tipo Despesa (código)',description:'Descrição do tipo de despesa',value:'Vlr. Despesa (R$)',receiptNumber:'Num. Recibo',observation:'Observação'};
+            row.description=typeMap.get(row.typeCode)||'';row.receiptNumber=api.reimbursementReceiptFromDate(row.dateText);
+            controls.description.readOnly=true;controls.receiptNumber.readOnly=true;controls.description.tabIndex=-1;controls.receiptNumber.tabIndex=-1;controls.typeCode.setAttribute('list',typeList.id);
+            const syncType=(pad=false)=>{let code=controls.typeCode.value.replace(/\D/g,'').slice(0,3);if(pad&&code)code=code.padStart(3,'0');controls.typeCode.value=code;row.typeCode=code;row.description=typeMap.get(code)||'';controls.description.value=row.description;controls.description.title=row.description;controls.typeCode.setAttribute('aria-invalid',String(code.length===3&&!typeMap.has(code)));};
+            controls.typeCode.addEventListener('blur',()=>syncType(true));controls.typeCode.addEventListener('change',()=>syncType(true));controls.typeCode.addEventListener('keydown',e=>{if(e.key==='Tab')syncType(true);});
+            for(const [key,control] of Object.entries(controls)){
+              control.value=row[key];control.setAttribute('aria-label','Linha '+(i+1)+' — '+labels[key]);Object.assign(control.style,{width:'100%',minWidth:'0',boxSizing:'border-box',padding:'8px 5px',border:'1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)',borderRadius:'6px',fontFamily:'Arial,sans-serif',fontSize:'12px',color:'var(--pos-ui-text-203844, #203844)',background:'var(--pos-ui-bg-fff, #fff)'});cell().append(control);if(control.readOnly){control.style.background='var(--pos-ui-bg-f1f5f7, #f1f5f7)';control.style.color='var(--pos-ui-text-526b76, #526b76)';control.title=control.value;}
+              control.addEventListener('input',()=>{
+                if(key==='dateText'){const digits=control.value.replace(/\D/g,'').slice(0,8);control.value=digits.replace(/^(\d{2})(\d)/,'$1/$2').replace(/^(\d{2}\/\d{2})(\d)/,'$1/$2');const next=api.reimbursementReceiptFromDate(control.value);controls.receiptNumber.value=next;row.receiptNumber=next;}
+                if(key==='typeCode')syncType();else if(!control.readOnly)row[key]=control.value;else control.value=row[key];clearFormError();if(key==='value')refreshTotal();
+              });
+            }
+            const remove=invoiceButton('Excluir',false);Object.assign(remove.style,{minWidth:'0',width:'100%',height:'32px',padding:'0 6px'});remove.setAttribute('aria-label','Excluir despesa '+(i+1));remove.disabled=draft.rows.length===1;remove.addEventListener('click',()=>{if(draft.rows.length>1){draft.rows.splice(i,1);clearFormError();renderRows();}});cell().append(remove);
+          });refreshTotal();
+        };
+        add.addEventListener('click',()=>{draft.rows.push(blankExpense());clearFormError();renderRows();tbody.lastElementChild?.querySelector('input')?.focus();});renderRows();
+        const error=reimbursementError(body),cancel=invoiceButton('Cancelar',false),back=invoiceButton('Voltar',false),review=invoiceButton('Conferir',true);
+        if(!ignoreAttachments){
+        const attachmentBox=document.createElement('div');Object.assign(attachmentBox.style,{marginTop:'15px',padding:'10px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px',background:'var(--pos-ui-bg-f8fbfd, #f8fbfd)'});body.append(attachmentBox);attachmentBox.append(reimbursementText('Comprovantes deste reembolso',{fontWeight:'700',fontSize:'13px',marginBottom:'8px'}));
+        const pick=invoiceButton('+ Anexar arquivos',false),fileList=document.createElement('div');attachmentBox.append(pick,fileList);
+        const renderFiles=()=>{fileList.replaceChildren();if(!draft.attachments.length)fileList.append(reimbursementText('Nenhum arquivo selecionado.',{fontSize:'12px',color:'var(--pos-ui-text-526b76, #526b76)',marginTop:'6px'}));draft.attachments.forEach((f,i)=>{const line=document.createElement('div');Object.assign(line.style,{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'center',marginTop:'6px'});const name=reimbursementText(f.fileName,{fontSize:'12px',overflowWrap:'anywhere'});name.title=f.path;const remove=invoiceButton('Excluir',false);remove.setAttribute('aria-label','Excluir comprovante '+(i+1));remove.onclick=()=>{if(!busy){draft.attachments.splice(i,1);renderFiles();}};line.append(name,remove);fileList.append(line);});};renderFiles();
+        pick.onclick=async()=>{if(busy||closed)return;const target=draft;busy=true;for(const btn of [pick,cancel,back,review,add])btn.disabled=true;try{const result=await pickAttachments();if(closed||!backdrop.isConnected||!invoiceEnvironmentConfirmed())return;if(!result.cancelled){if(!Array.isArray(result.files))throw Error('Seletor retornou arquivos inválidos.');for(const f of result.files){if(typeof f.path!=='string'||!f.path||typeof f.fileName!=='string'||!f.fileName)throw Error('Caminho do comprovante inválido.');if(!target.attachments.some(x=>x.path.toLowerCase()===f.path.toLowerCase()))target.attachments.push({path:f.path,fileName:f.fileName});}renderFiles();error.textContent='';}}catch(e){error.textContent=String(e.message||e);}finally{busy=false;for(const btn of [pick,cancel,back,review,add])btn.disabled=false;}};
+        }else{body.append(reimbursementText('Anexos ignorados nesta execução.',{fontSize:'12px',marginTop:'10px',color:'var(--pos-ui-text-526b76, #526b76)'}));}
+        cancel.addEventListener('click',()=>close());back.addEventListener('click',showSetup);review.addEventListener('click',()=>{try{const preview=api.buildManualReimbursementBatch(ignoreAttachments?drafts.map(d=>({...d,attachments:[]})):drafts,collaborators,expenseTypes);showReview(preview);}catch(e){error.textContent=String(e.message||e);}});
+        reimbursementActions(body,[cancel,back,review]);selected.focus();
+      };
+      const showReview=(batch)=>{
+        tabBar.style.display='none';changePage('Reembolso — conferência','Confira todos os reembolsos antes de autorizar a gravação.');card.style.width='min(1250px,96vw)';banner();
+        for(const [index,preview] of batch.reimbursements.entries()){
+        body.append(reimbursementText('Reembolso '+(index+1)+' · '+preview.collaboratorCode+' — '+preview.collaboratorName,{fontWeight:'700',fontSize:'14px',marginBottom:'12px'}));
+        const scroll=document.createElement('div');Object.assign(scroll.style,{overflowX:'auto',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px'});body.append(scroll);
+        const table=document.createElement('table');Object.assign(table.style,{width:'100%',minWidth:'850px',borderCollapse:'collapse',fontSize:'13px'});scroll.append(table);
+        const addRow=(parent,values,header=false)=>{const tr=document.createElement('tr');parent.append(tr);for(const value of values){const c=document.createElement(header?'th':'td');c.textContent=String(value);Object.assign(c.style,{padding:'9px 7px',textAlign:'left',borderBottom:'1px solid var(--pos-ui-border-e6edf0, #e6edf0)',overflowWrap:'anywhere',background:header?'var(--pos-ui-bg-eef6fb, #eef6fb)':'var(--pos-ui-bg-fff, #fff)'});tr.append(c);}};
+        const head=document.createElement('thead');table.append(head);addRow(head,['Item','Data Despesa','Tipo Despesa','Descrição','Vlr. Despesa (R$)','Num. Recibo','Observação'],true);
+        const tbody=document.createElement('tbody');table.append(tbody);preview.rows.forEach((r,i)=>addRow(tbody,[i+1,r.dateText,r.typeCode,r.description,formatSoomarMoney(r.valueCents),r.receiptNumber,r.observation]));
+        body.append(reimbursementText(preview.rows.length+' despesa(s) · Total: '+formatSoomarMoney(preview.totalCents),{fontWeight:'700',fontSize:'14px',textAlign:'right',marginTop:'12px'}));
+        body.append(reimbursementText(ignoreAttachments?'Anexos ignorados':'Comprovantes para envio manual: '+(preview.attachments.map(f=>f.fileName).join(' · ')||'Nenhum selecionado'),{fontSize:'12px',overflowWrap:'anywhere',margin:'8px 0 18px'}));
+        }
+        body.append(reimbursementText(batch.reimbursements.length+' reembolso(s) · Total geral: '+formatSoomarMoney(batch.totalCents),{fontSize:'15px',fontWeight:'700',textAlign:'right'}));
+        body.append(reimbursementText('Descrição apenas informativa: será preenchida pelo ERP. Qtd. KM e Valor KM permanecem em zero, conforme a rotina-base.',{fontSize:'12px',color:'var(--pos-ui-text-526b76, #526b76)',marginTop:'10px'}));
+        body.append(reimbursementText((ignoreAttachments?'Nenhuma página de anexos será aberta.':'Envie os arquivos manualmente no File Manager, feche essa página e clique em Continuar no ERP.')+' Após todos os lançamentos, a rotina aprova e encerra cada reembolso automaticamente, após conferir as despesas e o total.',{fontSize:'12px',color:'var(--pos-ui-text-526b76, #526b76)',marginTop:'10px'}));
+        const cancel=invoiceButton('Cancelar',false),back=invoiceButton('Editar',false),finish=invoiceButton(ignoreAttachments?'Lançar e preparar aprovação':'Lançar e anexar manualmente',true);cancel.addEventListener('click',()=>close());back.addEventListener('click',showForm);const error=reimbursementError(body);finish.addEventListener('click',async()=>{if(busy||closed)return;busy=true;finish.disabled=true;back.disabled=true;cancel.disabled=true;try{if(!invoiceEnvironmentConfirmed()||runningController)throw Error('Ambiente alterado ou rotina ativa.');const prepared={...batch,environment:env,ignoreAttachments,preparedAt:new Date().toISOString(),stage:'authorized',batchId:crypto.randomUUID(),progress:batch.reimbursements.map((_,i)=>({index:i+1,stage:'pendente'}))};await reimbursementWrite(reimbursementStorageKey(env,'lastPreparedBatch'),prepared);busy=false;close({tab:'manual',batch:prepared,options:{stepDelayMs:delay}});}catch(e){error.textContent='Não foi possível guardar os dados: '+String(e.message||e);}finally{busy=false;finish.disabled=false;back.disabled=false;cancel.disabled=false;}});reimbursementActions(body,[cancel,back,finish]);
+      };
+      showSetup();const choice=await finished;
+      if(choice&&item&&routine&&!runningController&&!generalRecorderActive&&protheusEnvironment===env&&invoiceEnvironmentConfirmed()){
+        if(choice.tab==='jorge')await runJorgeReimbursementRoutine(item,routine,choice.options);
+        else if(choice.tab==='soomar')await runSoomarRoutine(item,routine,choice.options);
+        else if(choice.tab==='manual')await runManualReimbursementRoutine(item,routine,choice.batch,choice.options);
+      }
+    } catch(error) {
+      if(modal?.backdrop?.isConnected)modal.backdrop.remove();
+      setDebugStatus('Reembolso: '+String(error.message||error));showDebugPanel();
+    } finally {reimbursementUiOpen=false;}
+  }
+
+
+  // A espera é deliberadamente humana: nenhuma chamada de upload nem automação da janela externa.
+  function waitManualReimbursementContinue(controller,message,ready){
+    return new Promise((resolve,reject)=>{
+      const row=document.createElement('div');row.setAttribute('data-positiva-invoice-editor','');row.style.cssText='margin-top:8px;padding-top:8px;border-top:1px solid var(--pos-ui-border-d8e1e6, #d8e1e6);pointer-events:auto';
+      const text=reimbursementText(message,{fontSize:'12px',whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'35vh',overflowY:'auto'}),button=invoiceButton('Continuar',true),note=reimbursementText('',{fontSize:'11px',color:'var(--pos-ui-text-986014, #986014)'});
+      button.style.cssText+=';width:100%;margin:8px 0';row.append(text,button,note);debugPanel.append(row);showDebugPanel();
+      let done=false;const cleanup=()=>{done=true;row.remove();controller.signal.removeEventListener('abort',abort);};
+      const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};
+      button.onclick=()=>{if(done||controller.signal.aborted)return;let ok=false;try{ok=document.hasFocus()&&invoiceEnvironmentConfirmed()&&ready();}catch(_){}if(!ok){note.textContent='Retorne ao ERP e confira o registro ou conclua a ação solicitada antes de continuar.';return;}cleanup();resolve(true);};
+      controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();
+    });
+  }
+  async function runManualReimbursementRoutine(item,routine,batch,options){
+    const env=protheusEnvironment;
+    if(runningController||!['corretora','administradora'].includes(env)||batch?.environment!==env||!invoiceEnvironmentConfirmed()||!batch.reimbursements?.length)return;
+    const controller=new AbortController(),signal=controller.signal,stepDelayMs=api.normalizeSoomarStepDelayMs(options?.stepDelayMs),original=routine.label,ignoreAttachments=batch.ignoreAttachments===true;
+    let ownProtection=false,success=false,index=0;
+    runningAbortOrigin='none';runningController=controller;item.disabled=true;showDebugPanel();setCancelEnabled(true);
+    const check=()=>{if(signal.aborted)throw api.makeAbortError();if(protheusEnvironment!==env||!invoiceEnvironmentConfirmed())throw Error('Reembolso: ambiente original deixou de ser confirmado.');};
+    const log=(category,message,data)=>diagnosticLogger.log(category,message,data);
+    const status=message=>{const text=String(message||'').replace(/^SOOMAR\s*—/i,'REEMBOLSO —');item.textContent=text;setDebugStatus(text);log('STATUS',text,runtimeState());};
+    const key=reimbursementStorageKey(env,'lastPreparedBatch');
+    const stage=async value=>{batch.stage=value;batch.progress[index].stage=value;batch.progress[index].updatedAt=new Date().toISOString();log('REIMBURSEMENT_STAGE',value,{index:index+1,collaboratorCode:batch.reimbursements[index].collaboratorCode});await reimbursementWrite(key,batch);check();};
+    const previousPointer=debugPanel.style.pointerEvents,previousCancel=debugCancel.style.pointerEvents;
+    const protect=async()=>{check();if(!backgroundProtectionActive){await startBackgroundProtection();ownProtection=true;}check();};
+    const passive=()=>{debugPanel.style.pointerEvents='none';debugCancel.style.pointerEvents='auto';};
+    const manual=async(message,ready,resume=true)=>{check();if(ownProtection&&backgroundProtectionActive)await stopBackgroundProtection();check();debugPanel.style.pointerEvents='auto';try{await waitManualReimbursementContinue(controller,message,ready);check();}finally{passive();}if(resume)await protect();};
+    const saved=[];
+    try{
+      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:'reembolso-manual',environment:env,total:batch.reimbursements.length,stepDelayMs,batchId:batch.batchId,ignoreAttachments}});check();
+      log('REIMBURSEMENT_BATCH','Lote autorizado pelo usuário.',{totalCents:batch.totalCents,ignoreAttachments,items:batch.reimbursements.map(r=>({collaboratorCode:r.collaboratorCode,rows:r.rows.length,totalCents:r.totalCents,attachments:ignoreAttachments?0:r.attachments.length}))});
+      if(api.findSoomarExpenseGrid(document)||api.findSoomarCollaboratorCodeControl(document)||api.findSoomarFinalYesButton(document)||api.findSoomarPostSubmitCloseButton(document)||api.findSoomarApprovalDialog(document))throw Error('Reembolso: existe uma inclusão ou aprovação aberta. Retorne ao menu antes de iniciar.');
+      const nav={signal,manualEnvironment:env,onStatus:status,onLog:log,stepDelayMs,onTrustedClick:(...args)=>{check();return sendTrustedClick(...args);},onTrustedDoubleClick:(...args)=>{check();return sendTrustedDoubleClick(...args);},onTrustedKey:(...args)=>{check();return sendTrustedKey(...args);},onTrustedText:(...args)=>{check();return sendTrustedText(...args);},checkEnvironment:check,onStage:stage};
+      passive();await stage('preparando');await api.runSoomarEntryPreparation(document,nav);check();await protect();
+      let before=null;
+      await api.runSoomarPostParameterNavigation(document,{...nav,collaboratorCode:batch.reimbursements[0].collaboratorCode,onBeforeEntryOpen:async doc=>{before=await api.captureManualReimbursementBrowse(doc,nav);if(!before)throw Error('Listagem inicial não confirmada.');}});check();
+      for(index=0;index<batch.reimbursements.length;index++){
+        const expected=batch.reimbursements[index];check();
+        if(index>0){await stage('preparando');before=await api.openManualReimbursementFromBrowse(document,expected.collaboratorCode,nav);check();}
+        await stage('preenchendo');status('REEMBOLSO — '+(index+1)+'/'+batch.reimbursements.length+' · '+expected.collaboratorCode);
+        const result=await api.runManualReimbursementSave(document,expected,nav);check();
+        const opened=await api.openManualReimbursementAttachments(document,expected,before,{...nav,ignoreAttachments,
+          onSavedSelection:async selected=>{if(saved.some(r=>r.identity.code===selected.code))throw Error('Código de reembolso repetido no lote.');batch.progress[index].selectedCode=selected.code;await reimbursementWrite(key,batch);check();}
+        });check();
+        const identity=opened.selected;saved.push({identity,rows:result.approvalRows});
+        if(!ignoreAttachments){
+          status('REEMBOLSO — anexos manuais · '+identity.code+' · aguardando Continuar.');await stage('aguardando-anexos-manuais');
+          const names=(expected.attachments||[]).map(f=>f.fileName+'\n'+f.path).join('\n\n');
+          await manual('Reembolso '+identity.code+' — '+identity.name+'\nAnexe os comprovantes manualmente, confira o envio, feche a página de Anexos e retorne ao ERP. Depois clique em Continuar.'+(names?'\n\nArquivos selecionados:\n'+names:''),()=>{const state=api.readManualReimbursementBrowse(document,true);return !api.findManualReimbursementAnexos(document)&&api.manualApprovalRecordMatches(state?.selected,identity);});
+          log('REIMBURSEMENT_MANUAL_ATTACHMENTS','Usuário confirmou a conclusão manual dos anexos; upload não verificado automaticamente.',{code:identity.code});
+        }
+        await stage(ignoreAttachments?'gravado-sem-anexos':'anexos-confirmados-pelo-usuario');
+      }
+      index=saved.length-1;await stage('abrindo-aprovacao');
+      await api.closeManualReimbursementBrowse(document,saved[index].identity,nav);check();
+      for(index=0;index<saved.length;index++){
+        const entry=saved[index];await stage('preparando-aprovacao');status('REEMBOLSO — aprovação '+(index+1)+'/'+saved.length+' · '+entry.identity.code);
+        await api.runSoomarApprovalSelection(document,entry.rows,{...nav,manualApprovalRecord:entry.identity,onPositionApproval:async(identity,ready)=>{await manual('Localize e selecione o reembolso '+identity.code+' — '+identity.name+' na listagem de aprovação. Não clique em Analisar. Clique em Continuar.',ready);}});check();
+        await stage('marcado-para-aprovacao');
+        await stage('confirmando-aprovacao');
+        await api.finalizeManualSoomarApproval(document,entry.rows,{...nav,manualApprovalRecord:entry.identity});check();
+        await stage('aprovacao-encerrada');
+      }
+      batch.stage='concluido';await reimbursementWrite(key,batch);check();
+      status('Lote concluído: '+saved.length+' reembolso(s) gravado(s) e aprovação encerrada.');
+      await diagnosticLogger.stopRun('concluída',{batchId:batch.batchId,progress:batch.progress,ignoreAttachments,finalApprovalManual:false});success=true;
+    }catch(error){
+      const message=signal.aborted?'Reembolso cancelado.':String(error?.message||error);status(message+' Confira o ERP e o LOG antes de repetir.');
+      batch.stage=signal.aborted?'interrompido':'erro';batch.error=message;
+      try{await reimbursementWrite(key,batch);}catch(e){log('REIMBURSEMENT_JOURNAL_ERROR','Não foi possível atualizar o histórico local.',{message:String(e.message||e)});}
+      await waitEmergencyStop(controller);await diagnosticLogger.stopRun(signal.aborted?'interrompida':'erro',{message,origin:runningAbortOrigin,progress:batch.progress});
+    }finally{
+      debugPanel.style.pointerEvents=previousPointer;debugCancel.style.pointerEvents=previousCancel;
+      if(ownProtection)await stopBackgroundProtection().catch(()=>{});await waitEmergencyStop(controller);
+      if(runningController===controller){runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}
+      item.disabled=false;item.textContent=original;if(success)hideDebugPanel();
+    }
   }
 
   function formatSoomarMoney(cents) {
@@ -2353,27 +2917,27 @@
 
       const card = document.createElement('div');
       Object.assign(card.style, {
-        width: 'min(960px, 94vw)', maxHeight: '88vh', background: '#fff', borderRadius: '12px',
+        width: 'min(960px, 94vw)', maxHeight: '88vh', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '12px'
       });
 
       const title = document.createElement('div');
       title.textContent = String(titleText || 'Soomar') + ' – Conferência de despesas';
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
 
       const subtitle = document.createElement('div');
       const unmapped = (preview.rows || []).filter((row) => !row.mappingFound).length;
       subtitle.textContent = (preview.rows || []).length + ' item(ns) com valor encontrados' + (unmapped ? ' • ' + unmapped + ' sem mapeamento' : ' • todos mapeados');
-      Object.assign(subtitle.style, { fontSize: '12px', color: unmapped ? '#a12622' : '#526b76' });
+      Object.assign(subtitle.style, { fontSize: '12px', color: unmapped ? 'var(--pos-ui-text-a12622, #a12622)' : 'var(--pos-ui-text-526b76, #526b76)' });
 
       const textarea = document.createElement('textarea');
       textarea.readOnly = true;
       textarea.value = buildSoomarPreviewText(preview, source, titleText);
       Object.assign(textarea.style, {
         width: '100%', minHeight: '470px', maxHeight: '65vh', resize: 'vertical', boxSizing: 'border-box',
-        border: '1px solid #cfdbe1', borderRadius: '8px', padding: '12px', background: '#f8fbfd',
-        color: '#16262d', fontFamily: 'Consolas, "Courier New", monospace', fontSize: '12px', lineHeight: '1.45'
+        border: '1px solid var(--pos-ui-border-cfdbe1, #cfdbe1)', borderRadius: '8px', padding: '12px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)',
+        color: 'var(--pos-ui-text-16262d, #16262d)', fontFamily: 'Consolas, "Courier New", monospace', fontSize: '12px', lineHeight: '1.45'
       });
 
       const actions = document.createElement('div');
@@ -2382,7 +2946,7 @@
       close.type = 'button';
       close.textContent = 'Continuar';
       Object.assign(close.style, {
-        minWidth: '92px', height: '36px', border: '1px solid #0079b8', borderRadius: '8px',
+        minWidth: '92px', height: '36px', border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', borderRadius: '8px',
         background: '#0079b8', color: '#fff', fontWeight: '700', cursor: 'pointer'
       });
       actions.appendChild(close);
@@ -2391,7 +2955,7 @@
       card.appendChild(textarea);
       card.appendChild(actions);
       backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
+      (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
 
       const finish = () => {
         if (signal && typeof signal.removeEventListener === 'function') signal.removeEventListener('abort', finish);
@@ -2431,7 +2995,7 @@
     setCancelEnabled(true);
     item.disabled = true;
     item.style.cursor = 'default';
-    item.style.background = '#eef6fb';
+    item.style.background = 'var(--pos-ui-bg-eef6fb, #eef6fb)';
 
     try {
       const status = 'SOOMAR — procurando PNB_Despesas_Soomar_' + periodInfo.period + '.xlsx...';
@@ -2560,11 +3124,11 @@
         setDebugStatus('ERRO: ' + message);
         diagnosticLogger.log('ERROR', 'Falha na rotina Soomar.', { message, stack: error && error.stack ? String(error.stack).slice(0, 4000) : '' });
         await diagnosticLogger.stopRun('erro', { message });
-        item.style.color = '#a12622';
+        item.style.color = 'var(--pos-ui-text-a12622, #a12622)';
       }
       window.setTimeout(() => {
         item.textContent = original;
-        item.style.color = '#1a1a1a';
+        item.style.color = 'var(--pos-ui-text-1a1a1a, #1a1a1a)';
         item.disabled = false;
         item.style.cursor = 'pointer';
         item.style.background = 'transparent';
@@ -2573,7 +3137,7 @@
       if (soomarOwnBackgroundProtection) {
         try { await stopBackgroundProtection(); } catch (_) {}
       }
-      runningController = null;
+      await waitEmergencyStop(runningController);runningController=null;
       runningAbortOrigin = 'none';
       setCancelEnabled(false);
       hideDebugPanel();
@@ -2603,7 +3167,7 @@
     setCancelEnabled(true);
     item.disabled = true;
     item.style.cursor = 'default';
-    item.style.background = '#eef6fb';
+    item.style.background = 'var(--pos-ui-bg-eef6fb, #eef6fb)';
 
     try {
       const month = String(periodInfo.month).padStart(2, '0');
@@ -2737,11 +3301,11 @@
         setDebugStatus('ERRO: ' + message);
         diagnosticLogger.log('ERROR', 'Falha na rotina Reembolso Plano Jorge.', { message, stack: error && error.stack ? String(error.stack).slice(0, 4000) : '' });
         await diagnosticLogger.stopRun('erro', { message });
-        item.style.color = '#a12622';
+        item.style.color = 'var(--pos-ui-text-a12622, #a12622)';
       }
       window.setTimeout(() => {
         item.textContent = original;
-        item.style.color = '#1a1a1a';
+        item.style.color = 'var(--pos-ui-text-1a1a1a, #1a1a1a)';
         item.disabled = false;
         item.style.cursor = 'pointer';
         item.style.background = 'transparent';
@@ -2750,7 +3314,7 @@
       if (ownBackgroundProtection) {
         try { await stopBackgroundProtection(); } catch (_) {}
       }
-      runningController = null;
+      await waitEmergencyStop(runningController);runningController=null;
       runningAbortOrigin = 'none';
       setCancelEnabled(false);
       hideDebugPanel();
@@ -2829,44 +3393,44 @@
     card.setAttribute('role','dialog'); card.setAttribute('aria-modal','true');
     card.setAttribute('aria-label','Modelos de Movimento Bancário');
     Object.assign(card.style, { width:'min(1080px,97vw)', height:'min(760px,92vh)',
-      background:'#fff', borderRadius:'13px', boxShadow:'0 18px 60px rgba(0,0,0,.32)',
+      background:'var(--pos-ui-bg-fff, #fff)', borderRadius:'13px', boxShadow:'0 18px 60px rgba(0,0,0,.32)',
       padding:'18px', boxSizing:'border-box', display:'flex', flexDirection:'column', gap:'10px', overflow:'hidden' });
     const title = document.createElement('h2');
-    title.textContent = 'Modelos · Movimento Bancário '+(isAdmin?'ADM':'COR');
-    Object.assign(title.style, { fontSize:'18px', margin:'0', color:'#173847' });
+    title.textContent = 'Modelos · Movimento Bancário';
+    Object.assign(title.style, { fontSize:'18px', margin:'0', color:'var(--pos-ui-text-173847, #173847)' });
     const description = document.createElement('div');
     description.textContent = 'Cadastre as regras pelo histórico do Santander. As contas A–D são origem; E–H são destino. Todas as alterações ficam salvas neste navegador.';
-    Object.assign(description.style, { fontSize:'12px', color:'#617580', lineHeight:'1.5' });
+    Object.assign(description.style, { fontSize:'12px', color:'var(--pos-ui-text-617580, #617580)', lineHeight:'1.5' });
     const note = document.createElement('div');
-    Object.assign(note.style, { minHeight:'16px', fontSize:'12px', color:'#246b45' });
+    Object.assign(note.style, { minHeight:'16px', fontSize:'12px', color:'var(--pos-ui-text-246b45, #246b45)' });
     const listWrap = document.createElement('div');
-    Object.assign(listWrap.style, { flex:'1 1 auto', overflow:'auto', border:'1px solid #d8e1e6', borderRadius:'8px', minHeight:'120px' });
+    Object.assign(listWrap.style, { flex:'1 1 auto', overflow:'auto', border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius:'8px', minHeight:'120px' });
     const table = document.createElement('table');
-    Object.assign(table.style, { width:'100%', borderCollapse:'collapse', fontSize:'12px', color:'#1f3c48' });
+    Object.assign(table.style, { width:'100%', borderCollapse:'collapse', fontSize:'12px', color:'var(--pos-ui-text-1f3c48, #1f3c48)' });
     const thead = document.createElement('thead');
     const head = document.createElement('tr');
     for (const name of ['Histórico Santander','Tipo','Origem (A–D)','Destino (E–H)','Apelido','Leitura','Ação']) {
       const th = document.createElement('th'); th.textContent = name;
-      Object.assign(th.style, { textAlign:'left', padding:'9px', background:'#eaf3f7', position:'sticky', top:'0', whiteSpace:'nowrap' });
+      Object.assign(th.style, { textAlign:'left', padding:'9px', background:'var(--pos-ui-bg-eaf3f7, #eaf3f7)', position:'sticky', top:'0', whiteSpace:'nowrap' });
       head.appendChild(th);
     }
     thead.appendChild(head);
     const tbody = document.createElement('tbody'); table.append(thead,tbody); listWrap.appendChild(table);
     const form = document.createElement('form');
-    Object.assign(form.style, { border:'1px solid #d8e1e6', borderRadius:'9px', padding:'10px',
+    Object.assign(form.style, { border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius:'9px', padding:'10px',
       display:'grid', gridTemplateColumns:'repeat(4,minmax(0,1fr))', gap:'8px',
       overflowY:'auto', flexShrink:'1' });
     const fields = {};
     const makeInput = (name,key,span=1,choices) => {
       const label = document.createElement('label');
-      Object.assign(label.style, { fontSize:'11px', color:'#4a606d', gridColumn:'span '+span, display:'flex', flexDirection:'column', gap:'4px' });
+      Object.assign(label.style, { fontSize:'11px', color:'var(--pos-ui-text-4a606d, #4a606d)', gridColumn:'span '+span, display:'flex', flexDirection:'column', gap:'4px' });
       label.textContent = name;
       const input = choices ? document.createElement('select') : document.createElement('input');
       if (choices) for (const [value,text] of choices) {
         const option = document.createElement('option'); option.value=value; option.textContent=text; input.appendChild(option);
       } else input.type = 'text';
-      Object.assign(input.style, { width:'100%', minWidth:'0', height:'30px', boxSizing:'border-box', border:'1px solid #cbd6dc',
-        background:'#fff', borderRadius:'6px', padding:'5px', color:'#173847', fontSize:'12px' });
+      Object.assign(input.style, { width:'100%', minWidth:'0', height:'30px', boxSizing:'border-box', border:'1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)',
+        background:'var(--pos-ui-bg-fff, #fff)', borderRadius:'6px', padding:'5px', color:'var(--pos-ui-text-173847, #173847)', fontSize:'12px' });
       label.appendChild(input); form.appendChild(label); fields[key] = input;
     };
     makeInput('Histórico Santander (* no final = início fixo)','history',2);
@@ -2882,8 +3446,8 @@
     Object.assign(formActions.style, { gridColumn:'span 4', display:'flex', gap:'8px', justifyContent:'flex-end' });
     const makeButton = (label,primary=false) => {
       const button=document.createElement('button'); button.type='button';button.textContent=label;
-      Object.assign(button.style, { fontSize:'12px', padding:'9px 13px', border:'1px solid '+(primary?'#0079b8':'#bccbd3'),
-        borderRadius:'7px', cursor:'pointer', background:primary?'#0079b8':'#fff', color:primary?'#fff':'#173847', fontWeight:'700' });
+      Object.assign(button.style, { fontSize:'12px', padding:'9px 13px', border:'1px solid '+(primary?'var(--pos-ui-border-0079b8, #0079b8)':'var(--pos-ui-border-bccbd3, #bccbd3)'),
+        borderRadius:'7px', cursor:'pointer', background:primary?'#0079b8':'var(--pos-ui-bg-fff, #fff)', color:primary?'#fff':'var(--pos-ui-text-173847, #173847)', fontWeight:'700' });
       return button;
     };
     const reset = makeButton('Novo modelo'); const save = makeButton('Salvar modelo',true);
@@ -2891,23 +3455,23 @@
     formActions.append(reset, save); form.appendChild(formActions);
     // Mesmo botão Modelos: regras independentes de Contas a Receber.
     const recWrap=document.createElement('section');
-    Object.assign(recWrap.style,{border:'1px solid #d5e4ed',background:'#f5fafc',
+    Object.assign(recWrap.style,{border:'1px solid var(--pos-ui-border-d5e4ed, #d5e4ed)',background:'var(--pos-ui-bg-f5fafc, #f5fafc)',
       borderRadius:'9px',padding:'10px',display:'flex',flexDirection:'column',gap:'8px'});
     const recHeading=document.createElement('div');
     recHeading.textContent='Contas a Receber · Mútuo ADM → COR';
-    Object.assign(recHeading.style,{color:'#17455b',fontWeight:'700',fontSize:'13px'});
+    Object.assign(recHeading.style,{color:'var(--pos-ui-text-17455b, #17455b)',fontWeight:'700',fontSize:'13px'});
     const recForm=document.createElement('div');
     Object.assign(recForm.style,{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:'8px'});
     const receivableFields={};
     for(const [key,label] of [['prefix','Prefixo'],['type','Tipo'],['nature','Natureza'],
       ['customer','Cliente'],['history','Histórico']]){
       const wrap=document.createElement('label');
-      Object.assign(wrap.style,{fontSize:'11px',color:'#4a606d',display:'flex',flexDirection:'column',gap:'3px'});
+      Object.assign(wrap.style,{fontSize:'11px',color:'var(--pos-ui-text-4a606d, #4a606d)',display:'flex',flexDirection:'column',gap:'3px'});
       wrap.textContent=label;
       const input=document.createElement('input');input.type='text';
       input.setAttribute('aria-label','Mútuo COR - '+label);
       Object.assign(input.style,{width:'100%',minWidth:'0',height:'30px',boxSizing:'border-box',
-        border:'1px solid #cbd6dc',borderRadius:'6px',padding:'5px',fontSize:'12px'});
+        border:'1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)',borderRadius:'6px',padding:'5px',fontSize:'12px'});
       wrap.append(input);recForm.append(wrap);receivableFields[key]=input;
     }
     const recActions=document.createElement('div');
@@ -2915,10 +3479,10 @@
     const recReset=document.createElement('button');recReset.type='button';recReset.textContent='Restaurar mútuo padrão';
     const recSave=document.createElement('button');recSave.type='button';recSave.textContent='Salvar regra de mútuo';
     for(const button of [recReset,recSave])Object.assign(button.style,{padding:'7px 11px',borderRadius:'6px',
-      border:'1px solid #b8cdda',cursor:'pointer',background:'#fff',color:'#1b536d',fontWeight:'700'});
-    Object.assign(recSave.style,{background:'#0079b8',color:'#fff',borderColor:'#0079b8'});
+      border:'1px solid var(--pos-ui-border-b8cdda, #b8cdda)',cursor:'pointer',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-1b536d, #1b536d)',fontWeight:'700'});
+    Object.assign(recSave.style,{background:'#0079b8',color:'#fff',borderColor:'var(--pos-ui-border-0079b8, #0079b8)'});
     const recNote=document.createElement('span');
-    Object.assign(recNote.style,{fontSize:'11px',color:'#33754c',alignSelf:'center',marginRight:'auto'});
+    Object.assign(recNote.style,{fontSize:'11px',color:'var(--pos-ui-text-33754c, #33754c)',alignSelf:'center',marginRight:'auto'});
     recActions.append(recNote,recReset,recSave);
     recWrap.append(recHeading,recForm,recActions);
     const refreshReceivables=()=>{for(const key of Object.keys(receivableFields))
@@ -2926,14 +3490,14 @@
     recSave.addEventListener('click',async()=>{
       const next={};for(const key of Object.keys(receivableFields))next[key]=receivableFields[key].value.trim();
       try {receivableModel=await saveSantanderReceivablesMutuoModel(next);
-        recNote.textContent='Regra salva.';recNote.style.color='#33754c';refreshReceivables();}
-      catch(err){recNote.textContent=err.message;recNote.style.color='#b34138';}
+        recNote.textContent='Regra salva.';recNote.style.color='var(--pos-ui-text-33754c, #33754c)';refreshReceivables();}
+      catch(err){recNote.textContent=err.message;recNote.style.color='var(--pos-ui-text-b34138, #b34138)';}
     });
     recReset.addEventListener('click',async()=>{
       if(!window.confirm('Restaurar os valores padrão do mútuo ADM → COR?'))return;
       try{receivableModel=await saveSantanderReceivablesMutuoModel(api.getSantanderReceivablesMutuoDefaultModel());
-        refreshReceivables();recNote.textContent='Padrão restaurado.';recNote.style.color='#33754c';}
-      catch(err){recNote.textContent=err.message;recNote.style.color='#b34138';}
+        refreshReceivables();recNote.textContent='Padrão restaurado.';recNote.style.color='var(--pos-ui-text-33754c, #33754c)';}
+      catch(err){recNote.textContent=err.message;recNote.style.color='var(--pos-ui-text-b34138, #b34138)';}
     });
     if(!isAdmin) refreshReceivables();
     if(isAdmin) recWrap.style.display='none';
@@ -2962,7 +3526,7 @@
         const values=[model.history,model.category,account('source'),account('target'),model.alias,model.matchMode];
         for (const value of values) {
           const td=document.createElement('td');td.textContent=value;
-          Object.assign(td.style,{ padding:'8px',borderBottom:'1px solid #e4eaed',whiteSpace:'nowrap' });tr.appendChild(td);
+          Object.assign(td.style,{ padding:'8px',borderBottom:'1px solid var(--pos-ui-border-e4eaed, #e4eaed)',whiteSpace:'nowrap' });tr.appendChild(td);
         }
         const td=document.createElement('td');td.style.whiteSpace='nowrap';
         const edit=makeButton('Editar');edit.style.padding='5px 8px';
@@ -2989,7 +3553,7 @@
         if(clashes.length>1) throw new Error('Já existe um modelo para esse histórico. Edite o modelo existente.');
         if(isAdmin && checked.some(r=>r.category==='comissao'))throw new Error('Comissões não são usadas na ADM.');
         await saveSantanderBankModels(checked,isAdmin);models=checked;note.textContent='Modelo salvo com sucesso.';render();clearForm();
-      } catch(error) { note.textContent='Erro: '+error.message;note.style.color='#ae342d'; }
+      } catch(error) { note.textContent='Erro: '+error.message;note.style.color='var(--pos-ui-text-ae342d, #ae342d)'; }
     });
     reset.addEventListener('click',clearForm);
     defaults.addEventListener('click',async()=>{
@@ -3000,7 +3564,7 @@
     });
     close.addEventListener('click',()=>overlay.remove());
     overlay.addEventListener('click',(event)=>{if(event.target===overlay)overlay.remove();});
-    card.append(title,description,note,listWrap,form,recWrap,footer);overlay.appendChild(card);document.body.appendChild(overlay);
+    card.append(title,description,note,listWrap,form,recWrap,footer);overlay.appendChild(card);(overlay.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(overlay));
     render();
     clearForm();
   }
@@ -3065,7 +3629,7 @@
         });
       }
       if (signal.aborted) throw api.makeAbortError();
-      try { return await action(); }
+      try { const result=await action();if(signal.aborted)throw api.makeAbortError();return result; }
       finally { lastCompleted = Date.now(); }
     };
     return {
@@ -3109,45 +3673,45 @@
       const card = document.createElement('div');
       card.setAttribute('role', 'dialog');
       card.setAttribute('aria-modal', 'true');
-      card.setAttribute('aria-label', 'Opções da Conciliação Santander – '+(isAdmin?'Administradora':'Corretora'));
+      card.setAttribute('aria-label', 'Opções da Conciliação Santander');
       Object.assign(card.style, {
-        width: 'min(500px, 94vw)', background: '#fff', borderRadius: '12px',
+        width: 'min(500px, 94vw)', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif'
       });
       const title = document.createElement('div');
-      title.textContent = 'Conciliação Santander – '+(isAdmin?'Administradora':'Corretora');
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      title.textContent = 'Conciliação Santander';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
       const subtitle = document.createElement('div');
       subtitle.textContent = isAdmin
         ? 'Conciliação completa: movimentos, tarifas/IOF e Contas a Pagar. ADM não processa comissões.'
         : 'Prévia geral: comissões para Teams, movimento bancário, Contas a Pagar e Contas a Receber. Selecione o que deseja pular.';
-      Object.assign(subtitle.style, { marginTop: '5px', marginBottom: '14px', fontSize: '12px', color: '#617580', lineHeight: '1.5' });
+      Object.assign(subtitle.style, { marginTop: '5px', marginBottom: '14px', fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)', lineHeight: '1.5' });
       const dateBox = document.createElement('label');
       Object.assign(dateBox.style, { display:'flex', alignItems:'center', justifyContent:'space-between',
-        gap:'14px', padding:'12px', marginBottom:'12px', background:'#edf7fc',
-        border:'1px solid #b8dbe9', borderRadius:'9px', fontSize:'13px',fontWeight:'700', color:'#173847' });
+        gap:'14px', padding:'12px', marginBottom:'12px', background:'var(--pos-ui-bg-edf7fc, #edf7fc)',
+        border:'1px solid var(--pos-ui-border-b8dbe9, #b8dbe9)', borderRadius:'9px', fontSize:'13px',fontWeight:'700', color:'var(--pos-ui-text-173847, #173847)' });
       const dateTitle = document.createElement('span');
       dateTitle.textContent = 'Data da conciliação';
       const dateInput = document.createElement('input');
       dateInput.type = 'date';
       dateInput.value = getSantanderPreviousBusinessDayIso();
       dateInput.setAttribute('aria-label', 'Data da conciliação Santander '+(isAdmin?'ADM':'COR'));
-      Object.assign(dateInput.style, {fontSize:'13px',padding:'8px',border:'1px solid #a7c7d6',
-        borderRadius:'6px',color:'#173847',background:'#fff',fontFamily:'Arial,sans-serif'});
+      Object.assign(dateInput.style, {fontSize:'13px',padding:'8px',border:'1px solid var(--pos-ui-border-a7c7d6, #a7c7d6)',
+        borderRadius:'6px',color:'var(--pos-ui-text-173847, #173847)',background:'var(--pos-ui-bg-fff, #fff)',fontFamily:'Arial,sans-serif'});
       dateBox.append(dateTitle,dateInput);
       const dateError = document.createElement('div');
-      Object.assign(dateError.style,{minHeight:'14px',fontSize:'11px',color:'#aa2a22',marginTop:'-8px',marginBottom:'8px'});
+      Object.assign(dateError.style,{minHeight:'14px',fontSize:'11px',color:'var(--pos-ui-text-aa2a22, #aa2a22)',marginTop:'-8px',marginBottom:'8px'});
       const label = document.createElement('label');
       Object.assign(label.style, {
         display: 'flex', alignItems: 'center', gap: '9px', padding: '11px 12px', marginBottom: '8px',
-        border: '1px solid #d8e1e6', borderRadius: '9px', background: '#f8fbfd',
-        color: '#203844', fontSize: '13px', cursor: 'pointer', userSelect: 'none'
+        border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)',
+        color: 'var(--pos-ui-text-203844, #203844)', fontSize: '13px', cursor: 'pointer', userSelect: 'none'
       });
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = true;
-      Object.assign(checkbox.style, { width: '17px', height: '17px', accentColor: '#0079b8' });
+      Object.assign(checkbox.style, { width: '17px', height: '17px', accentColor: 'var(--pos-ui-accent-0079b8, #0079b8)' });
       const description = document.createElement('span');
       description.textContent = isAdmin
         ? 'Mostrar conferência dos pagamentos efetivados (Santander ADM)'
@@ -3159,17 +3723,17 @@
       const titlesCheckbox = document.createElement('input');
       titlesCheckbox.type = 'checkbox';
       titlesCheckbox.checked = true;
-      Object.assign(titlesCheckbox.style, { width: '17px', height: '17px', accentColor: '#0079b8' });
+      Object.assign(titlesCheckbox.style, { width: '17px', height: '17px', accentColor: 'var(--pos-ui-accent-0079b8, #0079b8)' });
       const titlesText = document.createElement('span');
       titlesText.textContent = isAdmin
         ? 'Mostrar títulos encontrados no Protheus · ADM'
         : 'Mostrar títulos encontrados no Protheus';
       titlesLabel.append(titlesCheckbox, titlesText);
       const bankStepLabel = label.cloneNode(false);
-      bankStepLabel.style.background = '#eaf4f9';
+      bankStepLabel.style.background = 'var(--pos-ui-bg-eaf4f9, #eaf4f9)';
       const bankStepCheckbox = document.createElement('input');
       bankStepCheckbox.type='checkbox'; bankStepCheckbox.checked=false;
-      Object.assign(bankStepCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      Object.assign(bankStepCheckbox.style,{width:'17px',height:'17px',accentColor:'var(--pos-ui-accent-0079b8, #0079b8)'});
       const bankStepText = document.createElement('span');
       bankStepText.textContent = 'Pular Contas a Pagar';
       bankStepLabel.append(bankStepCheckbox,bankStepText);
@@ -3186,19 +3750,19 @@
       };
       const skipBankLabel=label.cloneNode(false);
       const skipBankCheckbox=document.createElement('input');skipBankCheckbox.type='checkbox';skipBankCheckbox.checked=false;
-      Object.assign(skipBankCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      Object.assign(skipBankCheckbox.style,{width:'17px',height:'17px',accentColor:'var(--pos-ui-accent-0079b8, #0079b8)'});
       const skipBankText=document.createElement('span');skipBankText.textContent='Pular Movimento Bancário';
       skipBankLabel.append(skipBankCheckbox,skipBankText);
       const skipCommissionsLabel=label.cloneNode(false);
       const skipCommissionsCheckbox=document.createElement('input');
       skipCommissionsCheckbox.type='checkbox';skipCommissionsCheckbox.checked=false;
-      Object.assign(skipCommissionsCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      Object.assign(skipCommissionsCheckbox.style,{width:'17px',height:'17px',accentColor:'var(--pos-ui-accent-0079b8, #0079b8)'});
       const skipCommissionsText=document.createElement('span');
       skipCommissionsText.textContent='Pular comissões (não mostrar nem copiar para Teams)';
       skipCommissionsLabel.append(skipCommissionsCheckbox,skipCommissionsText);
       const previewLabel=label.cloneNode(false);
       const previewCheckbox=document.createElement('input');previewCheckbox.type='checkbox';previewCheckbox.checked=false;
-      Object.assign(previewCheckbox.style,{width:'17px',height:'17px',accentColor:'#0079b8'});
+      Object.assign(previewCheckbox.style,{width:'17px',height:'17px',accentColor:'var(--pos-ui-accent-0079b8, #0079b8)'});
       const previewText=document.createElement('span');
       previewText.textContent=isAdmin
         ? 'Pular visão geral inicial (movimentos, tarifas/IOF e pagamentos)'
@@ -3213,27 +3777,27 @@
         margin:'8px 0 12px',gap:'8px'});
       const modelsHint=document.createElement('span');
       modelsHint.textContent='Regras dos históricos e contas de origem/destino.';
-      Object.assign(modelsHint.style,{fontSize:'12px',color:'#617580'});
+      Object.assign(modelsHint.style,{fontSize:'12px',color:'var(--pos-ui-text-617580, #617580)'});
       const modelsButton=document.createElement('button');
       modelsButton.type='button';modelsButton.textContent='⚙ Modelos';
-      Object.assign(modelsButton.style,{background:'#fff',border:'1px solid #0079b8',borderRadius:'7px',
-        color:'#0079b8',fontWeight:'700',fontSize:'12px',padding:'9px 16px',cursor:'pointer'});
+      Object.assign(modelsButton.style,{background:'var(--pos-ui-bg-fff, #fff)',border:'1px solid var(--pos-ui-border-0079b8, #0079b8)',borderRadius:'7px',
+        color:'var(--pos-ui-text-0079b8, #0079b8)',fontWeight:'700',fontSize:'12px',padding:'9px 16px',cursor:'pointer'});
       modelsButton.addEventListener('click',()=>showSantanderBankModels(isAdmin));
       modelsRow.append(modelsHint,modelsButton);
 
       const delayBox = document.createElement('div');
-      Object.assign(delayBox.style, { padding: '12px', background: '#f8fbfd', border: '1px solid #d8e1e6', borderRadius: '9px' });
+      Object.assign(delayBox.style, { padding: '12px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)', border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px' });
       const delayHeading = document.createElement('div');
-      Object.assign(delayHeading.style, { display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: '#203844', marginBottom: '9px' });
+      Object.assign(delayHeading.style, { display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: 'var(--pos-ui-text-203844, #203844)', marginBottom: '9px' });
       const delayTitle = document.createElement('span');
       delayTitle.textContent = 'Delay entre ações';
       const delayNumber = document.createElement('span');
-      delayNumber.style.color = '#0079b8';
+      delayNumber.style.color = 'var(--pos-ui-text-0079b8, #0079b8)';
       const delaySlider = document.createElement('input');
       delaySlider.type = 'range'; delaySlider.min = '100'; delaySlider.max = '1000'; delaySlider.step = '100';
       delaySlider.value = String(initialDelayMs);
       delaySlider.setAttribute('aria-label', 'Delay entre ações Santander');
-      Object.assign(delaySlider.style, { width: '100%', accentColor: '#0079b8' });
+      Object.assign(delaySlider.style, { width: '100%', accentColor: 'var(--pos-ui-accent-0079b8, #0079b8)' });
       const formatDelay = () => { delayNumber.textContent = Number(delaySlider.value) >= 1000 ? '1 s' : delaySlider.value + ' ms'; };
       delaySlider.addEventListener('input', formatDelay);
       formatDelay();
@@ -3249,14 +3813,14 @@
         minWidth: '86px', height: '36px', padding: '0 14px', borderRadius: '8px',
         fontFamily: 'Arial, sans-serif', fontSize: '12px', fontWeight: '700', cursor: 'pointer'
       });
-      Object.assign(cancel.style, { border: '1px solid #cbd6dc', background: '#fff', color: '#304650' });
-      Object.assign(start.style, { border: '1px solid #0079b8', background: '#0079b8', color: '#fff' });
+      Object.assign(cancel.style, { border: '1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)', background: 'var(--pos-ui-bg-fff, #fff)', color: 'var(--pos-ui-text-304650, #304650)' });
+      Object.assign(start.style, { border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', background: '#0079b8', color: '#fff' });
       actions.append(cancel, start);
       card.append(title, subtitle, dateBox, dateError, skipBankLabel, bankStepLabel);
       if(!isAdmin)card.append(skipCommissionsLabel);
       card.append(label, titlesLabel, previewLabel, modelsRow, delayBox, actions);
       backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
+      (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
       let finished = false;
       const finish = (value) => {
         if (finished) return;
@@ -3305,15 +3869,15 @@
       const card = document.createElement('div');
       card.setAttribute('role', 'dialog');
       card.setAttribute('aria-modal', 'true');
-      card.setAttribute('aria-label', 'Santander '+data.environment+' – Pagamentos efetivados');
+      card.setAttribute('aria-label', 'Santander – Pagamentos efetivados');
       Object.assign(card.style, {
-        width: 'min(1500px, 97vw)', maxHeight: '92vh', background: '#fff', borderRadius: '12px',
+        width: 'min(1500px, 97vw)', maxHeight: '92vh', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '12px', overflow: 'hidden'
       });
       const title = document.createElement('div');
-      title.textContent = 'Conciliação Santander – '+(data.environment==='ADM'?'Administradora':'Corretora')+' | Pagamentos efetivados';
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      title.textContent = 'Conciliação Santander | Pagamentos efetivados';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
       const fields = [
         ['Ambiente', data.environment], ['Data', data.paymentDate], ['Efetivados', String(data.effectiveCount)],
         ['Total efetivado', formatSantanderMoney(data.totalCents)], ['Não efetivados', String(data.ignoredCount)]
@@ -3326,15 +3890,15 @@
         const box = document.createElement('div');
         Object.assign(box.style, {
           minWidth: '0', display: 'flex', alignItems: 'baseline', gap: '6px', padding: '9px 10px',
-          border: '1px solid #d8e1e6', borderRadius: '9px', background: '#f8fbfd', overflow: 'hidden'
+          border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)', overflow: 'hidden'
         });
         const label = document.createElement('span');
         label.textContent = labelText + ':';
-        Object.assign(label.style, { flex: '0 0 auto', fontSize: '11px', fontWeight: '700', color: '#617580' });
+        Object.assign(label.style, { flex: '0 0 auto', fontSize: '11px', fontWeight: '700', color: 'var(--pos-ui-text-617580, #617580)' });
         const value = document.createElement('span');
         value.textContent = valueText;
         Object.assign(value.style, {
-          minWidth: '0', fontSize: '13px', fontWeight: '600', color: '#17313f',
+          minWidth: '0', fontSize: '13px', fontWeight: '600', color: 'var(--pos-ui-text-17313f, #17313f)',
           overflowWrap: 'anywhere', userSelect: 'text'
         });
         box.append(label, value);
@@ -3343,21 +3907,21 @@
       const file = document.createElement('div');
       file.textContent = 'Arquivo identificado: ' + data.fileName;
       file.title = data.filePath || '';
-      Object.assign(file.style, { fontSize: '12px', color: '#617580', overflowWrap: 'anywhere' });
+      Object.assign(file.style, { fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)', overflowWrap: 'anywhere' });
       const details = document.createElement('details');
       details.open = true;
-      Object.assign(details.style, { border: '1px solid #d8e1e6', borderRadius: '9px', background: '#fbfdfe', overflow: 'hidden' });
+      Object.assign(details.style, { border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px', background: 'var(--pos-ui-bg-fbfdfe, #fbfdfe)', overflow: 'hidden' });
       const summary = document.createElement('summary');
       summary.textContent = 'Pagamentos com situação Efetivado (' + data.rows.length + ')';
       Object.assign(summary.style, {
-        padding: '10px 12px', cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: '#244654'
+        padding: '10px 12px', cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: 'var(--pos-ui-text-244654, #244654)'
       });
       details.appendChild(summary);
       if (data.rows.length) {
         const scroll = document.createElement('div');
-        Object.assign(scroll.style, { maxHeight: '430px', overflow: 'auto', borderTop: '1px solid #e3eaee' });
+        Object.assign(scroll.style, { maxHeight: '430px', overflow: 'auto', borderTop: '1px solid var(--pos-ui-border-e3eaee, #e3eaee)' });
         const table = document.createElement('table');
-        Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', fontSize: '12px', color: '#17313f' });
+        Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', fontSize: '12px', color: 'var(--pos-ui-text-17313f, #17313f)' });
         const head = document.createElement('thead');
         const headerRow = document.createElement('tr');
         const headers = ['Data', 'Favorecido', 'Nº documento', 'Nº pagamento', 'Nº cliente', 'Valor', 'Tipo', 'Situação', 'Canal'];
@@ -3365,8 +3929,8 @@
           const th = document.createElement('th');
           th.textContent = heading;
           Object.assign(th.style, {
-            position: 'sticky', top: '0', zIndex: '1', background: '#edf4f7', padding: '9px 10px',
-            borderBottom: '1px solid #d8e1e6', textAlign: index === 5 ? 'right' : 'left',
+            position: 'sticky', top: '0', zIndex: '1', background: 'var(--pos-ui-bg-edf4f7, #edf4f7)', padding: '9px 10px',
+            borderBottom: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', textAlign: index === 5 ? 'right' : 'left',
             fontWeight: '700', whiteSpace: 'nowrap', userSelect: 'text'
           });
           headerRow.appendChild(th);
@@ -3376,13 +3940,13 @@
         const body = document.createElement('tbody');
         data.rows.forEach((row, index) => {
           const tr = document.createElement('tr');
-          if (index % 2) tr.style.background = '#f8fbfd';
+          if (index % 2) tr.style.background = 'var(--pos-ui-bg-f8fbfd, #f8fbfd)';
           [row.paymentDate, row.beneficiary, row.documentNumber, row.paymentNumber, row.clientNumber,
             formatSantanderMoney(row.valueCents), row.paymentType, row.situation, row.channel].forEach((entry, index) => {
             const td = document.createElement('td');
             td.textContent = String(entry == null ? '' : entry);
             Object.assign(td.style, {
-              padding: '8px 10px', borderBottom: '1px solid #edf1f3', whiteSpace: 'nowrap',
+              padding: '8px 10px', borderBottom: '1px solid var(--pos-ui-border-edf1f3, #edf1f3)', whiteSpace: 'nowrap',
               textAlign: index === 5 ? 'right' : 'left', userSelect: 'text', cursor: 'text'
             });
             tr.appendChild(td);
@@ -3395,19 +3959,19 @@
       }
       const note = document.createElement('div');
       note.textContent = 'Após Continuar, a rotina abrirá Contas a Pagar e pesquisará os títulos. Nenhuma baixa será efetuada nesta etapa.';
-      Object.assign(note.style, { fontSize: '12px', color: '#617580' });
+      Object.assign(note.style, { fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)' });
       const actions = document.createElement('div');
       Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end' });
       const close = document.createElement('button');
       close.type = 'button'; close.textContent = 'Continuar';
       Object.assign(close.style, {
-        minWidth: '92px', height: '36px', border: '1px solid #0079b8', borderRadius: '8px',
+        minWidth: '92px', height: '36px', border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', borderRadius: '8px',
         background: '#0079b8', color: '#fff', fontWeight: '700', cursor: 'pointer'
       });
       actions.appendChild(close);
       card.append(title, fieldsRow, file, details, note, actions);
       backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
+      (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
       let finished = false;
       const finish = () => {
         if (finished) return;
@@ -3438,19 +4002,19 @@
       const card = document.createElement('div');
       card.setAttribute('role', 'dialog');
       card.setAttribute('aria-modal', 'true');
-      card.setAttribute('aria-label', 'Santander '+report.environment+' – Correlação de pagamentos e títulos');
+      card.setAttribute('aria-label', 'Santander – Correlação de pagamentos e títulos');
       Object.assign(card.style, {
-        width: 'min(1550px, 98vw)', maxHeight: '94vh', background: '#fff', borderRadius: '12px',
+        width: 'min(1550px, 98vw)', maxHeight: '94vh', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '12px', overflow: 'hidden'
       });
       const title = document.createElement('div');
-      title.textContent = 'Conciliação Santander – '+(report.environment==='ADM'?'Administradora':'Corretora')+' | Correlação dos títulos';
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      title.textContent = 'Conciliação Santander | Correlação dos títulos';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
       const description = document.createElement('div');
       description.textContent = 'Clique em SIM ou NÃO para alternar a baixa. ' +
         'DT Baixa anterior exige confirmação; títulos já baixados no próprio dia ficam travados em NÃO.';
-      Object.assign(description.style, { fontSize: '12px', color: '#617580', lineHeight: '1.45' });
+      Object.assign(description.style, { fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)', lineHeight: '1.45' });
       const money = formatSantanderMoney;
       const parseInputCents = (raw) => {
         const text = String(raw == null ? '' : raw).trim();
@@ -3478,21 +4042,21 @@
       const summaryValues = new Map();
       for (const [label, value] of cards) {
         const box = document.createElement('div');
-        Object.assign(box.style, { padding: '9px 11px', background: '#f8fbfd', border: '1px solid #d8e1e6', borderRadius: '9px' });
+        Object.assign(box.style, { padding: '9px 11px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)', border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px' });
         const k = document.createElement('div'); k.textContent = label;
-        Object.assign(k.style, { color: '#617580', fontWeight: '700', fontSize: '11px' });
+        Object.assign(k.style, { color: 'var(--pos-ui-text-617580, #617580)', fontWeight: '700', fontSize: '11px' });
         const v = document.createElement('div'); v.textContent = value;
-        Object.assign(v.style, { color: '#173847', fontWeight: '700', fontSize: '15px', marginTop: '3px' });
+        Object.assign(v.style, { color: 'var(--pos-ui-text-173847, #173847)', fontWeight: '700', fontSize: '15px', marginTop: '3px' });
         box.append(k, v); summary.appendChild(box); summaryValues.set(label, v);
       }
       const filterBar = document.createElement('div');
       Object.assign(filterBar.style, { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' });
       const filterLabel = document.createElement('span');
       filterLabel.textContent = 'Visualizar:';
-      Object.assign(filterLabel.style, { fontSize: '12px', fontWeight: '700', color: '#244654' });
+      Object.assign(filterLabel.style, { fontSize: '12px', fontWeight: '700', color: 'var(--pos-ui-text-244654, #244654)' });
       const select = document.createElement('select');
       select.setAttribute('aria-label', 'Filtrar títulos Santander por correlação');
-      Object.assign(select.style, { padding: '7px 9px', border: '1px solid #cbdbe4', borderRadius: '7px', color: '#203844', background: '#fff' });
+      Object.assign(select.style, { padding: '7px 9px', border: '1px solid var(--pos-ui-border-cbdbe4, #cbdbe4)', borderRadius: '7px', color: 'var(--pos-ui-text-203844, #203844)', background: 'var(--pos-ui-bg-fff, #fff)' });
       for (const [value, label] of [
         ['ALL', 'Todos os títulos'], ['MATCH', 'Baixar (SIM)'], ['MANUAL', 'SIM manual'],
         ['EXCLUDED', 'NÃO manual'], ['ALREADY_PAID', 'Já baixados'],
@@ -3501,12 +4065,12 @@
         const option = document.createElement('option'); option.value = value; option.textContent = label; select.appendChild(option);
       }
       const counter = document.createElement('span');
-      Object.assign(counter.style, { fontSize: '12px', color: '#617580' });
+      Object.assign(counter.style, { fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)' });
       filterBar.append(filterLabel, select, counter);
       const wrapper = document.createElement('div');
-      Object.assign(wrapper.style, { overflow: 'auto', minHeight: '190px', border: '1px solid #d8e1e6', borderRadius: '9px', flex: '1 1 auto' });
+      Object.assign(wrapper.style, { overflow: 'auto', minHeight: '190px', border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px', flex: '1 1 auto' });
       const table = document.createElement('table');
-      Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', color: '#17313f', fontSize: '12px' });
+      Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', color: 'var(--pos-ui-text-17313f, #17313f)', fontSize: '12px' });
       const columns = [
         ['Baixar?', 'status'], ['Prefixo', 'prefix'], ['Nº título', 'title'], ['Tipo', 'type'],
         ['Fornecedor Protheus', 'supplierName'], ['Valor título', 'titleValueCents'],
@@ -3517,8 +4081,8 @@
       const head = document.createElement('thead'); const headRow = document.createElement('tr');
       for (const [label, key] of columns) {
         const th = document.createElement('th'); th.textContent = label;
-        Object.assign(th.style, { position: 'sticky', top: '0', zIndex: '1', background: '#edf4f7',
-          padding: '9px 10px', borderBottom: '1px solid #d8e1e6', textAlign: key === 'titleValueCents' || key === 'bankValue' ? 'right' : 'left', whiteSpace: 'nowrap' });
+        Object.assign(th.style, { position: 'sticky', top: '0', zIndex: '1', background: 'var(--pos-ui-bg-edf4f7, #edf4f7)',
+          padding: '9px 10px', borderBottom: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', textAlign: key === 'titleValueCents' || key === 'bankValue' ? 'right' : 'left', whiteSpace: 'nowrap' });
         headRow.appendChild(th);
       }
       head.appendChild(headRow); table.appendChild(head);
@@ -3535,9 +4099,9 @@
         const record = result.title;
         const tr = document.createElement('tr');
         tr.dataset.status = result.status;
-        tr.style.background = result.status === 'MATCH' ? '#e8f6ed' :
-          result.status === 'ALREADY_PAID' ? '#eef1f4' :
-          result.status === 'REVIEW' ? '#fff2d8' : (index % 2 ? '#f8fbfd' : '#fff');
+        tr.style.background = result.status === 'MATCH' ? 'var(--pos-ui-bg-e8f6ed, #e8f6ed)' :
+          result.status === 'ALREADY_PAID' ? 'var(--pos-ui-bg-eef1f4, #eef1f4)' :
+          result.status === 'REVIEW' ? 'var(--pos-ui-bg-fff2d8, #fff2d8)' : (index % 2 ? 'var(--pos-ui-bg-f8fbfd, #f8fbfd)' : 'var(--pos-ui-bg-fff, #fff)');
         const status = result.status === 'MATCH' ? 'SIM' : result.status === 'ALREADY_PAID' ?
           'JÁ BAIXADO' : result.status === 'REVIEW' ? 'CONFERIR' : 'NÃO';
         const values = {
@@ -3553,7 +4117,7 @@
         };
         for (const [, key] of columns) {
           const td = document.createElement('td'); td.textContent = String(values[key] ?? '—');
-          Object.assign(td.style, { padding: '8px 10px', borderBottom: '1px solid #edf1f3',
+          Object.assign(td.style, { padding: '8px 10px', borderBottom: '1px solid var(--pos-ui-border-edf1f3, #edf1f3)',
             whiteSpace: 'nowrap', textAlign: key === 'titleValueCents' || key === 'bankValue' ? 'right' : 'left', userSelect: 'text' });
           if (key === 'status') {
             td.textContent = '';
@@ -3598,8 +4162,8 @@
               ' do título ' + record.prefix + ' ' + record.title);
             input.title = 'Valor em reais. Exemplo: 12,50';
             Object.assign(input.style, { width: '78px', boxSizing: 'border-box', padding: '5px',
-              border: '1px solid #b4cbd7', borderRadius: '5px', fontSize: '12px',
-              background: '#fff', color: '#153846', display: 'none' });
+              border: '1px solid var(--pos-ui-border-b4cbd7, #b4cbd7)', borderRadius: '5px', fontSize: '12px',
+              background: 'var(--pos-ui-bg-fff, #fff)', color: 'var(--pos-ui-text-153846, #153846)', display: 'none' });
             input.addEventListener('input', () => refreshSelection());
             td.appendChild(input);
           }
@@ -3625,13 +4189,13 @@
       let unmatched = null;
       if (pendingBank.length) {
         unmatched = document.createElement('details');
-        Object.assign(unmatched.style, { border: '1px solid #e2d6b8', borderRadius: '9px', background: '#fff9e9', flex: '0 0 auto' });
+        Object.assign(unmatched.style, { border: '1px solid var(--pos-ui-border-e2d6b8, #e2d6b8)', borderRadius: '9px', background: 'var(--pos-ui-bg-fff9e9, #fff9e9)', flex: '0 0 auto' });
         const heading = document.createElement('summary');
         heading.textContent = 'Pagamentos Santander sem vínculo definido (' + pendingBank.length + ')';
-        Object.assign(heading.style, { padding: '9px 12px', cursor: 'pointer', color: '#77540e', fontSize: '12px', fontWeight: '700' });
+        Object.assign(heading.style, { padding: '9px 12px', cursor: 'pointer', color: 'var(--pos-ui-text-77540e, #77540e)', fontSize: '12px', fontWeight: '700' });
         unmatched.appendChild(heading);
         const list = document.createElement('div');
-        Object.assign(list.style, { maxHeight: '130px', overflow: 'auto', padding: '4px 12px 10px', fontSize: '12px', color: '#594c36' });
+        Object.assign(list.style, { maxHeight: '130px', overflow: 'auto', padding: '4px 12px 10px', fontSize: '12px', color: 'var(--pos-ui-text-594c36, #594c36)' });
         for (const item of pendingBank) {
           const div = document.createElement('div');
           div.style.padding = '3px 0';
@@ -3645,15 +4209,15 @@
       Object.assign(actions.style, { display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center' });
       const note = document.createElement('span');
       note.textContent = '';
-      Object.assign(note.style, { fontSize: '12px', color: '#617580', lineHeight: '1.4', flex: '1 1 auto' });
+      Object.assign(note.style, { fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)', lineHeight: '1.4', flex: '1 1 auto' });
       const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancelar';
       const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Baixar títulos';
       for (const control of [cancel, button]) Object.assign(control.style, {
         minWidth: '110px', height: '36px', padding: '0 12px', borderRadius: '8px',
         fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap', flex: '0 0 auto'
       });
-      Object.assign(cancel.style, { border: '1px solid #cbd6dc', background: '#fff', color: '#304650' });
-      Object.assign(button.style, { border: '1px solid #0079b8', background: '#0079b8', color: '#fff' });
+      Object.assign(cancel.style, { border: '1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)', background: 'var(--pos-ui-bg-fff, #fff)', color: 'var(--pos-ui-text-304650, #304650)' });
+      Object.assign(button.style, { border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', background: '#0079b8', color: '#fff' });
       button.disabled = !plan.pending.length;
       function refreshSelection() {
         try {
@@ -3679,30 +4243,30 @@
             // Mesma DT Baixa do extrato: apenas NÃO fixo, sem botão alternável.
             toggle.textContent = enabled ? 'SIM' : 'NÃO';
             toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-            toggle.style.color = locked ? '#798995' : enabled ? '#19743b' : '#7a4d17';
+            toggle.style.color = locked ? 'var(--pos-ui-text-798995, #798995)' : enabled ? 'var(--pos-ui-text-19743b, #19743b)' : 'var(--pos-ui-text-7a4d17, #7a4d17)';
             toggle.style.background = 'transparent';
             toggle.style.textDecoration = locked ? 'none' : 'underline dotted transparent';
             let status = result.status;
             if (edited && enabled && (result.status !== 'MATCH' || !!manualAdjustments[identity])) status = 'MANUAL';
             else if (edited && !enabled && result.status === 'MATCH') status = 'EXCLUDED';
             tr.dataset.status = status;
-            tr.style.background = status === 'MANUAL' ? '#e9efff' :
-              status === 'MATCH' ? '#e8f6ed' : status === 'ALREADY_PAID' ? '#eef1f4' :
-              status === 'REVIEW' ? '#fff2d8' : status === 'EXCLUDED' ? '#ffecef' :
-              (entry.index % 2 ? '#f8fbfd' : '#fff');
+            tr.style.background = status === 'MANUAL' ? 'var(--pos-ui-bg-e9efff, #e9efff)' :
+              status === 'MATCH' ? 'var(--pos-ui-bg-e8f6ed, #e8f6ed)' : status === 'ALREADY_PAID' ? 'var(--pos-ui-bg-eef1f4, #eef1f4)' :
+              status === 'REVIEW' ? 'var(--pos-ui-bg-fff2d8, #fff2d8)' : status === 'EXCLUDED' ? 'var(--pos-ui-bg-ffecef, #ffecef)' :
+              (entry.index % 2 ? 'var(--pos-ui-bg-f8fbfd, #f8fbfd)' : 'var(--pos-ui-bg-fff, #fff)');
             // O nome e a linha Santander só aparecem quando existe vínculo automático.
             // A seleção manual é destacada, jamais simulada como correspondência do banco.
             if (status === 'MANUAL') {
               cells[methodCellIndex].textContent = result.title.settlementDate ?
                 'Baixa complementar manual · DT anterior: ' + result.title.settlementDate :
                 'Incluído manualmente · sem vínculo automático';
-              cells[methodCellIndex].style.color = '#344fa7';
+              cells[methodCellIndex].style.color = 'var(--pos-ui-text-344fa7, #344fa7)';
             } else if (status === 'EXCLUDED') {
               cells[methodCellIndex].textContent = 'Excluído manualmente';
-              cells[methodCellIndex].style.color = '#a53c4e';
+              cells[methodCellIndex].style.color = 'var(--pos-ui-text-a53c4e, #a53c4e)';
             } else {
               cells[methodCellIndex].textContent = String(entry.values.method);
-              cells[methodCellIndex].style.color = '#17313f';
+              cells[methodCellIndex].style.color = 'var(--pos-ui-text-17313f, #17313f)';
             }
           }
           summaryValues.get('Previstos para baixa').textContent = currentPlan.pending.length + ' · ' + money(currentPlan.totalCents);
@@ -3720,12 +4284,12 @@
           if (currentPlan.totalFineCents || currentPlan.totalDiscountCents) note.textContent +=
             ' Ajustes manuais: + ' + money(currentPlan.totalFineCents) + ' multa, - ' +
             money(currentPlan.totalDiscountCents) + ' desconto. Valor final será validado antes de Salvar.';
-          note.style.color = currentPlan.manualCount ? '#a14d18' : '#617580';
+          note.style.color = currentPlan.manualCount ? 'var(--pos-ui-text-a14d18, #a14d18)' : 'var(--pos-ui-text-617580, #617580)';
           button.disabled = !currentPlan.pending.length;
         } catch (error) {
           currentPlan = null;
           note.textContent = 'Seleção inválida: ' + String(error && error.message || error);
-          note.style.color = '#a12622';
+          note.style.color = 'var(--pos-ui-text-a12622, #a12622)';
           button.disabled = true;
         }
         button.style.opacity = button.disabled ? '.5' : '1';
@@ -3737,7 +4301,7 @@
       card.append(title, description, summary, filterBar, wrapper);
       if (unmatched) card.appendChild(unmatched);
       card.appendChild(actions);
-      backdrop.appendChild(card); document.body.appendChild(backdrop);
+      backdrop.appendChild(card); (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
       let finished = false;
       let approvedPrior = [];
       const finish = (decision) => {
@@ -3760,38 +4324,38 @@
         box.setAttribute('aria-modal', 'true');
         box.setAttribute('aria-label', 'Confirmar baixa complementar com DT Baixa anterior');
         Object.assign(box.style, { width: 'min(600px,94vw)', maxHeight: '85vh', overflow: 'auto',
-          background: '#fff', borderRadius: '12px', padding: '22px', boxSizing: 'border-box',
+          background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px', padding: '22px', boxSizing: 'border-box',
           boxShadow: '0 16px 54px rgba(0,0,0,.4)', fontFamily: 'Arial,sans-serif' });
         const heading = document.createElement('div');
         heading.textContent = '⚠ Confirmar baixa complementar';
-        Object.assign(heading.style, { fontSize: '18px', fontWeight: '700', color: '#9a5400' });
+        Object.assign(heading.style, { fontSize: '18px', fontWeight: '700', color: 'var(--pos-ui-text-9a5400, #9a5400)' });
         const intro = document.createElement('p');
         intro.textContent = 'Os títulos abaixo foram marcados manualmente como SIM, mas já possuem DT Baixa. ' +
           'Uma nova baixa será tentada. Confira os valores antes de continuar:';
-        Object.assign(intro.style, { fontSize: '13px', lineHeight: '1.55', color: '#344b58' });
+        Object.assign(intro.style, { fontSize: '13px', lineHeight: '1.55', color: 'var(--pos-ui-text-344b58, #344b58)' });
         const list = document.createElement('div');
-        Object.assign(list.style, { maxHeight: '240px', overflow: 'auto', border: '1px solid #e4d7bc',
-          borderRadius: '8px', padding: '9px 12px', background: '#fffaf0' });
+        Object.assign(list.style, { maxHeight: '240px', overflow: 'auto', border: '1px solid var(--pos-ui-border-e4d7bc, #e4d7bc)',
+          borderRadius: '8px', padding: '9px 12px', background: 'var(--pos-ui-bg-fffaf0, #fffaf0)' });
         for (const item of entries) {
           const line = document.createElement('div');
           line.textContent = (item.prefix || '—') + ' / ' + item.title + ' · ' +
             (item.supplierName || item.supplier || '—') + ' · ' + money(item.titleValueCents) +
             ' · DT Baixa anterior: ' + item.previousSettlementDate;
-          Object.assign(line.style, { padding: '6px 0', borderBottom: '1px solid #f0e7d5',
-            fontSize: '12px', color: '#33404a' });
+          Object.assign(line.style, { padding: '6px 0', borderBottom: '1px solid var(--pos-ui-border-f0e7d5, #f0e7d5)',
+            fontSize: '12px', color: 'var(--pos-ui-text-33404a, #33404a)' });
           list.appendChild(line);
         }
         const question = document.createElement('p');
         question.textContent = 'Baixar esses títulos mesmo com data de baixa já estabelecida?';
-        Object.assign(question.style, { fontSize: '13px', fontWeight: '700', color: '#263e4b' });
+        Object.assign(question.style, { fontSize: '13px', fontWeight: '700', color: 'var(--pos-ui-text-263e4b, #263e4b)' });
         const buttons = document.createElement('div');
         Object.assign(buttons.style, { display: 'flex', justifyContent: 'flex-end', gap: '10px' });
         const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Não';
         const yes = document.createElement('button'); yes.type = 'button'; yes.textContent = 'Sim, baixar';
         for (const el of [no, yes]) Object.assign(el.style, { padding: '9px 20px', borderRadius: '7px',
           fontWeight: '700', cursor: 'pointer' });
-        Object.assign(no.style, { background: '#fff', color: '#314651', border: '1px solid #cbd6dc' });
-        Object.assign(yes.style, { background: '#b55d1e', color: '#fff', border: '1px solid #b55d1e' });
+        Object.assign(no.style, { background: 'var(--pos-ui-bg-fff, #fff)', color: 'var(--pos-ui-text-314651, #314651)', border: '1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)' });
+        Object.assign(yes.style, { background: '#b55d1e', color: '#fff', border: '1px solid var(--pos-ui-border-b55d1e, #b55d1e)' });
         no.addEventListener('click', () => { cover.remove(); button.focus(); });
         yes.addEventListener('click', () => {
           approvedPrior = entries.map((item) => ({ identity: item.identity,
@@ -3834,8 +4398,8 @@
       const box = document.createElement('div');
       box.setAttribute('role','alertdialog'); box.setAttribute('aria-modal','true');
       box.setAttribute('aria-label', record.manualAdjustment ? 'Confirmar multa ou desconto' : 'Confirmar valor de baixa complementar');
-      Object.assign(box.style, { width: 'min(530px,96vw)', background: '#fff',
-        color: '#173847', borderRadius: '12px', padding: '22px', boxSizing: 'border-box',
+      Object.assign(box.style, { width: 'min(530px,96vw)', background: 'var(--pos-ui-bg-fff, #fff)',
+        color: 'var(--pos-ui-text-173847, #173847)', borderRadius: '12px', padding: '22px', boxSizing: 'border-box',
         boxShadow: '0 18px 60px rgba(0,0,0,.45)', fontFamily: 'Arial,sans-serif' });
       const title = document.createElement('h3');
       title.textContent = record.manualAdjustment ? 'Confirmar multa/desconto antes de Salvar' :
@@ -3861,9 +4425,9 @@
       const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancelar';
       const yes = document.createElement('button'); yes.type = 'button';
       yes.textContent = 'Confirmar ' + formatSantanderMoney(amount);
-      Object.assign(no.style, { padding: '9px 14px', border: '1px solid #becbd3',
-        borderRadius: '7px', background: '#fff', color: '#173847', cursor: 'pointer' });
-      Object.assign(yes.style, { padding: '9px 14px', border: '1px solid #217245',
+      Object.assign(no.style, { padding: '9px 14px', border: '1px solid var(--pos-ui-border-becbd3, #becbd3)',
+        borderRadius: '7px', background: 'var(--pos-ui-bg-fff, #fff)', color: 'var(--pos-ui-text-173847, #173847)', cursor: 'pointer' });
+      Object.assign(yes.style, { padding: '9px 14px', border: '1px solid var(--pos-ui-border-217245, #217245)',
         borderRadius: '7px', background: '#217245', color: '#fff', cursor: 'pointer', fontWeight: '700' });
       let finished = false;
       const finish = (accepted) => {
@@ -3876,7 +4440,7 @@
       no.addEventListener('click', () => finish(false));
       yes.addEventListener('click', () => finish(true));
       actions.append(no,yes); box.append(title,info,actions);
-      overlay.appendChild(box); document.body.appendChild(overlay);
+      overlay.appendChild(box); (overlay.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(overlay));
       if (signal && signal.addEventListener) {
         if (signal.aborted) interrupted(); else signal.addEventListener('abort', interrupted, { once: true });
       }
@@ -3950,18 +4514,18 @@
         padding:'14px',boxSizing:'border-box',fontFamily:'Arial,sans-serif'});
       const card=document.createElement('div');
       card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');
-      card.setAttribute('aria-label','Santander '+(isAdmin?'ADM':'COR')+' — prévia consolidada da conciliação');
-      Object.assign(card.style,{width:'min(1650px,99vw)',height:'min(840px,93vh)',background:'#fff',
+      card.setAttribute('aria-label','Santander — prévia consolidada da conciliação');
+      Object.assign(card.style,{width:'min(1650px,99vw)',height:'min(840px,93vh)',background:'var(--pos-ui-bg-fff, #fff)',
         boxShadow:'0 23px 60px rgba(0,0,0,.36)',borderRadius:'12px',boxSizing:'border-box',
         padding:'17px',display:'flex',flexDirection:'column',gap:'12px'});
       const title=document.createElement('div');
-      title.textContent='Conciliação Santander · '+(isAdmin?'ADM':'COR')+' | Visão geral do dia';
-      Object.assign(title.style,{fontWeight:'700',fontSize:'18px',color:'#173847'});
+      title.textContent='Conciliação Santander | Visão geral do dia';
+      Object.assign(title.style,{fontWeight:'700',fontSize:'18px',color:'var(--pos-ui-text-173847, #173847)'});
       const subtitle=document.createElement('div');
       subtitle.textContent=report.fileName+'  ·  '+report.statementDate+'  ·  '+(isAdmin
         ?'Movimento Bancário / Tarifas e IOF / Contas a Pagar'
         :'Comissões / Movimento Bancário / Contas a Pagar / Contas a Receber');
-      Object.assign(subtitle.style,{fontSize:'12px',color:'#637e89',marginTop:'-6px'});
+      Object.assign(subtitle.style,{fontSize:'12px',color:'var(--pos-ui-text-637e89, #637e89)',marginTop:'-6px'});
       const stats=document.createElement('div');
       Object.assign(stats.style,{display:'flex',gap:'9px',flexWrap:'wrap'});
       const s=report.summary;
@@ -3971,16 +4535,16 @@
         ['Saídas identificadas',formatSantanderMoney(s.totalSaidasCents)]];
       for(const [caption,value] of statItems) {
         const box=document.createElement('div');
-        Object.assign(box.style,{padding:'8px 12px',borderRadius:'8px',background:'#edf4f7',
-          border:'1px solid #dce7ed',minWidth:'105px'});
+        Object.assign(box.style,{padding:'8px 12px',borderRadius:'8px',background:'var(--pos-ui-bg-edf4f7, #edf4f7)',
+          border:'1px solid var(--pos-ui-border-dce7ed, #dce7ed)',minWidth:'105px'});
         const small=document.createElement('div');small.textContent=caption;
-        Object.assign(small.style,{fontSize:'11px',color:'#5c7380'});
+        Object.assign(small.style,{fontSize:'11px',color:'var(--pos-ui-text-5c7380, #5c7380)'});
         const number=document.createElement('div');number.textContent=String(value);
-        Object.assign(number.style,{fontSize:'14px',fontWeight:'700',color:'#173847',marginTop:'5px'});
+        Object.assign(number.style,{fontSize:'14px',fontWeight:'700',color:'var(--pos-ui-text-173847, #173847)',marginTop:'5px'});
         box.append(small,number);stats.appendChild(box);
       }
       const selector=document.createElement('div');
-      Object.assign(selector.style,{display:'flex',alignItems:'center',gap:'9px',fontSize:'12px',color:'#526e79'});
+      Object.assign(selector.style,{display:'flex',alignItems:'center',gap:'9px',fontSize:'12px',color:'var(--pos-ui-text-526e79, #526e79)'});
       const filter=document.createElement('select');
       filter.setAttribute('aria-label','Filtrar movimentos da prévia');
       for(const [value,label] of [['geral','Visão geral · todas as etapas'],['identificado','Identificados para movimento bancário'],['todos','Todas as linhas analisadas'],
@@ -3988,13 +4552,13 @@
         const option=document.createElement('option');option.value=value;option.textContent=label;filter.append(option);
       }
       Object.assign(filter.style,{minWidth:'260px',padding:'8px',borderRadius:'7px',
-        border:'1px solid #c9d8e0',background:'#fff',color:'#173847'});
+        border:'1px solid var(--pos-ui-border-c9d8e0, #c9d8e0)',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-173847, #173847)'});
       const count=document.createElement('span');selector.append(filter,count);
       const gridWrap=document.createElement('div');
       Object.assign(gridWrap.style,{flex:'1 1 auto',minHeight:'140px',overflow:'auto',
-        border:'1px solid #d8e1e6',borderRadius:'8px'});
+        border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px'});
       const table=document.createElement('table');
-      Object.assign(table.style,{width:'max-content',minWidth:'100%',borderCollapse:'collapse',fontSize:'12px',color:'#193b48'});
+      Object.assign(table.style,{width:'max-content',minWidth:'100%',borderCollapse:'collapse',fontSize:'12px',color:'var(--pos-ui-text-193b48, #193b48)'});
       const head=document.createElement('thead');
       const groups=document.createElement('tr');
       const group=(name,columns,color)=>{
@@ -4010,19 +4574,19 @@
         'Documento','Valor','Histórico / Apelido','Histórico Santander','Tipo','Linha Excel','Situação'];
       for(const column of columns) {
         const th=document.createElement('th');th.textContent=column;
-        Object.assign(th.style,{position:'sticky',top:'28px',zIndex:'2',background:'#eaf3f7',
-          padding:'10px 9px',textAlign:'left',whiteSpace:'nowrap',borderBottom:'1px solid #c9dce7'});
+        Object.assign(th.style,{position:'sticky',top:'28px',zIndex:'2',background:'var(--pos-ui-bg-eaf3f7, #eaf3f7)',
+          padding:'10px 9px',textAlign:'left',whiteSpace:'nowrap',borderBottom:'1px solid var(--pos-ui-border-c9dce7, #c9dce7)'});
         header.append(th);
       }
       head.append(groups,header);
       const tbody=document.createElement('tbody');table.append(head,tbody);gridWrap.append(table);
       const note=document.createElement('div');
-      Object.assign(note.style,{fontSize:'12px',lineHeight:'1.5',color:'#627985'});
+      Object.assign(note.style,{fontSize:'12px',lineHeight:'1.5',color:'var(--pos-ui-text-627985, #627985)'});
       note.textContent='Prévia bancária (ainda não conferida no Protheus). Nenhum lançamento é realizado nesta tela.';
       const overviewWrap=document.createElement('div');
       overviewWrap.id='positiva-santander-cor-overview';
       Object.assign(overviewWrap.style,{flex:'1 1 auto',minHeight:'140px',overflowY:'auto',
-        border:'1px solid #d8e1e6',borderRadius:'8px',padding:'12px',background:'#f9fcfe',
+        border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px',padding:'12px',background:'var(--pos-ui-bg-f9fcfe, #f9fcfe)',
         display:'flex',flexDirection:'column',gap:'12px'});
       const ov=overview||{bankReport:report,payables:null,receivables:[],
         mutuoModel:api.getSantanderReceivablesMutuoDefaultModel(),
@@ -4031,37 +4595,37 @@
       const teamsText=isAdmin?'':api.formatSantanderCorCommissionsForTeams(report);
       const cardSection=(caption,details)=>{
         const section=document.createElement('section');
-        Object.assign(section.style,{border:'1px solid #dae7ec',borderRadius:'10px',background:'#fff',
+        Object.assign(section.style,{border:'1px solid var(--pos-ui-border-dae7ec, #dae7ec)',borderRadius:'10px',background:'var(--pos-ui-bg-fff, #fff)',
           padding:'10px 12px',flexShrink:'0',minWidth:'0'});
         const h=document.createElement('div');
         Object.assign(h.style,{display:'flex',justifyContent:'space-between',gap:'12px',
           alignItems:'center',marginBottom:'7px',flexWrap:'wrap'});
         const heading=document.createElement('strong');heading.textContent=caption;
-        Object.assign(heading.style,{fontSize:'13px',color:'#173847'});
+        Object.assign(heading.style,{fontSize:'13px',color:'var(--pos-ui-text-173847, #173847)'});
         const badge=document.createElement('span');badge.textContent=details;
-        Object.assign(badge.style,{fontSize:'11px',color:'#536e7b'});
+        Object.assign(badge.style,{fontSize:'11px',color:'var(--pos-ui-text-536e7b, #536e7b)'});
         h.append(heading,badge);section.append(h);overviewWrap.append(section);
         return {section,heading:h,badge};
       };
       const smallTable=(target,headings,items)=>{
         const wrap=document.createElement('div');
-        Object.assign(wrap.style,{maxHeight:'178px',overflow:'auto',border:'1px solid #e2eaee',borderRadius:'7px'});
+        Object.assign(wrap.style,{maxHeight:'178px',overflow:'auto',border:'1px solid var(--pos-ui-border-e2eaee, #e2eaee)',borderRadius:'7px'});
         const t=document.createElement('table');
-        Object.assign(t.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px',color:'#183b4b'});
+        Object.assign(t.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px',color:'var(--pos-ui-text-183b4b, #183b4b)'});
         const thd=document.createElement('thead');const trh=document.createElement('tr');
         for(const heading of headings){const th=document.createElement('th');th.textContent=heading;
-          Object.assign(th.style,{position:'sticky',top:'0',background:'#ebf4f8',fontSize:'11px',
-            padding:'7px',textAlign:'left',borderBottom:'1px solid #d3e2ea'});trh.append(th);}
+          Object.assign(th.style,{position:'sticky',top:'0',background:'var(--pos-ui-bg-ebf4f8, #ebf4f8)',fontSize:'11px',
+            padding:'7px',textAlign:'left',borderBottom:'1px solid var(--pos-ui-border-d3e2ea, #d3e2ea)'});trh.append(th);}
         thd.append(trh);t.append(thd);
         const body=document.createElement('tbody');
         for(const item of items){const tr=document.createElement('tr');
           for(const value of item){const td=document.createElement('td');td.textContent=String(value??'');
-            Object.assign(td.style,{padding:'6px 7px',borderBottom:'1px solid #eef2f4',whiteSpace:'nowrap'});
+            Object.assign(td.style,{padding:'6px 7px',borderBottom:'1px solid var(--pos-ui-border-eef2f4, #eef2f4)',whiteSpace:'nowrap'});
             tr.append(td);}body.append(tr);}
         t.append(body);wrap.append(t);target.append(wrap);
       };
       const captionNote=(section,message)=>{const p=document.createElement('div');p.textContent=message;
-        Object.assign(p.style,{fontSize:'12px',color:'#5c7180',lineHeight:'1.45'});section.append(p);};
+        Object.assign(p.style,{fontSize:'12px',color:'var(--pos-ui-text-5c7180, #5c7180)',lineHeight:'1.45'});section.append(p);};
 
       // 1. Comissões podem ser copiadas antes de entrar no Protheus.
       const commissionBox=isAdmin?null:cardSection('💬 Comissões · copiar para Teams',
@@ -4077,14 +4641,14 @@
         commissionText.setAttribute('aria-label','Texto de comissões para Teams');
         Object.assign(commissionText.style,{flex:'1 1 520px',resize:'vertical',minHeight:'56px',
           maxHeight:'170px',height:Math.min(155,32+commissions.length*22)+'px',
-          border:'1px solid #c5d6dd',background:'#f8fbfc',borderRadius:'7px',padding:'8px',
-          fontFamily:'Consolas,monospace',fontSize:'12px',color:'#173847'});
+          border:'1px solid var(--pos-ui-border-c5d6dd, #c5d6dd)',background:'var(--pos-ui-bg-f8fbfc, #f8fbfc)',borderRadius:'7px',padding:'8px',
+          fontFamily:'Consolas,monospace',fontSize:'12px',color:'var(--pos-ui-text-173847, #173847)'});
         const button=document.createElement('button');button.type='button';
         button.textContent='Copiar para Teams';
         Object.assign(button.style,{background:'#17754b',color:'#fff',border:'0',borderRadius:'7px',
           padding:'10px 16px',fontWeight:'700',fontSize:'12px',cursor:'pointer'});
         const tip=document.createElement('span');tip.textContent='';
-        Object.assign(tip.style,{fontSize:'11px',color:'#28754b'});
+        Object.assign(tip.style,{fontSize:'11px',color:'var(--pos-ui-text-28754b, #28754b)'});
         button.addEventListener('click',async()=>{
           const copied=await copySantanderCommissionsToClipboard(teamsText,commissionText);
           if(copied){button.textContent='✓ Copiado!';tip.textContent='Pronto para colar no Teams.';}
@@ -4152,16 +4716,16 @@
       Object.assign(footer.style,{display:'flex',justifyContent:'space-between',alignItems:'center'});
       const legend=document.createElement('span');
       legend.textContent='A–H: contas e naturezas do modelo · I: documento · J: valor · K: histórico/apelido';
-      Object.assign(legend.style,{fontSize:'11px',color:'#607782'});
+      Object.assign(legend.style,{fontSize:'11px',color:'var(--pos-ui-text-607782, #607782)'});
       const controls=document.createElement('div');
       Object.assign(controls.style,{display:'flex',gap:'9px',alignItems:'center'});
       const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
-      Object.assign(cancel.style,{border:'1px solid #b6c8d3',color:'#285268',background:'#fff',
+      Object.assign(cancel.style,{border:'1px solid var(--pos-ui-border-b6c8d3, #b6c8d3)',color:'var(--pos-ui-text-285268, #285268)',background:'var(--pos-ui-bg-fff, #fff)',
         borderRadius:'8px',fontWeight:'700',padding:'10px 22px',cursor:'pointer'});
       const launch=document.createElement('button');launch.type='button';launch.textContent='Conferir no Protheus';
       launch.disabled=false;
       launch.title='Aplica filtro no Movimento Bancário antes de liberar lançamentos';
-      Object.assign(launch.style,{border:'1px solid #0079b8',color:'#fff',
+      Object.assign(launch.style,{border:'1px solid var(--pos-ui-border-0079b8, #0079b8)',color:'#fff',
         background:launch.disabled?'#91a5af':'#0079b8',
         borderRadius:'8px',fontWeight:'700',padding:'10px 22px',
         cursor:launch.disabled?'not-allowed':'pointer'});
@@ -4178,7 +4742,7 @@
         count.textContent=visible.length+' lançamento(s)';
         for(const row of visible) {
           const tr=document.createElement('tr');
-          tr.style.background=row.status==='identificado'?'#f4f9fc':'#fff';
+          tr.style.background=row.status==='identificado'?'var(--pos-ui-bg-f4f9fc, #f4f9fc)':'var(--pos-ui-bg-fff, #fff)';
           const m=row.model||{};
           const values=[m.sourceBank,m.sourceAgency,m.sourceAccount,m.sourceNature,
             m.targetBank,m.targetAgency,m.targetAccount,m.targetNature,row.documentNumber,
@@ -4187,11 +4751,11 @@
             String(row.rowNumber),formatStatus(row)];
           values.forEach((value,index)=>{
             const td=document.createElement('td');td.textContent=String(value==null||value===''?'—':value);
-            Object.assign(td.style,{padding:'9px',whiteSpace:'nowrap',borderBottom:'1px solid #e8eef1',
-              background:index===14?(row.status==='identificado'?'#d9f2e4':row.status==='conflito'?'#fff0db':'#f3f5f6'):'transparent',
-              color:index===14?(row.status==='identificado'?'#155c3a':'#5b6770'):'#173847',
+            Object.assign(td.style,{padding:'9px',whiteSpace:'nowrap',borderBottom:'1px solid var(--pos-ui-border-e8eef1, #e8eef1)',
+              background:index===14?(row.status==='identificado'?'var(--pos-ui-bg-d9f2e4, #d9f2e4)':row.status==='conflito'?'var(--pos-ui-bg-fff0db, #fff0db)':'var(--pos-ui-bg-f3f5f6, #f3f5f6)'):'transparent',
+              color:index===14?(row.status==='identificado'?'var(--pos-ui-text-155c3a, #155c3a)':'var(--pos-ui-text-5b6770, #5b6770)'):'var(--pos-ui-text-173847, #173847)',
               fontWeight:index===9||index===14?'700':'400'});
-            if(index===9)td.style.color=row.valueCents<0?'#b12d31':'#1a7749';
+            if(index===9)td.style.color=row.valueCents<0?'var(--pos-ui-text-b12d31, #b12d31)':'var(--pos-ui-text-1a7749, #1a7749)';
             tr.append(td);
           });
           tbody.append(tr);
@@ -4209,7 +4773,7 @@
       cancel.addEventListener('click',()=>finish('cancel'));
       launch.addEventListener('click',()=>finish('continue'));
       card.append(title,subtitle,stats,selector,overviewWrap,gridWrap,note,footer);
-      backdrop.append(card);document.body.append(backdrop);render();
+      backdrop.append(card);(backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.append(backdrop));render();
       if(signal){if(signal.aborted)interrupted();else signal.addEventListener('abort',interrupted,{once:true});}
       try{cancel.focus();}catch(_){}
     });
@@ -4223,22 +4787,22 @@
       Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'2147483647',background:'rgba(15,27,34,.55)',
         display:'flex',alignItems:'center',justifyContent:'center',padding:'16px',boxSizing:'border-box',fontFamily:'Arial,sans-serif'});
       const box=document.createElement('div');box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
-      box.setAttribute('aria-label','Movimento Bancário '+(report.environment==='ADM'?'ADM':'COR')+' — Conferência Protheus');
-      Object.assign(box.style,{width:'min(1600px,98vw)',height:'min(780px,92vh)',background:'#fff',borderRadius:'12px',
+      box.setAttribute('aria-label','Movimento Bancário — Conferência Protheus');
+      Object.assign(box.style,{width:'min(1600px,98vw)',height:'min(780px,92vh)',background:'var(--pos-ui-bg-fff, #fff)',borderRadius:'12px',
         boxShadow:'0 25px 65px rgba(0,0,0,.36)',padding:'18px',display:'flex',flexDirection:'column',gap:'12px'});
-      const title=document.createElement('div');title.textContent='Movimento Bancário · '+(report.environment==='ADM'?'ADM':'COR')+' | Santander × Protheus';
-      Object.assign(title.style,{fontSize:'18px',fontWeight:'700',color:'#183b4b'});
+      const title=document.createElement('div');title.textContent='Movimento Bancário | Santander × Protheus';
+      Object.assign(title.style,{fontSize:'18px',fontWeight:'700',color:'var(--pos-ui-text-183b4b, #183b4b)'});
       const sub=document.createElement('div');sub.textContent=`${report.statementDate} · ${correlation.gridCount} registro(s) na grade · `+
         `${correlation.already.length} já lançado(s) · ${correlation.pending.length} pendente(s) · ${correlation.review.length} a conferir`;
-      Object.assign(sub.style,{fontSize:'13px',color:'#52717d'});
-      const area=document.createElement('div');Object.assign(area.style,{flex:'1',overflow:'auto',border:'1px solid #d8e5eb',borderRadius:'9px'});
-      const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px',color:'#173847'});
+      Object.assign(sub.style,{fontSize:'13px',color:'var(--pos-ui-text-52717d, #52717d)'});
+      const area=document.createElement('div');Object.assign(area.style,{flex:'1',overflow:'auto',border:'1px solid var(--pos-ui-border-d8e5eb, #d8e5eb)',borderRadius:'9px'});
+      const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px',color:'var(--pos-ui-text-173847, #173847)'});
       const header=document.createElement('thead');const hr=document.createElement('tr');
       for(const h of ['Situação','Origem (Banco / Ag. / Conta / Natureza)','Destino (Banco / Ag. / Conta / Natureza)',
         'Tipo','Documento','Valor','Histórico / Apelido','Linha Excel']){
         const th=document.createElement('th');th.textContent=h;
-        Object.assign(th.style,{padding:'10px 9px',textAlign:'left',whiteSpace:'nowrap',background:'#e9f3f8',
-          position:'sticky',top:0,borderBottom:'1px solid #c8dce7'});hr.append(th);
+        Object.assign(th.style,{padding:'10px 9px',textAlign:'left',whiteSpace:'nowrap',background:'var(--pos-ui-bg-e9f3f8, #e9f3f8)',
+          position:'sticky',top:0,borderBottom:'1px solid var(--pos-ui-border-c8dce7, #c8dce7)'});hr.append(th);
       }
       header.append(hr);table.append(header);const body=document.createElement('tbody');
       for(const entry of correlation.entries){
@@ -4248,16 +4812,16 @@
           [model.targetBank,model.targetAgency,model.targetAccount,model.targetNature].join(' / '),
           entry.category==='tarifa'?'M1':'TB',entry.documentNumber,formatSantanderMoney(entry.valueCents),model.alias,String(entry.rowNumber)];
         for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=String(values[i]);
-          Object.assign(td.style,{padding:'10px 9px',borderBottom:'1px solid #e7eef2',whiteSpace:'nowrap',
-            background:i===0?(entry.bankStatus==='JA_LANCADO'?'#def4e7':entry.bankStatus==='CONFERIR'?'#fff0d5':'#f1f6f8'):'transparent',
-            color:i===0?(entry.bankStatus==='JA_LANCADO'?'#156139':entry.bankStatus==='CONFERIR'?'#935d00':'#315364'):'#183b4b',
+          Object.assign(td.style,{padding:'10px 9px',borderBottom:'1px solid var(--pos-ui-border-e7eef2, #e7eef2)',whiteSpace:'nowrap',
+            background:i===0?(entry.bankStatus==='JA_LANCADO'?'var(--pos-ui-bg-def4e7, #def4e7)':entry.bankStatus==='CONFERIR'?'var(--pos-ui-bg-fff0d5, #fff0d5)':'var(--pos-ui-bg-f1f6f8, #f1f6f8)'):'transparent',
+            color:i===0?(entry.bankStatus==='JA_LANCADO'?'var(--pos-ui-text-156139, #156139)':entry.bankStatus==='CONFERIR'?'var(--pos-ui-text-935d00, #935d00)':'var(--pos-ui-text-315364, #315364)'):'var(--pos-ui-text-183b4b, #183b4b)',
             fontWeight:i===0||i===5?'700':'400'});tr.append(td);}body.append(tr);
       }
       table.append(body);area.append(table);
       const note=document.createElement('div');note.textContent=correlation.pending.length===0
         ? 'Nenhum movimento pendente. Cancelar encerra esta conferência bancária; se houver arquivo de Pagamentos, a rotina continua em Contas a Pagar.'
         : 'Somente pendências confirmadas podem ser lançadas. Primeiro as transferências, depois as tarifas via +Pagar. Cancelar encerra sem novos lançamentos.';
-      Object.assign(note.style,{fontSize:'12px',color:'#607782'});
+      Object.assign(note.style,{fontSize:'12px',color:'var(--pos-ui-text-607782, #607782)'});
       const controls=document.createElement('div');Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'9px'});
       const cancel=document.createElement('button');cancel.textContent='Cancelar';cancel.type='button';
       const launch=document.createElement('button');launch.textContent='Lançar movimentos e tarifas';launch.type='button';
@@ -4265,9 +4829,9 @@
       if(launch.disabled)launch.title='Nenhum movimento pendente: tudo já lançado ou bloqueado para conferência';
       for(const btn of [cancel,launch])Object.assign(btn.style,{padding:'10px 20px',borderRadius:'8px',
         fontSize:'12px',fontWeight:'700',cursor:btn.disabled?'not-allowed':'pointer'});
-      Object.assign(cancel.style,{border:'1px solid #b5c8d1',background:'#fff',color:'#2b4d5d'});
-      Object.assign(launch.style,{border:'1px solid #0079b8',background:launch.disabled?'#a3b4bc':'#0079b8',color:'#fff'});
-      controls.append(cancel,launch);box.append(title,sub,area,note,controls);overlay.append(box);document.body.append(overlay);
+      Object.assign(cancel.style,{border:'1px solid var(--pos-ui-border-b5c8d1, #b5c8d1)',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-2b4d5d, #2b4d5d)'});
+      Object.assign(launch.style,{border:'1px solid var(--pos-ui-border-0079b8, #0079b8)',background:launch.disabled?'var(--pos-ui-bg-a3b4bc, #a3b4bc)':'#0079b8',color:'#fff'});
+      controls.append(cancel,launch);box.append(title,sub,area,note,controls);overlay.append(box);(overlay.setAttribute("data-pos-ui-theme-root", ""), document.body.append(overlay));
       let finished=false;const finish=(answer)=>{if(finished)return;finished=true;
         if(signal)signal.removeEventListener('abort',onAbort);overlay.remove();resolve(answer);};
       // Distingue cancelamento deliberado de uma conferência já conciliada.
@@ -4288,23 +4852,23 @@
         display:'flex',justifyContent:'center',alignItems:'center',padding:'16px',boxSizing:'border-box',fontFamily:'Arial,sans-serif'});
       const box=document.createElement('div');box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
       box.setAttribute('aria-label','Contas a Receber COR — Conferência de mútuos');
-      Object.assign(box.style,{width:'min(1400px,98vw)',height:'min(750px,90vh)',background:'#fff',
+      Object.assign(box.style,{width:'min(1400px,98vw)',height:'min(750px,90vh)',background:'var(--pos-ui-bg-fff, #fff)',
         padding:'18px',borderRadius:'12px',display:'flex',flexDirection:'column',gap:'12px',
         boxShadow:'0 25px 65px rgba(0,0,0,.36)'});
       const heading=document.createElement('div');heading.textContent='Contas a Receber · COR | Possíveis mútuos';
-      Object.assign(heading.style,{fontSize:'18px',fontWeight:'700',color:'#183b4b'});
+      Object.assign(heading.style,{fontSize:'18px',fontWeight:'700',color:'var(--pos-ui-text-183b4b, #183b4b)'});
       const subtitle=document.createElement('div');subtitle.textContent=date+' · '+receipts.length+' recebimento(s) · '+
         comparison.already.length+' já lançado(s) · '+comparison.pending.length+' pendente(s) · '+
         comparison.review.length+' a conferir · '+comparison.pendingSettlement.length+' aguardando baixa';
-      Object.assign(subtitle.style,{fontSize:'13px',color:'#52717d'});
+      Object.assign(subtitle.style,{fontSize:'13px',color:'var(--pos-ui-text-52717d, #52717d)'});
       const scroller=document.createElement('div');Object.assign(scroller.style,{flex:'1',overflow:'auto',
-        border:'1px solid #d8e5eb',borderRadius:'9px'});
+        border:'1px solid var(--pos-ui-border-d8e5eb, #d8e5eb)',borderRadius:'9px'});
       const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});
       const thead=document.createElement('thead'),trHead=document.createElement('tr');
       for(const title of ['Situação','Data','Histórico Santander','CNPJ','Valor','Título Protheus','Vínculo','Linha Excel']){
         const th=document.createElement('th');th.textContent=title;
-        Object.assign(th.style,{padding:'10px',background:'#e9f3f8',color:'#183b4b',textAlign:'left',
-          whiteSpace:'nowrap',borderBottom:'1px solid #c8dce7',position:'sticky',top:'0'});trHead.append(th);
+        Object.assign(th.style,{padding:'10px',background:'var(--pos-ui-bg-e9f3f8, #e9f3f8)',color:'var(--pos-ui-text-183b4b, #183b4b)',textAlign:'left',
+          whiteSpace:'nowrap',borderBottom:'1px solid var(--pos-ui-border-c8dce7, #c8dce7)',position:'sticky',top:'0'});trHead.append(th);
       }
       thead.append(trHead);table.append(thead);const tbody=document.createElement('tbody');
       for(const entry of comparison.entries){
@@ -4313,17 +4877,17 @@
         const texts=[label,entry.date,entry.history,entry.cnpj,formatSantanderMoney(entry.valueCents),
           entry.existing?.title || '—',entry.evidence || '—',String(entry.rowNumber)];
         texts.forEach((value,index)=>{const td=document.createElement('td');td.textContent=String(value);
-          Object.assign(td.style,{padding:'10px',borderBottom:'1px solid #e7eef2',whiteSpace:'nowrap',
-            color:index===0?(entry.status==='JA_LANCADO'?'#16633f':entry.status==='CONFERIR'?'#935d00':'#315364'):'#173847',
+          Object.assign(td.style,{padding:'10px',borderBottom:'1px solid var(--pos-ui-border-e7eef2, #e7eef2)',whiteSpace:'nowrap',
+            color:index===0?(entry.status==='JA_LANCADO'?'var(--pos-ui-text-16633f, #16633f)':entry.status==='CONFERIR'?'var(--pos-ui-text-935d00, #935d00)':'var(--pos-ui-text-315364, #315364)'):'var(--pos-ui-text-173847, #173847)',
             fontWeight:index===0||index===4?'700':'400',
-            background:index===0?(entry.status==='JA_LANCADO'?'#def4e7':entry.status==='CONFERIR'?'#fff0d5':'#f1f6f8'):'transparent'});
+            background:index===0?(entry.status==='JA_LANCADO'?'var(--pos-ui-bg-def4e7, #def4e7)':entry.status==='CONFERIR'?'var(--pos-ui-bg-fff0d5, #fff0d5)':'var(--pos-ui-bg-f1f6f8, #f1f6f8)'):'transparent'});
           tr.append(td);});tbody.append(tr);
       }
       table.append(tbody);scroller.append(table);
       const note=document.createElement('div');note.textContent=comparison.review.length
         ? 'Valores iguais sem identificação segura ficam em CONFERIR, para impedir duplicidade.'
         : 'Lançar recebimentos cria os títulos pendentes, confirma os dados, realiza baixa NORMAL no banco 033 e encerra a etapa.';
-      Object.assign(note.style,{fontSize:'12px',color:'#617580'});
+      Object.assign(note.style,{fontSize:'12px',color:'var(--pos-ui-text-617580, #617580)'});
       const actions=document.createElement('div');Object.assign(actions.style,{display:'flex',justifyContent:'flex-end',gap:'9px'});
       const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
       const launch=document.createElement('button');launch.type='button';launch.textContent='Lançar recebimentos';
@@ -4331,9 +4895,9 @@
       if(launch.disabled)launch.title='Nenhum recebimento ou baixa pendente';
       for(const button of [cancel,launch])Object.assign(button.style,{borderRadius:'8px',padding:'10px 20px',
         cursor:button.disabled?'not-allowed':'pointer',fontWeight:'700',fontSize:'12px'});
-      Object.assign(cancel.style,{border:'1px solid #b5c8d1',background:'#fff',color:'#2b4d5d'});
-      Object.assign(launch.style,{border:'1px solid #0079b8',background:launch.disabled?'#a3b4bc':'#0079b8',color:'#fff'});
-      actions.append(cancel,launch);box.append(heading,subtitle,scroller,note,actions);overlay.append(box);document.body.append(overlay);
+      Object.assign(cancel.style,{border:'1px solid var(--pos-ui-border-b5c8d1, #b5c8d1)',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-2b4d5d, #2b4d5d)'});
+      Object.assign(launch.style,{border:'1px solid var(--pos-ui-border-0079b8, #0079b8)',background:launch.disabled?'var(--pos-ui-bg-a3b4bc, #a3b4bc)':'#0079b8',color:'#fff'});
+      actions.append(cancel,launch);box.append(heading,subtitle,scroller,note,actions);overlay.append(box);(overlay.setAttribute("data-pos-ui-theme-root", ""), document.body.append(overlay));
       let finished=false;
       const finish=(result)=>{if(finished)return;finished=true;
         if(signal)signal.removeEventListener('abort',abort);overlay.remove();resolve(result);};
@@ -4589,7 +5153,8 @@
       diagnosticLogger.log('SANTANDER_BANK_FILTER_READY','Filtro criado e validado antes da comparação e do lançamento.',filter);
       setStatus('MOVIMENTO BANCÁRIO '+label+' — lendo movimentos já lançados...');
       const registered=await api.collectSantanderBankGridRecords(document,{
-        signal,onTrustedClick:actions.click
+        signal,onTrustedClick:actions.click,expectedDate:result.statementDate,
+        onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
       });
       const compare=api.correlateSantanderBankWithProtheus(result,registered);
       diagnosticLogger.log('SANTANDER_BANK_COMPARE_READY','Movimentos existentes comparados antes de liberar o botão.',{
@@ -4643,10 +5208,11 @@
           diagnosticLogger.log('SANTANDER_BANK_DRAFT_DONE','Movimento pendente preenchido.',draft);
           const committed=await api.confirmSantanderBankFirstDraft(document,single,{
             signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+            registeredBefore:registered,confirmedBefore:regular.slice(0,successful),
             onLog:(category,message,data)=>diagnosticLogger.log(category,message,data),onStatus:setStatus
           });
           successful++;
-          diagnosticLogger.log('SANTANDER_BANK_MOVEMENT_COMMITTED','Transferência confirmada pelo reset.',{
+          diagnosticLogger.log('SANTANDER_BANK_MOVEMENT_COMMITTED','Transferência confirmada pelo reset ou pela grade.',{
             ...committed,index:successful,total:regular.length
           });
         }catch(error){
@@ -4713,7 +5279,7 @@
 
   async function runSantanderCorBankStep(item,routine,runOptions) {
     const original=routine.label;
-    item.disabled=true;item.style.cursor='default';item.style.background='#eef6fb';
+    item.disabled=true;item.style.cursor='default';item.style.background='var(--pos-ui-bg-eef6fb, #eef6fb)';
     showDebugPanel();runningAbortOrigin='none';runningController=new AbortController();setCancelEnabled(true);
     const signal=runningController.signal;
     try {
@@ -4737,7 +5303,7 @@
         item.textContent=message;
       }
     } finally {
-      runningController=null;runningAbortOrigin='none';setCancelEnabled(false);
+      await waitEmergencyStop(runningController);runningController=null;runningAbortOrigin='none';setCancelEnabled(false);
       window.setTimeout(()=>{item.textContent=original;item.disabled=false;item.style.cursor='pointer';item.style.background='transparent';},1800);
     }
   }
@@ -4748,7 +5314,7 @@
     const original = routine.label;
     item.disabled = true;
     item.style.cursor = 'default';
-    item.style.background = '#eef6fb';
+    item.style.background = 'var(--pos-ui-bg-eef6fb, #eef6fb)';
     showDebugPanel();
     runningAbortOrigin = 'none';
     runningController = new AbortController();
@@ -5141,18 +5707,18 @@
           message, stack: error && error.stack ? String(error.stack).slice(0, 4000) : ''
         });
         await diagnosticLogger.stopRun('erro', { message });
-        item.style.color = '#a12622';
+        item.style.color = 'var(--pos-ui-text-a12622, #a12622)';
       }
       window.setTimeout(() => {
         item.textContent = original;
-        item.style.color = '#1a1a1a';
+        item.style.color = 'var(--pos-ui-text-1a1a1a, #1a1a1a)';
         item.disabled = false;
         item.style.cursor = 'pointer';
         item.style.background = 'transparent';
       }, 3000);
     } finally {
       if (ownProtection) try { await stopBackgroundProtection(); } catch (_) {}
-      runningController = null;
+      await waitEmergencyStop(runningController);runningController=null;
       runningAbortOrigin = 'none';
       setCancelEnabled(false);
       // Retira o painel ao encerrar de verdade. Erros permanecem visíveis para debug.
@@ -5160,7 +5726,7 @@
       // Cobre também os encerramentos normais sem arquivo de Pagamentos.
       window.setTimeout(() => {
         item.textContent=original; item.disabled=false;item.style.cursor='pointer';
-        item.style.background='transparent';item.style.color='#1a1a1a';
+        item.style.background='transparent';item.style.color='var(--pos-ui-text-1a1a1a, #1a1a1a)';
         closeMenu();
       },2000);
     }
@@ -5182,33 +5748,33 @@
       const card = document.createElement('div');
       card.setAttribute('role', 'dialog');
       card.setAttribute('aria-modal', 'true');
-      card.setAttribute('aria-label', 'Opções do ISS Corretora');
+      card.setAttribute('aria-label', 'Opções do ISS');
       Object.assign(card.style, {
-        width: 'min(500px, 94vw)', background: '#fff', borderRadius: '12px',
+        width: 'min(500px, 94vw)', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif'
       });
 
       const title = document.createElement('div');
-      title.textContent = 'Opções do ISS Corretora';
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      title.textContent = 'Opções do ISS';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
       const subtitle = document.createElement('div');
       subtitle.textContent = 'Escolha as tabelas e, se desejar, execute a baixa dos títulos pendentes.';
-      Object.assign(subtitle.style, { marginTop: '5px', marginBottom: '14px', fontSize: '12px', color: '#617580' });
+      Object.assign(subtitle.style, { marginTop: '5px', marginBottom: '14px', fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)' });
 
       const createOption = (text) => {
         const label = document.createElement('label');
         Object.assign(label.style, {
           display: 'flex', alignItems: 'center', gap: '9px', padding: '11px 12px', marginBottom: '8px',
-          border: '1px solid #d8e1e6', borderRadius: '9px', background: '#f8fbfd',
-          color: '#203844', fontSize: '13px', cursor: 'pointer', userSelect: 'none'
+          border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)',
+          color: 'var(--pos-ui-text-203844, #203844)', fontSize: '13px', cursor: 'pointer', userSelect: 'none'
         });
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.checked = false;
         checkbox.style.width = '17px';
         checkbox.style.height = '17px';
-        checkbox.style.accentColor = '#0079b8';
+        checkbox.style.accentColor = 'var(--pos-ui-accent-0079b8, #0079b8)';
         const optionText = document.createElement('span');
         optionText.textContent = text;
         label.appendChild(checkbox);
@@ -5247,8 +5813,8 @@
           fontFamily: 'Arial, sans-serif', fontSize: '12px', fontWeight: '700', cursor: 'pointer'
         });
       }
-      Object.assign(cancel.style, { border: '1px solid #cbd6dc', background: '#fff', color: '#304650' });
-      Object.assign(start.style, { border: '1px solid #0079b8', background: '#0079b8', color: '#fff' });
+      Object.assign(cancel.style, { border: '1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)', background: 'var(--pos-ui-bg-fff, #fff)', color: 'var(--pos-ui-text-304650, #304650)' });
+      Object.assign(start.style, { border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', background: '#0079b8', color: '#fff' });
       actions.appendChild(cancel);
       actions.appendChild(start);
 
@@ -5261,7 +5827,7 @@
       card.appendChild(afterFilterOption.label);
       card.appendChild(actions);
       backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
+      (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
 
       let finished = false;
       const finish = (value) => {
@@ -5291,32 +5857,32 @@
       const panel = document.createElement('div');
       panel.id = 'positiva-iss-corretora-date-pause';
       panel.setAttribute('role', 'dialog');
-      panel.setAttribute('aria-label', 'ISS Corretora – Pausa no Vencto Real');
+      panel.setAttribute('aria-label', 'ISS – Pausa no Vencto Real');
       Object.assign(panel.style, {
         position: 'fixed', right: '24px', top: '86px', zIndex: '2147483647',
         width: 'min(350px, calc(100vw - 48px))', padding: '15px 16px', boxSizing: 'border-box',
-        background: '#fff', border: '1px solid #cbd8df', borderRadius: '12px',
-        boxShadow: '0 16px 48px rgba(0,0,0,.28)', fontFamily: 'Arial, sans-serif', color: '#203844'
+        background: 'var(--pos-ui-bg-fff, #fff)', border: '1px solid var(--pos-ui-border-cbd8df, #cbd8df)', borderRadius: '12px',
+        boxShadow: '0 16px 48px rgba(0,0,0,.28)', fontFamily: 'Arial, sans-serif', color: 'var(--pos-ui-text-203844, #203844)'
       });
 
       const title = document.createElement('div');
       title.textContent = 'Rotina pausada no Vencto Real';
-      Object.assign(title.style, { fontSize: '15px', fontWeight: '700', color: '#173847' });
+      Object.assign(title.style, { fontSize: '15px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
 
       const text = document.createElement('div');
       text.textContent = 'Digite a data desejada diretamente no campo Vencto Real do Protheus e depois clique em Continuar.';
-      Object.assign(text.style, { marginTop: '7px', fontSize: '12px', lineHeight: '1.45', color: '#536b77' });
+      Object.assign(text.style, { marginTop: '7px', fontSize: '12px', lineHeight: '1.45', color: 'var(--pos-ui-text-536b77, #536b77)' });
 
       const suggested = document.createElement('div');
       suggested.textContent = 'Data automática seria: ' + String(data && data.suggestedValue || '');
-      Object.assign(suggested.style, { marginTop: '8px', fontSize: '11px', color: '#7a8d96' });
+      Object.assign(suggested.style, { marginTop: '8px', fontSize: '11px', color: 'var(--pos-ui-text-7a8d96, #7a8d96)' });
 
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = 'Continuar';
       Object.assign(button.style, {
         display: 'block', marginLeft: 'auto', marginTop: '13px', minWidth: '100px', height: '36px',
-        padding: '0 16px', border: '1px solid #0079b8', borderRadius: '8px',
+        padding: '0 16px', border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', borderRadius: '8px',
         background: '#0079b8', color: '#fff', fontWeight: '700', cursor: 'pointer'
       });
 
@@ -5324,7 +5890,7 @@
       panel.appendChild(text);
       panel.appendChild(suggested);
       panel.appendChild(button);
-      document.body.appendChild(panel);
+      (panel.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(panel));
 
       let finished = false;
       const finish = () => {
@@ -5358,16 +5924,16 @@
       const card = document.createElement('div');
       card.setAttribute('role', 'dialog');
       card.setAttribute('aria-modal', 'true');
-      card.setAttribute('aria-label', 'ISS Corretora – Conferência da guia');
+      card.setAttribute('aria-label', 'ISS – Conferência da guia');
       Object.assign(card.style, {
-        width: 'min(1320px, 96vw)', maxHeight: '90vh', background: '#fff', borderRadius: '12px',
+        width: 'min(1320px, 96vw)', maxHeight: '90vh', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '12px', overflow: 'hidden'
       });
 
       const title = document.createElement('div');
-      title.textContent = 'ISS Corretora – Conferência da guia';
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      title.textContent = 'ISS – Conferência da guia';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
 
       const fieldsRow = document.createElement('div');
       Object.assign(fieldsRow.style, {
@@ -5381,21 +5947,21 @@
         const fieldBox = document.createElement('div');
         Object.assign(fieldBox.style, {
           minWidth: '0', display: 'flex', alignItems: 'baseline', gap: '6px',
-          padding: '9px 10px', border: '1px solid #d8e1e6', borderRadius: '9px',
-          background: '#f8fbfd', boxSizing: 'border-box', whiteSpace: 'normal', overflow: 'hidden'
+          padding: '9px 10px', border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px',
+          background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)', boxSizing: 'border-box', whiteSpace: 'normal', overflow: 'hidden'
         });
 
         const label = document.createElement('span');
         label.textContent = field.label + ':';
         Object.assign(label.style, {
-          flex: '0 0 auto', fontSize: '11px', fontWeight: '700', color: '#617580', userSelect: 'text'
+          flex: '0 0 auto', fontSize: '11px', fontWeight: '700', color: 'var(--pos-ui-text-617580, #617580)', userSelect: 'text'
         });
 
         const value = document.createElement('span');
         value.textContent = field.value;
         value.title = field.value;
         Object.assign(value.style, {
-          minWidth: '0', fontSize: '13px', fontWeight: '600', color: '#17313f', userSelect: 'text', cursor: 'text',
+          minWidth: '0', fontSize: '13px', fontWeight: '600', color: 'var(--pos-ui-text-17313f, #17313f)', userSelect: 'text', cursor: 'text',
           overflowWrap: 'anywhere', lineHeight: '1.25'
         });
 
@@ -5408,21 +5974,21 @@
       const details = document.createElement('details');
       details.open = true;
       Object.assign(details.style, {
-        border: '1px solid #d8e1e6', borderRadius: '9px', background: '#fbfdfe', overflow: 'hidden'
+        border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px', background: 'var(--pos-ui-bg-fbfdfe, #fbfdfe)', overflow: 'hidden'
       });
 
       const summary = document.createElement('summary');
       summary.textContent = 'Registros encontrados (' + String(records.length) + ')';
       Object.assign(summary.style, {
-        padding: '10px 12px', cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: '#244654', userSelect: 'none'
+        padding: '10px 12px', cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: 'var(--pos-ui-text-244654, #244654)', userSelect: 'none'
       });
       details.appendChild(summary);
 
       if (records.length > 0) {
         const tableWrap = document.createElement('div');
-        Object.assign(tableWrap.style, { maxHeight: '380px', overflow: 'auto', borderTop: '1px solid #e3eaee' });
+        Object.assign(tableWrap.style, { maxHeight: '380px', overflow: 'auto', borderTop: '1px solid var(--pos-ui-border-e3eaee, #e3eaee)' });
         const table = document.createElement('table');
-        Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', fontSize: '12px', color: '#17313f' });
+        Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', fontSize: '12px', color: 'var(--pos-ui-text-17313f, #17313f)' });
 
         const thead = document.createElement('thead');
         const headerRow = document.createElement('tr');
@@ -5430,8 +5996,8 @@
           const th = document.createElement('th');
           th.textContent = text;
           Object.assign(th.style, {
-            position: 'sticky', top: '0', zIndex: '1', background: '#edf4f7', padding: '8px 10px',
-            borderBottom: '1px solid #d8e1e6', textAlign: text === 'ISS devido' ? 'right' : 'left',
+            position: 'sticky', top: '0', zIndex: '1', background: 'var(--pos-ui-bg-edf4f7, #edf4f7)', padding: '8px 10px',
+            borderBottom: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', textAlign: text === 'ISS devido' ? 'right' : 'left',
             fontWeight: '700', whiteSpace: 'nowrap', userSelect: 'text'
           });
           headerRow.appendChild(th);
@@ -5447,13 +6013,13 @@
         };
         records.forEach((record, index) => {
           const tr = document.createElement('tr');
-          if (index % 2 === 1) tr.style.background = '#f8fbfd';
+          if (index % 2 === 1) tr.style.background = 'var(--pos-ui-bg-f8fbfd, #f8fbfd)';
           const values = [record.sourceType, record.nfseNumber, record.guideNumber, record.serviceCode, formatCents(record.issDueCents)];
           values.forEach((text, columnIndex) => {
             const td = document.createElement('td');
             td.textContent = String(text == null ? '' : text);
             Object.assign(td.style, {
-              padding: '7px 10px', borderBottom: '1px solid #edf1f3', whiteSpace: 'nowrap',
+              padding: '7px 10px', borderBottom: '1px solid var(--pos-ui-border-edf1f3, #edf1f3)', whiteSpace: 'nowrap',
               textAlign: columnIndex === 4 ? 'right' : 'left', userSelect: 'text', cursor: 'text'
             });
             tr.appendChild(td);
@@ -5471,7 +6037,7 @@
       close.type = 'button';
       close.textContent = 'Continuar';
       Object.assign(close.style, {
-        minWidth: '92px', height: '36px', border: '1px solid #0079b8', borderRadius: '8px',
+        minWidth: '92px', height: '36px', border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', borderRadius: '8px',
         background: '#0079b8', color: '#fff', fontWeight: '700', cursor: 'pointer'
       });
 
@@ -5481,7 +6047,7 @@
       card.appendChild(details);
       card.appendChild(actions);
       backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
+      (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
 
       let finished = false;
       const finish = () => {
@@ -5533,20 +6099,20 @@
       const card = document.createElement('div');
       card.setAttribute('role', 'dialog');
       card.setAttribute('aria-modal', 'true');
-      card.setAttribute('aria-label', 'ISS Corretora – Registros encontrados no Protheus');
+      card.setAttribute('aria-label', 'ISS – Registros encontrados no Protheus');
       Object.assign(card.style, {
-        width: 'min(1500px, 97vw)', maxHeight: '92vh', background: '#fff', borderRadius: '12px',
+        width: 'min(1500px, 97vw)', maxHeight: '92vh', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '12px', overflow: 'hidden'
       });
 
       const title = document.createElement('div');
-      title.textContent = 'ISS Corretora – Registros encontrados no Protheus';
-      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: '#173847' });
+      title.textContent = 'ISS – Registros encontrados no Protheus';
+      Object.assign(title.style, { fontSize: '17px', fontWeight: '700', color: 'var(--pos-ui-text-173847, #173847)' });
 
       const subtitle = document.createElement('div');
       subtitle.textContent = 'Filtro aplicado e grade carregada. Confira o resumo e os títulos antes de continuar.';
-      Object.assign(subtitle.style, { fontSize: '12px', color: '#617580', marginTop: '-5px' });
+      Object.assign(subtitle.style, { fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)', marginTop: '-5px' });
 
       const fieldsRow = document.createElement('div');
       Object.assign(fieldsRow.style, {
@@ -5554,19 +6120,19 @@
       });
       const summarySections = api.buildIssProtheusSummarySections(summaryData, reconciliation);
       const settlementTones = {
-        blue: ['#eef7ff', '#1681c4'], green: ['#eef9f2', '#24854d'], amber: ['#fff8e8', '#c88612'],
-        purple: ['#f5efff', '#7b4bc4'], slate: ['#f2f6f8', '#627985']
+        blue: ['var(--pos-ui-bg-eef7ff, #eef7ff)', 'var(--pos-ui-border-1681c4, #1681c4)'], green: ['var(--pos-ui-bg-eef9f2, #eef9f2)', 'var(--pos-ui-border-24854d, #24854d)'], amber: ['var(--pos-ui-bg-fff8e8, #fff8e8)', 'var(--pos-ui-border-c88612, #c88612)'],
+        purple: ['var(--pos-ui-bg-f5efff, #f5efff)', 'var(--pos-ui-border-7b4bc4, #7b4bc4)'], slate: ['var(--pos-ui-bg-f2f6f8, #f2f6f8)', 'var(--pos-ui-border-627985, #627985)']
       };
       summarySections.forEach((sectionData) => {
         const section = document.createElement('section');
         section.setAttribute('data-summary-section', sectionData.id);
         Object.assign(section.style, {
-          border: '1px solid #d8e1e6', borderRadius: '9px', background: '#f8fbfd', padding: '8px 10px', boxSizing: 'border-box'
+          border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px', background: 'var(--pos-ui-bg-f8fbfd, #f8fbfd)', padding: '8px 10px', boxSizing: 'border-box'
         });
         const sectionTitle = document.createElement('div');
         sectionTitle.textContent = sectionData.title;
         Object.assign(sectionTitle.style, {
-          color: '#506975', fontSize: '10px', fontWeight: '700', letterSpacing: '.35px',
+          color: 'var(--pos-ui-text-506975, #506975)', fontSize: '10px', fontWeight: '700', letterSpacing: '.35px',
           textTransform: 'uppercase', marginBottom: '6px'
         });
         const sectionGrid = document.createElement('div');
@@ -5576,7 +6142,7 @@
         });
         sectionData.items.forEach((item) => {
           const box = document.createElement('div');
-          const tone = settlementTones[item.tone] || ['transparent', '#c7d4da'];
+          const tone = settlementTones[item.tone] || ['transparent', 'var(--pos-ui-border-c7d4da, #c7d4da)'];
           Object.assign(box.style, {
             minWidth: '0', padding: sectionData.id === 'settlement' ? '7px 10px' : '5px 9px',
             borderLeft: (sectionData.id === 'settlement' ? '4px' : '1px') + ' solid ' + tone[1],
@@ -5584,12 +6150,12 @@
           });
           const label = document.createElement('div');
           label.textContent = String(item.label);
-          Object.assign(label.style, { fontSize: '10.5px', fontWeight: '700', color: '#617580', marginBottom: '3px' });
+          Object.assign(label.style, { fontSize: '10.5px', fontWeight: '700', color: 'var(--pos-ui-text-617580, #617580)', marginBottom: '3px' });
           const value = document.createElement('div');
           const hasCents = Object.prototype.hasOwnProperty.call(item, 'valueCents');
           value.textContent = hasCents ? money(item.valueCents) : String(item.value == null ? '—' : item.value);
           Object.assign(value.style, {
-            fontSize: sectionData.id === 'settlement' ? '16px' : '14px', fontWeight: '700', color: '#17313f',
+            fontSize: sectionData.id === 'settlement' ? '16px' : '14px', fontWeight: '700', color: 'var(--pos-ui-text-17313f, #17313f)',
             whiteSpace: 'normal', overflowWrap: 'break-word', lineHeight: '1.2'
           });
           box.appendChild(label);
@@ -5597,7 +6163,7 @@
           if (item.detail || Object.prototype.hasOwnProperty.call(item, 'detailCents')) {
             const detail = document.createElement('div');
             detail.textContent = item.detail || money(item.detailCents);
-            Object.assign(detail.style, { fontSize: '11px', color: '#617580', marginTop: '3px', whiteSpace: 'normal' });
+            Object.assign(detail.style, { fontSize: '11px', color: 'var(--pos-ui-text-617580, #617580)', marginTop: '3px', whiteSpace: 'normal' });
             box.appendChild(detail);
           }
           sectionGrid.appendChild(box);
@@ -5609,10 +6175,10 @@
 
       const tableWrap = document.createElement('div');
       Object.assign(tableWrap.style, {
-        minHeight: '180px', maxHeight: '520px', overflow: 'auto', border: '1px solid #d8e1e6', borderRadius: '9px'
+        minHeight: '180px', maxHeight: '520px', overflow: 'auto', border: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', borderRadius: '9px'
       });
       const table = document.createElement('table');
-      Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', fontSize: '12px', color: '#17313f' });
+      Object.assign(table.style, { width: '100%', borderCollapse: 'collapse', fontSize: '12px', color: 'var(--pos-ui-text-17313f, #17313f)' });
       const columns = [
         ['Prefixo', 'prefix'], ['No. Título', 'title'], ['Parcela', 'installment'], ['Tipo', 'type'],
         ['Fornecedor', 'supplier'], ['Loja', 'store'], ['Nome fornecedor', 'supplierName'], ['Natureza', 'nature'],
@@ -5627,8 +6193,8 @@
         const th = document.createElement('th');
         th.textContent = labelText;
         Object.assign(th.style, {
-          position: 'sticky', top: '0', zIndex: '1', background: '#edf4f7', padding: '8px 10px',
-          borderBottom: '1px solid #d8e1e6', textAlign: index === columns.length - 1 ? 'right' : 'left',
+          position: 'sticky', top: '0', zIndex: '1', background: 'var(--pos-ui-bg-edf4f7, #edf4f7)', padding: '8px 10px',
+          borderBottom: '1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)', textAlign: index === columns.length - 1 ? 'right' : 'left',
           fontWeight: '700', whiteSpace: 'nowrap', userSelect: 'text'
         });
         headerRow.appendChild(th);
@@ -5646,11 +6212,11 @@
       };
       records.forEach((record, rowIndex) => {
         const tr = document.createElement('tr');
-        if (record.settlementSource === 'subset') tr.style.background = '#f3e8ff';
-        else if (record.municipalMatchKind === 'one-cent') tr.style.background = '#eaf4ff';
-        else if (record.municipalMatchStatus === 'matched') tr.style.background = '#eaf7ee';
-        else if (record.municipalMatchStatus === 'not-found') tr.style.background = '#fff5e8';
-        else if (rowIndex % 2 === 1) tr.style.background = '#f8fbfd';
+        if (record.settlementSource === 'subset') tr.style.background = 'var(--pos-ui-bg-f3e8ff, #f3e8ff)';
+        else if (record.municipalMatchKind === 'one-cent') tr.style.background = 'var(--pos-ui-bg-eaf4ff, #eaf4ff)';
+        else if (record.municipalMatchStatus === 'matched') tr.style.background = 'var(--pos-ui-bg-eaf7ee, #eaf7ee)';
+        else if (record.municipalMatchStatus === 'not-found') tr.style.background = 'var(--pos-ui-bg-fff5e8, #fff5e8)';
+        else if (rowIndex % 2 === 1) tr.style.background = 'var(--pos-ui-bg-f8fbfd, #f8fbfd)';
         columns.forEach(([, key], columnIndex) => {
           const td = document.createElement('td');
           if (key === 'titleValueCents') td.textContent = money(record[key]);
@@ -5661,17 +6227,17 @@
             (record[key] === true ? (/^\d{2}\/\d{2}\/\d{4}$/.test(String(record.settlementDate || '').trim()) ? 'JÁ BAIXADO' : 'SIM') : 'NÃO');
           else td.textContent = String(record[key] == null || record[key] === '' ? '—' : record[key]);
           Object.assign(td.style, {
-            padding: '7px 10px', borderBottom: '1px solid #edf1f3', whiteSpace: 'nowrap',
+            padding: '7px 10px', borderBottom: '1px solid var(--pos-ui-border-edf1f3, #edf1f3)', whiteSpace: 'nowrap',
             textAlign: key === 'titleValueCents' || key === 'municipalIssDueCents' || key === 'municipalDifferenceCents' ? 'right' : 'left',
             userSelect: 'text', cursor: 'text'
           });
           if (key === 'shouldSettle') {
             td.style.fontWeight = '700';
-            td.style.color = record.municipalMatchStatus === 'not-applicable' ? '#617580' : (record[key] === true ? '#19743b' : '#7a4d17');
+            td.style.color = record.municipalMatchStatus === 'not-applicable' ? 'var(--pos-ui-text-617580, #617580)' : (record[key] === true ? 'var(--pos-ui-text-19743b, #19743b)' : 'var(--pos-ui-text-7a4d17, #7a4d17)');
           }
           if (key === 'municipalDifferenceCents' && record.municipalMatchKind === 'one-cent') {
             td.style.fontWeight = '700';
-            td.style.color = '#005f9e';
+            td.style.color = 'var(--pos-ui-text-005f9e, #005f9e)';
           }
           tr.appendChild(td);
         });
@@ -5686,7 +6252,7 @@
       close.type = 'button';
       close.textContent = 'Continuar';
       Object.assign(close.style, {
-        minWidth: '92px', height: '36px', border: '1px solid #0079b8', borderRadius: '8px',
+        minWidth: '92px', height: '36px', border: '1px solid var(--pos-ui-border-0079b8, #0079b8)', borderRadius: '8px',
         background: '#0079b8', color: '#fff', fontWeight: '700', cursor: 'pointer'
       });
       actions.appendChild(close);
@@ -5696,7 +6262,7 @@
       card.appendChild(tableWrap);
       card.appendChild(actions);
       backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
+      (backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(backdrop));
 
       let finished = false;
       const finish = () => {
@@ -5739,6 +6305,7 @@
   const invoiceEntryTypeValid=v=>/^\d{3}$/.test(String(v||''));
   const invoiceNatureValid=v=>/^\d{1,10}$/.test(String(v||''));
   const invoicePaymentTypeValid=v=>v==='01'||v==='03';
+  const invoicePaymentDefault=(saved,commission)=>commission?'01':(saved?.paymentType||'');
   function invoicePaymentSelect(select,emptyLabel='Sem padrão'){for(const [v,label] of [['',emptyLabel],['01','01 — Transferência bancária'],['03','03 — Boleto']])select.add(new Option(label,v));return select;}
   // Naturezas COR fornecidas pelo usuário; somente códigos únicos existentes no cadastro.
   const INVOICE_NATURE_IMPORT_KEY='invoiceCorNatureImport6218Done';
@@ -5789,12 +6356,25 @@
   async function invoiceCommissionLoad(){const data=await chrome.storage.local.get(INVOICE_COMMISSION_KEY);return Object.fromEntries(Object.entries(data[INVOICE_COMMISSION_KEY]||{}).filter(([k,v])=>invoiceSupplierByKey.has(k)&&v===true));}
   async function invoiceCommissionSave(key,value){if(!invoiceSupplierByKey.has(key)||typeof value!=='boolean')throw Error('Fornecedor de comissão inválido.');const latest=await invoiceCommissionLoad();if(value)latest[key]=true;else delete latest[key];await chrome.storage.local.set({[INVOICE_COMMISSION_KEY]:latest});if(((await invoiceCommissionLoad())[key]===true)!==value)throw Error('Preferência de comissão não confirmada.');return latest;}
   function invoiceAnalysisSupplier(analysis,correlations){const f=analysis.fields,get=k=>f[k]??f.suggestions?.[k]?.value??'';return invoiceSupplierMatch(get('issuer'),get('issuerCnpj'),correlations);}
-  function invoiceAmountForMode(analysis,sources,commission,supplierKey){if(commission){const amount=api.invoiceGrossAmount(sources),t=analysis.learnedTemplate;return amount.value==null&&!/conflitantes/i.test(amount.reason)&&t?.supplierKey===supplierKey&&t.gross?t.gross:amount;}const f=analysis.fields;return {value:f.netCents??f.suggestions?.netCents?.value??null,reason:f.netCents!=null?(f.reviewFields?.netCents||''):(f.suggestions?.netCents?.reason||'Não identificado — preencher e conferir.'),confirmed:f.netCents!=null&&!f.reviewFields?.netCents};}
+  function invoiceIssuerFromCorrelation(analysis,correlations){
+    const f=analysis.fields;
+    if(String(f.issuer||'').trim()||String(f.suggestions?.issuer?.value||'').trim())return analysis;
+    const id=invoiceSupplierCnpj(f.issuerCnpj);
+    if(!id||id===invoiceSupplierCnpj(f.recipientCnpj)||['28929873000100','25006061000197'].includes(id))return analysis;
+    if((f.warnings||[]).some(w=>/emitente/i.test(w)&&/diverg|conflit|mais de um/i.test(w)))return analysis;
+    const saved=correlations[id],supplier=saved&&invoiceSupplierByKey.get(saved.key),name=String(supplier?.name||'').trim();
+    if(!name||invoiceNameIsLabel(name)||! /\p{L}{2}/u.test(name))return analysis;
+    const warnings=(f.warnings||[]).flatMap(w=>{if(!/^Conferência manual:/i.test(w))return [w];const remaining=w.replace(/^Conferência manual:\s*/i,'').replace(/\.$/,'').split(',').map(x=>x.trim()).filter(x=>!/^emitente$/i.test(x));return remaining.length?['Conferência manual: '+remaining.join(', ')+'.']:[];});
+    const reviewFields={...f.reviewFields,issuer:'Nome obtido do cadastro Protheus pela correlação de CNPJ.'};
+    diagnosticLogger.log('NF_COR_ISSUER_FROM_CNPJ','Nome do emitente preenchido pelo cadastro correlacionado.',{supplierKey:supplier.key,cnpj:id});
+    return {...analysis,fields:{...f,issuer:name,reviewFields,warnings}};
+  }
+  function invoiceAmountForMode(analysis,sources,commission,supplierKey){if(commission)return api.invoiceGrossAmount(sources);const f=analysis.fields;return {value:f.netCents??f.suggestions?.netCents?.value??null,reason:f.netCents!=null?(f.reviewFields?.netCents||''):(f.suggestions?.netCents?.reason||'Não identificado — preencher e conferir.'),confirmed:f.netCents!=null&&!f.reviewFields?.netCents};}
   async function invoiceSupplierLoad(){const data=await chrome.storage.local.get(INVOICE_SUPPLIER_KEY);const raw=data[INVOICE_SUPPLIER_KEY]||{};return Object.fromEntries(Object.entries(raw).filter(([cnpj,m])=>invoiceSupplierCnpj(cnpj)===cnpj&&m&&invoiceSupplierByKey.has(m.key)&&typeof m.invoiceName==='string'));}
   function invoiceSupplierMatch(name,cnpj,correlations){const id=invoiceSupplierCnpj(cnpj);const saved=id&&correlations[id];if(saved&&invoiceSupplierByKey.has(saved.key))return {key:saved.key,reason:'Correlação por CNPJ',inferred:false};const n=invoiceSupplierFold(name);if(n.length<4)return {key:'',reason:'Selecione o fornecedor.',inferred:true};const exact=invoiceSupplierIndex.filter(s=>s.name===n).map(s=>s.supplier);if(exact.length===1)return {key:exact[0].key,reason:'Nome correspondente — confirme o cadastro.',inferred:true};if(exact.length>1)return {key:'',reason:'Mais de um cadastro com esse nome — escolha a loja.',inferred:true};const partial=invoiceSupplierIndex.filter(s=>{const k=s.name;return Math.min(k.length,n.length)>=20&&(n.startsWith(k)||k.startsWith(n));}).map(s=>s.supplier);if(partial.length===1)return {key:partial[0].key,reason:'Nome parcialmente correspondente — confira.',inferred:true};return {key:'',reason:partial.length?'Correspondência ambígua — escolha na lista.':'Nome não localizado — escolha na lista.',inferred:true};}
   async function invoiceSupplierSave(fields,previous){const cnpj=invoiceSupplierCnpj(fields.issuerCnpj),s=invoiceSupplierByKey.get(fields.supplierKey);if(!cnpj||!s||!invoiceSpeciesValid(fields.species)||!invoiceEntryTypeValid(fields.entryType)||!invoiceNatureValid(fields.nature)||!invoiceReviewDate(fields.dueDate))throw new Error('CNPJ, fornecedor ou espécie inválida.');const current=await invoiceSupplierLoad();if(current[cnpj]?.key!==previous?.[cnpj]?.key&&current[cnpj]?.key!==s.key)throw new Error('Correlação alterada em outra aba. Reabra a rotina para conferir.');current[cnpj]={key:s.key,invoiceName:fields.issuer.trim(),cnpj};const species=await invoiceSpeciesLoad();species[s.key]=fields.species;await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:current,[INVOICE_SPECIES_KEY]:species});const readback=await invoiceSupplierLoad();if(readback[cnpj]?.key!==s.key||readback[cnpj]?.invoiceName!==fields.issuer.trim()||(await invoiceSpeciesLoad())[s.key]!==fields.species)throw new Error('Não foi possível confirmar a gravação da correlação.');await invoiceEntryDefaultsSave(s.key,{entryType:fields.entryType,nature:fields.nature,paymentType:fields.paymentType||''});return s;}
-  async function showInvoiceSupplierSettings(){const {backdrop,card,subtitle}=invoiceModal('Configurações — fornecedores '+invoiceCompanyCode(),'Cadastro original do Protheus e correlações confirmadas neste navegador.');backdrop.id='positiva-invoice-supplier-settings';Object.assign(card.style,{width:'min(1250px,94vw)',height:'min(82vh,850px)',display:'flex',flexDirection:'column',overflow:'hidden'});const search=document.createElement('input');search.placeholder='Pesquisar código, nome, loja ou CNPJ';search.setAttribute('aria-label','Pesquisar fornecedores');Object.assign(search.style,{padding:'9px',border:'1px solid #bfcfd7',borderRadius:'6px',marginBottom:'10px'});const wrap=document.createElement('div');Object.assign(wrap.style,{overflow:'auto',flex:'1',minHeight:'0',border:'1px solid #d8e1e6',borderRadius:'8px'});const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});const thead=table.createTHead(),h=thead.insertRow();for(const t of ['Número do fornecedor','Nome','Correlação','Espécie padrão','Tipo Entrada','Natureza','Tipo Pagto','Nota de comissão']){const cell=document.createElement('th');cell.textContent=t;Object.assign(cell.style,{position:'sticky',top:'0',background:'#e8f1f5',textAlign:'left',padding:'9px',zIndex:'1'});h.append(cell);}const body=table.createTBody();wrap.append(table);const close=invoiceButton('Fechar',false);close.style.alignSelf='flex-end';close.style.marginTop='10px';card.append(search,wrap,close);close.onclick=()=>backdrop.remove();let data={},species={},entryDefaults={},commissions={};try{data=await invoiceSupplierLoad();species=await invoiceSpeciesLoad();entryDefaults=await invoiceEntryDefaultsLoad();commissions=await invoiceCommissionLoad();}catch(e){subtitle.textContent='Falha ao ler correlações: '+String(e.message||e);}
-    function render(){const q=invoiceSupplierFold(search.value),digits=search.value.replace(/\D/g,'');const groups=new Map();for(const [cnpj,m] of Object.entries(data)){if(!groups.has(m.key))groups.set(m.key,[]);groups.get(m.key).push([cnpj,m]);}const fragment=document.createDocumentFragment();let count=0;for(const s of INVOICE_SUPPLIERS){const linked=groups.get(s.key)||[];if(q&&!invoiceSupplierFold(s.code+' '+s.store+' '+s.name+' '+linked.map(([id,m])=>id+' '+m.invoiceName).join(' ')).includes(q)&&!(digits.length>=5&&linked.some(([id])=>id.includes(digits))))continue;count++;const tr=document.createElement('tr');for(const t of [s.code+' · loja '+s.store,s.name]){const td=tr.insertCell();td.textContent=t;td.style.padding='7px 9px';td.style.borderBottom='1px solid #e5ebef';}const td=tr.insertCell();Object.assign(td.style,{padding:'7px 9px',borderBottom:'1px solid #e5ebef'});if(!linked.length)td.textContent='—';for(const [id,m] of linked){const row=document.createElement('div');row.textContent=m.invoiceName+' · '+id.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')+' ';const del=invoiceButton('Remover',false);Object.assign(del.style,{height:'24px',minWidth:'0',padding:'0 7px',fontSize:'10px'});del.onclick=async()=>{if(!window.confirm('Remover esta correlação?'))return;del.disabled=true;try{const latest=await invoiceSupplierLoad();if(latest[id]?.key!==s.key)throw new Error('Correlação alterada em outra aba.');delete latest[id];await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:latest});data=await invoiceSupplierLoad();render();}catch(e){subtitle.textContent=String(e.message||e);del.disabled=false;}};row.append(del);td.append(row);}const speciesCell=tr.insertCell();Object.assign(speciesCell.style,{padding:'7px 9px',borderBottom:'1px solid #e5ebef'});const select=document.createElement('select');select.setAttribute('aria-label','Espécie padrão '+s.code+' loja '+s.store);for(const [v,t] of [['','Sem padrão'],['REC','REC — Recibo'],['NFS','NFS — Nota']]){const o=document.createElement('option');o.value=v;o.textContent=t;if(!v)o.disabled=true;select.append(o);}select.value=species[s.key]||'';select.onchange=async()=>{select.disabled=true;try{await invoiceSpeciesSave(s.key,select.value);species=await invoiceSpeciesLoad();}catch(e){subtitle.textContent=String(e.message||e);select.value=species[s.key]||'';}finally{select.disabled=false;}};speciesCell.append(select);for(const [key,label,max,valid] of [['entryType','Tipo Entrada',3,invoiceEntryTypeValid],['nature','Natureza',10,invoiceNatureValid]]){const td=tr.insertCell();td.style.padding='7px 9px';td.style.borderBottom='1px solid #e5ebef';const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.maxLength=max;input.style.width=key==='entryType'?'64px':'100px';input.placeholder=key==='entryType'?'003':'Sem padrão';input.setAttribute('aria-label',label+' '+s.code+' loja '+s.store);input.value=entryDefaults[s.key]?.[key]||'';input.onchange=async()=>{const v=input.value.trim();if(v&&!valid(v)){subtitle.textContent='Código inválido: '+label;input.value=entryDefaults[s.key]?.[key]||'';return;}input.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{[key]:v});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);input.value=entryDefaults[s.key]?.[key]||'';}finally{input.disabled=false;}};td.append(input);}const paymentCell=tr.insertCell();paymentCell.style.cssText='padding:7px 9px;border-bottom:1px solid #e5ebef';const paymentSelect=invoicePaymentSelect(document.createElement('select'));paymentSelect.style.maxWidth='155px';paymentSelect.setAttribute('aria-label','Tipo Pagto '+s.code+' loja '+s.store);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';paymentSelect.onchange=async()=>{paymentSelect.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{paymentType:paymentSelect.value});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';}finally{paymentSelect.disabled=false;}};paymentCell.append(paymentSelect);const commissionCell=tr.insertCell();commissionCell.style.cssText='padding:7px 9px;border-bottom:1px solid #e5ebef;text-align:center';const commission=document.createElement('input');commission.type='checkbox';commission.checked=commissions[s.key]===true;commission.setAttribute('aria-label','Nota de comissão '+s.code+' loja '+s.store);commission.style.accentColor='#0079b8';commission.onchange=async()=>{commission.disabled=true;try{commissions=await invoiceCommissionSave(s.key,commission.checked);}catch(e){subtitle.textContent=String(e.message||e);commission.checked=commissions[s.key]===true;}finally{commission.disabled=false;}};commissionCell.append(commission);fragment.append(tr);}body.replaceChildren(fragment);subtitle.textContent=count+' de '+INVOICE_SUPPLIERS.length+' cadastros · '+Object.keys(data).length+' correlações salvas localmente.';}
+  async function showInvoiceSupplierSettings(){const {backdrop,card,subtitle}=invoiceModal('Configurações — fornecedores','Cadastro original do Protheus e correlações confirmadas neste navegador.');backdrop.id='positiva-invoice-supplier-settings';Object.assign(card.style,{width:'min(1250px,94vw)',height:'min(82vh,850px)',display:'flex',flexDirection:'column',overflow:'hidden'});const search=document.createElement('input');search.placeholder='Pesquisar código, nome, loja ou CNPJ';search.setAttribute('aria-label','Pesquisar fornecedores');Object.assign(search.style,{padding:'9px',border:'1px solid var(--pos-ui-border-bfcfd7, #bfcfd7)',borderRadius:'6px',marginBottom:'10px'});const wrap=document.createElement('div');Object.assign(wrap.style,{overflow:'auto',flex:'1',minHeight:'0',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px'});const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});const thead=table.createTHead(),h=thead.insertRow();for(const t of ['Número do fornecedor','Nome','Correlação','Espécie padrão','Tipo Entrada','Natureza','Tipo Pagto','Nota de comissão']){const cell=document.createElement('th');cell.textContent=t;Object.assign(cell.style,{position:'sticky',top:'0',background:'var(--pos-ui-bg-e8f1f5, #e8f1f5)',textAlign:'left',padding:'9px',zIndex:'1'});h.append(cell);}const body=table.createTBody();wrap.append(table);const close=invoiceButton('Fechar',false);close.style.alignSelf='flex-end';close.style.marginTop='10px';card.append(search,wrap,close);close.onclick=()=>backdrop.remove();let data={},species={},entryDefaults={},commissions={};try{data=await invoiceSupplierLoad();species=await invoiceSpeciesLoad();entryDefaults=await invoiceEntryDefaultsLoad();commissions=await invoiceCommissionLoad();}catch(e){subtitle.textContent='Falha ao ler correlações: '+String(e.message||e);}
+    function render(){const q=invoiceSupplierFold(search.value),digits=search.value.replace(/\D/g,'');const groups=new Map();for(const [cnpj,m] of Object.entries(data)){if(!groups.has(m.key))groups.set(m.key,[]);groups.get(m.key).push([cnpj,m]);}const fragment=document.createDocumentFragment();let count=0;for(const s of INVOICE_SUPPLIERS){const linked=groups.get(s.key)||[];if(q&&!invoiceSupplierFold(s.code+' '+s.store+' '+s.name+' '+linked.map(([id,m])=>id+' '+m.invoiceName).join(' ')).includes(q)&&!(digits.length>=5&&linked.some(([id])=>id.includes(digits))))continue;count++;const tr=document.createElement('tr');for(const t of [s.code+' · loja '+s.store,s.name]){const td=tr.insertCell();td.textContent=t;td.style.padding='7px 9px';td.style.borderBottom='1px solid var(--pos-ui-border-e5ebef, #e5ebef)';}const td=tr.insertCell();Object.assign(td.style,{padding:'7px 9px',borderBottom:'1px solid var(--pos-ui-border-e5ebef, #e5ebef)'});if(!linked.length)td.textContent='—';for(const [id,m] of linked){const row=document.createElement('div');row.textContent=m.invoiceName+' · '+id.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')+' ';const del=invoiceButton('Remover',false);Object.assign(del.style,{height:'24px',minWidth:'0',padding:'0 7px',fontSize:'10px'});del.onclick=async()=>{if(!window.confirm('Remover esta correlação?'))return;del.disabled=true;try{const latest=await invoiceSupplierLoad();if(latest[id]?.key!==s.key)throw new Error('Correlação alterada em outra aba.');delete latest[id];await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:latest});data=await invoiceSupplierLoad();render();}catch(e){subtitle.textContent=String(e.message||e);del.disabled=false;}};row.append(del);td.append(row);}const speciesCell=tr.insertCell();Object.assign(speciesCell.style,{padding:'7px 9px',borderBottom:'1px solid var(--pos-ui-border-e5ebef, #e5ebef)'});const select=document.createElement('select');select.setAttribute('aria-label','Espécie padrão '+s.code+' loja '+s.store);for(const [v,t] of [['','Sem padrão'],['REC','REC — Recibo'],['NFS','NFS — Nota']]){const o=document.createElement('option');o.value=v;o.textContent=t;if(!v)o.disabled=true;select.append(o);}select.value=species[s.key]||'';select.onchange=async()=>{select.disabled=true;try{await invoiceSpeciesSave(s.key,select.value);species=await invoiceSpeciesLoad();}catch(e){subtitle.textContent=String(e.message||e);select.value=species[s.key]||'';}finally{select.disabled=false;}};speciesCell.append(select);for(const [key,label,max,valid] of [['entryType','Tipo Entrada',3,invoiceEntryTypeValid],['nature','Natureza',10,invoiceNatureValid]]){const td=tr.insertCell();td.style.padding='7px 9px';td.style.borderBottom='1px solid var(--pos-ui-border-e5ebef, #e5ebef)';const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.maxLength=max;input.style.width=key==='entryType'?'64px':'100px';input.placeholder=key==='entryType'?'003':'Sem padrão';input.setAttribute('aria-label',label+' '+s.code+' loja '+s.store);input.value=entryDefaults[s.key]?.[key]||'';input.onchange=async()=>{const v=input.value.trim();if(v&&!valid(v)){subtitle.textContent='Código inválido: '+label;input.value=entryDefaults[s.key]?.[key]||'';return;}input.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{[key]:v});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);input.value=entryDefaults[s.key]?.[key]||'';}finally{input.disabled=false;}};td.append(input);}const paymentCell=tr.insertCell();paymentCell.style.cssText='padding:7px 9px;border-bottom:1px solid var(--pos-ui-border-e5ebef, #e5ebef)';const paymentSelect=invoicePaymentSelect(document.createElement('select'));paymentSelect.style.maxWidth='155px';paymentSelect.setAttribute('aria-label','Tipo Pagto '+s.code+' loja '+s.store);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';paymentSelect.onchange=async()=>{paymentSelect.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{paymentType:paymentSelect.value});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';}finally{paymentSelect.disabled=false;}};paymentCell.append(paymentSelect);const commissionCell=tr.insertCell();commissionCell.style.cssText='padding:7px 9px;border-bottom:1px solid var(--pos-ui-border-e5ebef, #e5ebef);text-align:center';const commission=document.createElement('input');commission.type='checkbox';commission.checked=commissions[s.key]===true;commission.setAttribute('aria-label','Nota de comissão '+s.code+' loja '+s.store);commission.style.accentColor='var(--pos-ui-accent-0079b8, #0079b8)';commission.onchange=async()=>{commission.disabled=true;paymentSelect.disabled=true;try{commissions=await invoiceCommissionSave(s.key,commission.checked);if(commission.checked){await invoiceEntryDefaultsSave(s.key,{paymentType:'01'});entryDefaults=await invoiceEntryDefaultsLoad();paymentSelect.value='01';}}catch(e){subtitle.textContent=String(e.message||e);commission.checked=commissions[s.key]===true;}finally{commission.disabled=false;paymentSelect.disabled=false;}};commissionCell.append(commission);fragment.append(tr);}body.replaceChildren(fragment);subtitle.textContent=count+' de '+INVOICE_SUPPLIERS.length+' cadastros · '+Object.keys(data).length+' correlações salvas localmente.';}
     search.addEventListener('input',render);render();}
 
   const invoiceCompanyCode=()=>protheusEnvironment==='administradora'?'ADM':protheusEnvironment==='corretora'?'COR':'';
@@ -5814,46 +6394,52 @@
       api.resolveProtheusEnvironment(window.location.hostname, document.body.innerText || '')===protheusEnvironment;
   }
   function callInvoiceNative(action, path, fingerprint, pageIndex) {
-    return new Promise((resolve, reject) => {
-      try {
-        chrome.runtime.sendMessage({type:'pos-protheus-invoice-cor',environment:protheusEnvironment,action,path,fingerprint,pageIndex}, result => {
-          const err = chrome.runtime.lastError;
-          if (err || !result || result.ok !== true) reject(new Error(String(err?.message || result?.error || 'Helper de notas indisponível.')));
-          else resolve(result);
+    const controller=runningController,signal=controller?.signal,readOnly=['analyze','visual','preview'].includes(action),started=Date.now();
+    return new Promise((resolve,reject)=>{
+      let settled=false;
+      const finish=(error,result)=>{if(settled)return;settled=true;signal?.removeEventListener('abort',abort);if(diagnosticLogger.isActive())diagnosticLogger.log('NF_NATIVE_RESULT','Resultado do helper local.',{action,pageIndex,durationMs:Date.now()-started,ok:!error,error:error?String(error.message||error):null});error?reject(error):resolve(result);};
+      const abort=()=>finish(api.makeAbortError());
+      try{
+        if(action!=='finish'&&signal?.aborted)return abort();
+        if(readOnly)signal?.addEventListener('abort',abort,{once:true});
+        if(diagnosticLogger.isActive())diagnosticLogger.log('NF_NATIVE_START','Solicitação ao helper local.',{action,pageIndex});
+        chrome.runtime.sendMessage({type:'pos-protheus-invoice-cor',environment:protheusEnvironment,action,path,fingerprint,pageIndex,runToken:routineToken(controller)},result=>{
+          const err=chrome.runtime.lastError;if(err||!result||result.ok!==true)finish(Error(String(err?.message||result?.error||'Helper de notas indisponível.')));else finish(null,result);
         });
-      } catch(e) { reject(e); }
+      }catch(e){finish(e);}
     });
   }
   function invoiceModal(titleText, subtitleText) {
     const backdrop = document.createElement('div'); backdrop.id = RUN_OPTIONS_ID; backdrop.setAttribute('data-positiva-invoice-editor','');
     Object.assign(backdrop.style,{position:'fixed',inset:'0',zIndex:'2147483647',background:'rgba(15,27,34,.48)',display:'flex',alignItems:'center',justifyContent:'center',padding:'24px',boxSizing:'border-box'});
     const card = document.createElement('div');
-    Object.assign(card.style,{width:'min(530px,92vw)',background:'#fff',borderRadius:'12px',boxShadow:'0 22px 70px rgba(0,0,0,.32)',padding:'18px',boxSizing:'border-box',fontFamily:'Arial,sans-serif',color:'#203844'});
+    Object.assign(card.style,{width:'min(530px,92vw)',background:'var(--pos-ui-bg-fff, #fff)',borderRadius:'12px',boxShadow:'0 22px 70px rgba(0,0,0,.32)',padding:'18px',boxSizing:'border-box',fontFamily:'Arial,sans-serif',color:'var(--pos-ui-text-203844, #203844)'});
     card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',titleText);
     const title = document.createElement('div');title.textContent=titleText;
-    Object.assign(title.style,{fontSize:'17px',fontWeight:'700',color:'#173847',marginBottom:'6px'});
+    Object.assign(title.style,{fontSize:'17px',fontWeight:'700',color:'var(--pos-ui-text-173847, #173847)',marginBottom:'6px'});
     const subtitle = document.createElement('div');subtitle.textContent=subtitleText;
-    Object.assign(subtitle.style,{fontSize:'12px',color:'#526b76',marginBottom:'14px'});
-    card.append(title,subtitle);backdrop.append(card);document.body.append(backdrop);
+    Object.assign(subtitle.style,{fontSize:'12px',color:'var(--pos-ui-text-526b76, #526b76)',marginBottom:'14px'});
+    card.append(title,subtitle);backdrop.append(card);(backdrop.setAttribute("data-pos-ui-theme-root", ""), document.body.append(backdrop));
     return {backdrop,card,subtitle};
   }
   function invoiceButton(label, primary) {
     const button=document.createElement('button');button.type='button';button.textContent=label;
-    Object.assign(button.style,{minWidth:'86px',height:'36px',padding:'0 14px',borderRadius:'8px',fontFamily:'Arial,sans-serif',fontSize:'12px',fontWeight:'700',cursor:'pointer',border:primary?'1px solid #0079b8':'1px solid #cbd6dc',background:primary?'#0079b8':'#fff',color:primary?'#fff':'#304650'});
+    Object.assign(button.style,{minWidth:'86px',height:'36px',padding:'0 14px',borderRadius:'8px',fontFamily:'Arial,sans-serif',fontSize:'12px',fontWeight:'700',cursor:'pointer',border:primary?'1px solid var(--pos-ui-border-0079b8, #0079b8)':'1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)',background:primary?'#0079b8':'var(--pos-ui-bg-fff, #fff)',color:primary?'#fff':'var(--pos-ui-text-304650, #304650)'});
     return button;
   }
   function invoiceButtonEnabled(button, enabled) {button.disabled=!enabled;button.style.opacity=enabled?'1':'.45';button.style.cursor=enabled?'pointer':'not-allowed';}
   const INVOICE_SIMPLE_CONFIRMATIONS=Object.freeze(['purchaseReview','entryReview','chooseOrder','purchaseMissing','entryMissing']);
   const INVOICE_CRITICAL_CONFIRMATIONS=Object.freeze(['purchaseDuplicate','entryDuplicate','purchaseApproval','initialReview']);
-  function invoiceConfirmationPolicy(raw={}){
+  function invoiceConfirmationPolicy(raw={},express=false){
+    if(express===true)return Object.freeze({all:false,simple:true,...Object.fromEntries(INVOICE_SIMPLE_CONFIRMATIONS.map(k=>[k,true])),...Object.fromEntries(INVOICE_CRITICAL_CONFIRMATIONS.map(k=>[k,k!=='purchaseApproval']))});
     const all=raw.all===true,simple=all||raw.simple!==false;
     return Object.freeze({all,simple,...Object.fromEntries(INVOICE_SIMPLE_CONFIRMATIONS.map(k=>[k,all||simple||raw[k]===true])),...Object.fromEntries(INVOICE_CRITICAL_CONFIRMATIONS.map(k=>[k,all||raw[k]===true]))});
   }
   function invoiceConfirmationControls(card,onChange){
-    const box=document.createElement('fieldset');box.style.cssText='border:1px solid #d8e1e6;border-radius:9px;padding:10px 12px;margin:0 0 14px;min-width:0;background:#f8fbfd';
-    const legend=document.createElement('legend');legend.textContent='Confirmações da rotina';legend.style.cssText='font-size:13px;font-weight:700;color:#203844';box.append(legend);card.append(box);
-    const controls={},labels={},individual={};
-    function checkbox(key,text,checked,indent=false){const label=document.createElement('label');label.style.cssText='display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.45;margin:5px 0;padding-left:'+(indent?'16px':'0');const input=document.createElement('input');input.type='checkbox';input.checked=checked;input.setAttribute('aria-label',text);input.style.cssText='margin:2px 0 0;flex:none;accent-color:#0079b8';label.append(input,document.createTextNode(text));box.append(label);controls[key]=input;labels[key]=label;input.addEventListener('change',()=>{if(!input.disabled)individual[key]=input.checked;sync();});individual[key]=checked;return label;}
+    const box=document.createElement('fieldset');box.style.cssText='border:1px solid var(--pos-ui-border-d8e1e6, #d8e1e6);border-radius:9px;padding:10px 12px;margin:0 0 14px;min-width:0;background:var(--pos-ui-bg-f8fbfd, #f8fbfd)';
+    const legend=document.createElement('legend');legend.textContent='Confirmações da rotina';legend.style.cssText='font-size:13px;font-weight:700;color:var(--pos-ui-text-203844, #203844)';box.append(legend);card.append(box);
+    const controls={},labels={},individual={};let express=false;
+    function checkbox(key,text,checked,indent=false){const label=document.createElement('label');label.style.cssText='display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.45;margin:5px 0;padding-left:'+(indent?'16px':'0');const input=document.createElement('input');input.type='checkbox';input.checked=checked;input.setAttribute('aria-label',text);input.style.cssText='margin:2px 0 0;flex:none;accent-color:var(--pos-ui-text-0079b8, #0079b8)';label.append(input,document.createTextNode(text));box.append(label);controls[key]=input;labels[key]=label;input.addEventListener('change',()=>{if(!input.disabled)individual[key]=input.checked;sync();});individual[key]=checked;return label;}
     checkbox('all','Pular TODAS as confirmações (risco elevado)',false).style.fontWeight='700';
     checkbox('simple','Pular todas as confirmações banais',true).style.fontWeight='700';
     checkbox('purchaseReview','Conferência final do pedido de compra',false,true);
@@ -5861,42 +6447,44 @@
     checkbox('chooseOrder','Escolha entre pedidos de compra iguais',false,true);
     checkbox('purchaseMissing','Incluir pedido quando nenhum correspondente for encontrado',false,true);
     checkbox('entryMissing','Incluir documento quando nenhum correspondente for encontrado',false,true);
-    const divider=document.createElement('div');divider.style.cssText='border-top:1px solid #d8e1e6;margin:9px 0 7px';divider.textContent='Confirmações importantes — marque para autorizar automaticamente';divider.style.fontSize='11px';divider.style.color='#986014';box.append(divider);
+    const divider=document.createElement('div');divider.style.cssText='border-top:1px solid var(--pos-ui-border-d8e1e6, #d8e1e6);margin:9px 0 7px';divider.textContent='Confirmações importantes — marque para autorizar automaticamente';divider.style.fontSize='11px';divider.style.color='var(--pos-ui-text-986014, #986014)';box.append(divider);
     checkbox('purchaseDuplicate','Duplicidade de pedido de compra (criar outro)',false,true);
     checkbox('entryDuplicate','Duplicidade de documento de entrada (gerar outro número)',false,true);
     checkbox('purchaseApproval','Continuar sem perguntar se o pedido foi aprovado',false,true);
     checkbox('initialReview','Pular conferência inicial dos dados da nota',false,true);
-    const dueLabel=document.createElement('label');dueLabel.style.cssText='display:none;align-items:center;gap:8px;font-size:12px;margin:10px 0 4px';dueLabel.append(document.createTextNode('Vencimento obrigatório: '));const due=document.createElement('input');due.type='date';due.setAttribute('aria-label','Vencimento para análise automática');due.style.cssText='padding:5px;border:1px solid #bfcfd7;border-radius:5px';dueLabel.append(due);box.append(dueLabel);
-    const warning=document.createElement('div');warning.style.cssText='font-size:11px;color:#986014;margin-top:8px;line-height:1.4';box.append(warning);
+    const dueLabel=document.createElement('label');dueLabel.style.cssText='display:none;align-items:center;gap:8px;font-size:12px;margin:10px 0 4px';dueLabel.append(document.createTextNode('Vencimento obrigatório: '));const due=document.createElement('input');due.type='date';due.setAttribute('aria-label','Vencimento para análise automática');due.style.cssText='padding:5px;border:1px solid var(--pos-ui-border-bfcfd7, #bfcfd7);border-radius:5px';dueLabel.append(due);box.append(dueLabel);
+    const warning=document.createElement('div');warning.style.cssText='font-size:11px;color:var(--pos-ui-text-986014, #986014);margin-top:8px;line-height:1.4';box.append(warning);
     function dueDate(){return /^\d{4}-\d{2}-\d{2}$/.test(due.value)?invoiceReviewDate(due.value.split('-').reverse().join('/')):null;}
-    function read(){return invoiceConfirmationPolicy(individual);}
-    function sync(){const policy=read();for(const [key,input] of Object.entries(controls)){input.disabled=key!=='all'&&(policy.all||(INVOICE_SIMPLE_CONFIRMATIONS.includes(key)&&policy.simple));input.checked=policy[key];labels[key].style.color=input.disabled?'#89969c':key==='all'?'#986014':'#203844';labels[key].style.cursor=input.disabled?'default':'pointer';}dueLabel.style.display=policy.initialReview?'flex':'none';due.required=policy.initialReview;warning.textContent=policy.all?'Modo automático: autoriza duplicidades e inclusões; não aprova pedidos no ERP. Dados faltantes ou falhas de validação interrompem a rotina.':policy.initialReview?'Sem conferência inicial: informe o vencimento. Dados obrigatórios ausentes interrompem a rotina.':'As opções dispensam a confirmação humana, não as validações do Protheus.';onChange?.();}
+    function read(){return invoiceConfirmationPolicy(individual,express);}
+    function sync(){const policy=read();for(const [key,input] of Object.entries(controls)){input.disabled=express||(key!=='all'&&(policy.all||(INVOICE_SIMPLE_CONFIRMATIONS.includes(key)&&policy.simple)));input.checked=policy[key];labels[key].style.color=input.disabled?'var(--pos-ui-text-89969c, #89969c)':key==='all'?'var(--pos-ui-text-986014, #986014)':'var(--pos-ui-text-203844, #203844)';labels[key].style.cursor=input.disabled?'default':'pointer';}dueLabel.style.display=policy.initialReview?'flex':'none';due.required=policy.initialReview;warning.textContent=express?'Express: sem consultas prévias de duplicidade. A aprovação do pedido continua obrigatória. Informe o vencimento; dados faltantes exigem conferência.':policy.all?'Modo automático: autoriza duplicidades e inclusões; não aprova pedidos no ERP. Dados faltantes ou falhas de validação interrompem a rotina.':policy.initialReview?'Sem conferência inicial: informe o vencimento. Dados obrigatórios ausentes interrompem a rotina.':'As opções dispensam a confirmação humana, não as validações do Protheus.';onChange?.();}
     due.addEventListener('input',()=>onChange?.());due.addEventListener('change',()=>onChange?.());
     // Inicialização sem chamar o callback antes de a tela terminar de montar.
-    return {read,dueDate,sync,valid:()=>!read().initialReview||!!dueDate()};
+    return {read,dueDate,sync,setExpress(value){express=value===true;for(const k of Object.keys(individual))individual[k]=k==='simple';sync();},valid:()=>!read().initialReview||!!dueDate()};
   }
   async function showInvoiceCorOptions() {
     let initial=200;
     try { const stored=await chrome.storage.local.get(INVOICE_DELAY_KEY);initial=api.normalizeSoomarStepDelayMs(stored[INVOICE_DELAY_KEY]??200); } catch(_){}
     if(document.getElementById(RUN_OPTIONS_ID))return null;
     return new Promise(resolve=>{
-      const {backdrop,card}=invoiceModal('Lançamento de Notas — '+invoiceCompanyName(),'Configure a execução e selecione um ou mais PDFs (até 20).');
+      const {backdrop,card}=invoiceModal('Lançamento de Notas','Configure a execução e selecione um ou mais PDFs (até 20).');
       Object.assign(card.style,{width:'min(660px,92vw)',maxHeight:'calc(100vh - 48px)',overflowY:'auto'});
-      const delayBox=document.createElement('div');Object.assign(delayBox.style,{padding:'12px',border:'1px solid #d8e1e6',borderRadius:'10px',background:'#f8fbfd',marginBottom:'14px'});
+      const delayBox=document.createElement('div');Object.assign(delayBox.style,{padding:'12px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'10px',background:'var(--pos-ui-bg-f8fbfd, #f8fbfd)',marginBottom:'14px'});
       const header=document.createElement('div');Object.assign(header.style,{display:'flex',justifyContent:'space-between',fontSize:'13px',fontWeight:'700',marginBottom:'8px'});
       const label=document.createElement('span');label.textContent='Intervalo entre ações';
-      const value=document.createElement('span');value.style.color='#0079b8';value.textContent=initial+' ms';header.append(label,value);
-      const slider=document.createElement('input');slider.type='range';slider.min='100';slider.max='1000';slider.step='100';slider.value=String(initial);slider.setAttribute('aria-label','Intervalo entre ações');Object.assign(slider.style,{width:'100%',accentColor:'#0079b8'});
+      const value=document.createElement('span');value.style.color='var(--pos-ui-text-0079b8, #0079b8)';value.textContent=initial+' ms';header.append(label,value);
+      const slider=document.createElement('input');slider.type='range';slider.min='100';slider.max='1000';slider.step='100';slider.value=String(initial);slider.setAttribute('aria-label','Intervalo entre ações');Object.assign(slider.style,{width:'100%',accentColor:'var(--pos-ui-accent-0079b8, #0079b8)'});
       slider.addEventListener('input',()=>{value.textContent=slider.value+' ms';});delayBox.append(header,slider);card.append(delayBox);
-      const skipLabel=document.createElement('label');Object.assign(skipLabel.style,{display:'flex',alignItems:'center',gap:'8px',fontSize:'12px',color:'#203844',margin:'0 0 14px',cursor:'pointer'});
-      const skipPurchase=document.createElement('input');skipPurchase.type='checkbox';skipPurchase.checked=false;skipPurchase.setAttribute('aria-label','Pular etapa de pedido de compra');skipLabel.append(skipPurchase,document.createTextNode('Pular pedido de compra (já realizado) e abrir Documento de Entrada'));card.append(skipLabel);
       const confirmations=invoiceConfirmationControls(card,()=>refreshStart());
-      const fileLabel=document.createElement('label');fileLabel.textContent='Arquivos das notas fiscais (obrigatório)';Object.assign(fileLabel.style,{fontSize:'13px',fontWeight:'700',display:'block',marginBottom:'7px'});card.append(fileLabel);
+      const expressLabel=document.createElement('label');Object.assign(expressLabel.style,{display:'flex',alignItems:'center',gap:'8px',fontSize:'12px',fontWeight:'700',color:'var(--pos-ui-text-203844, #203844)',margin:'0 0 8px',cursor:'pointer'});
+      const express=document.createElement('input');express.type='checkbox';express.setAttribute('aria-label','Express');expressLabel.append(express,document.createTextNode('Express'));expressLabel.title='Inclui sem consultar duplicidades; use somente se tiver certeza de que os lançamentos não existem.';card.append(expressLabel);express.addEventListener('change',()=>confirmations.setExpress(express.checked));
+      const skipLabel=document.createElement('label');Object.assign(skipLabel.style,{display:'flex',alignItems:'center',gap:'8px',fontSize:'12px',color:'var(--pos-ui-text-203844, #203844)',margin:'0 0 14px',cursor:'pointer'});
+      const skipPurchase=document.createElement('input');skipPurchase.type='checkbox';skipPurchase.checked=false;skipPurchase.setAttribute('aria-label','Pular pedido de compra');skipLabel.append(skipPurchase,document.createTextNode('Pular pedido de compra'));card.append(skipLabel);
+      const fileLabel=document.createElement('label');fileLabel.textContent='Arquivo da nota ou recibo';Object.assign(fileLabel.style,{fontSize:'13px',fontWeight:'700',display:'block',marginBottom:'7px'});card.append(fileLabel);
       const row=document.createElement('div');Object.assign(row.style,{display:'flex',gap:'8px',alignItems:'center'});
-      const pathBox=document.createElement('input');pathBox.type='text';pathBox.readOnly=true;pathBox.placeholder='Selecione um ou mais PDFs';pathBox.setAttribute('aria-label','Caminho do arquivo PDF');Object.assign(pathBox.style,{flex:'1',minWidth:'0',height:'34px',boxSizing:'border-box',border:'1px solid #cbd6dc',borderRadius:'7px',padding:'0 9px',fontSize:'12px',background:'#f8fbfd',color:'#203844'});
+      const pathBox=document.createElement('input');pathBox.type='text';pathBox.readOnly=true;pathBox.placeholder='Selecione um ou mais PDFs';pathBox.setAttribute('aria-label','Caminho do arquivo PDF');Object.assign(pathBox.style,{flex:'1',minWidth:'0',height:'34px',boxSizing:'border-box',border:'1px solid var(--pos-ui-border-cbd6dc, #cbd6dc)',borderRadius:'7px',padding:'0 9px',fontSize:'12px',background:'var(--pos-ui-bg-f8fbfd, #f8fbfd)',color:'var(--pos-ui-text-203844, #203844)'});
       const choose=invoiceButton('Selecionar…',false);row.append(pathBox,choose);card.append(row);
-      const fileName=document.createElement('div');Object.assign(fileName.style,{fontSize:'10px',color:'#21834a',marginTop:'5px',minHeight:'13px',overflowWrap:'anywhere'});fileName.setAttribute('aria-live','polite');card.append(fileName);
-      const errorText=document.createElement('div');Object.assign(errorText.style,{fontSize:'11px',color:'#b32929',marginTop:'4px',overflowWrap:'anywhere'});card.append(errorText);
+      const fileName=document.createElement('div');Object.assign(fileName.style,{fontSize:'10px',color:'var(--pos-ui-text-21834a, #21834a)',marginTop:'5px',minHeight:'13px',overflowWrap:'anywhere'});fileName.setAttribute('aria-live','polite');card.append(fileName);
+      const errorText=document.createElement('div');Object.assign(errorText.style,{fontSize:'11px',color:'var(--pos-ui-text-b32929, #b32929)',marginTop:'4px',overflowWrap:'anywhere'});card.append(errorText);
       const controls=document.createElement('div');Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'8px',marginTop:'16px'});
       const cancel=invoiceButton('Cancelar',false), start=invoiceButton('Iniciar',true);invoiceButtonEnabled(start,false);const settings=invoiceButton('Configurações',false);settings.style.marginRight='auto';settings.onclick=()=>{if(!document.getElementById('positiva-invoice-supplier-settings'))showInvoiceSupplierSettings().catch(e=>{errorText.textContent=String(e.message||e);});};controls.append(settings,cancel,start);card.append(controls);
       let selection=null, finished=false, choosing=false;
@@ -5911,7 +6499,7 @@
         }catch(e){if(!finished){selection=null;pathBox.value='';fileName.textContent='';errorText.textContent=String(e.message||e);}}
         finally{choosing=false;if(!finished){invoiceButtonEnabled(choose,true);refreshStart();}}
       });
-      start.addEventListener('click',()=>{if(finished||choosing||!selection||(!(selection.files?.length>1)&&!confirmations.valid()))return;const stepDelayMs=api.normalizeSoomarStepDelayMs(slider.value);try{chrome.storage.local.set({[INVOICE_DELAY_KEY]:stepDelayMs});}catch(_){}finish({...selection,stepDelayMs,skipPurchase:skipPurchase.checked,confirmations:confirmations.read(),automaticDueDate:confirmations.dueDate()});});
+      start.addEventListener('click',()=>{if(finished||choosing||!selection||(!(selection.files?.length>1)&&!confirmations.valid()))return;const stepDelayMs=api.normalizeSoomarStepDelayMs(slider.value);try{chrome.storage.local.set({[INVOICE_DELAY_KEY]:stepDelayMs});}catch(_){}finish({...selection,stepDelayMs,express:express.checked,skipPurchase:skipPurchase.checked,confirmations:confirmations.read(),automaticDueDate:confirmations.dueDate()});});
       cancel.addEventListener('click',()=>finish(null));backdrop.addEventListener('click',e=>{if(e.target===backdrop&&!choosing)finish(null);});
     });
   }
@@ -6164,92 +6752,273 @@
       const h=[...unique.values()][0],preview=await previewFor(h.page);check();const rect=invoiceTemplateUnion(h.runs.map(r=>invoiceReviewRect(r,h.method,preview)));
       return rect?{page:h.page,method:h.method,aspect:preview.pageWidth/preview.pageHeight,rect}:null;
     }
-    // Procurar primeiro todos os valores efetivamente conferidos, depois testar seus rótulos.
-    // Não descartar um valor correto só porque a heurística antiga priorizou outra ocorrência.
+    return (await invoiceTemplateVariableEvidence(sources,key,value,previewFor,check)).region;
+  }
+  // Recibos podem dividir data/valor em vários segmentos, e repetir o mesmo total.
+  // Aprende a geometria, não os valores da nota anterior.
+  function invoiceTemplateExtendedToken(key,text){
+    const t=invoiceTemplateFold(text),raw=String(text||'');
+    if(key==='issueDate'){
+      if(/\b(?:vencimento|vcto|pagamento|competencia|validade|referencia|dps|rps)\b/.test(t)&&! /\b(?:emissao|emitido)\b/.test(t))return null;
+      const a=[...raw.matchAll(/(?<!\d)(\d{1,2})\s*[\/-]\s*(\d{1,2})\s*[\/-]\s*(\d{4}|\d{2})(?!\d)/g)];
+      if(a.length!==1)return null;const m=a[0],year=m[3].length===2?'20'+m[3]:m[3];
+      return invoiceReviewDate(m[1].padStart(2,'0')+'/'+m[2].padStart(2,'0')+'/'+year);
+    }
+    if(key.endsWith('Cents'))return invoiceTemplateLooseToken(key,raw.replace(/(\d)\s*([.,])\s*(?=\d)/g,'$1$2'));
+    return invoiceTemplateToken(key,raw);
+  }
+  function invoiceTemplateVariableRuns(key,runs){
+    const ordered=[...runs].sort((a,b)=>a.rect.y-b.rect.y||a.rect.x-b.rect.x),out=[];
+    const add=(q,value)=>{if(value!=null&&!out.some(p=>invoiceTemplateCanon(key,p.value)===invoiceTemplateCanon(key,value)&&invoiceTemplateNear(p.rect,q.rect,.005,.003)))out.push({...q,value});};
+    for(const q of ordered)add(q,invoiceTemplateExtendedToken(key,q.text));
+    for(const q of ordered){
+      if(invoiceTemplateExtendedToken(key,q.text)!=null)continue;
+      const line=ordered.filter(a=>a!==q&&Math.abs(a.rect.y+a.rect.h/2-q.rect.y-q.rect.h/2)<=.005&&a.rect.x>=q.rect.x+q.rect.w-.004&&a.rect.x-q.rect.x<=.20).sort((a,b)=>a.rect.x-b.rect.x);
+      const group=[q];let prev=q;
+      for(const a of line.slice(0,5)){
+        if(a.rect.x-prev.rect.x-prev.rect.w>.018||invoiceTemplateExtendedToken(key,a.text)!=null)break;
+        group.push(a);prev=a;
+        const joined=group.map(r=>r.text).join(' '),compact=joined.replace(/(\d)\s*([.,/\-])\s*(?=\d)/g,'$1$2');
+        const value=invoiceTemplateExtendedToken(key,compact),rect=invoiceTemplateUnion(group.map(r=>r.rect));
+        if(value!=null&&rect){add({text:joined,rect},value);break;}
+      }
+    }
+    return out;
+  }
+  function invoiceTemplateExtraAnchor(key,q,runs){
+    const labelFor=text=>{const t=invoiceTemplateFold(text);if(key==='issueDate'){if(/\b(?:vencimento|vcto|pagamento|competencia|validade|referencia|dps|rps)\b/.test(t))return null;return t.match(/^(?:data (?:da postagem|do documento|do recibo|da operacao|da transacao)|data)(?=\s+\d|$)/)?.[0]||null;}
+      if(key==='netCents'){if(/\b(?:desconto|troco|saldo|subtotal|imposto|tributo|retencao|bruto|unitario|taxa)\b/.test(t))return null;return t.match(/^(?:valor total(?: cobrado| pago| do documento| do recibo)?|total (?:geral|cobrado|pago|do documento|do recibo)|valor a pagar|valor pago|valor recebido|total)(?=\s+(?:r\s+)?\d|$)/)?.[0]||null;}return null;};
+    const list=runs.map(r=>({...r,label:labelFor(r.text)})).filter(a=>a.label&&Math.abs(a.rect.y+a.rect.h/2-q.rect.y-q.rect.h/2)<=.008&&a.rect.x<=q.rect.x+.004&&q.rect.x-a.rect.x<.91&&!runs.some(b=>b.rect.x>=a.rect.x+a.rect.w-.002&&b.rect.x+b.rect.w<=q.rect.x+.002&&Math.abs(b.rect.y+b.rect.h/2-q.rect.y-q.rect.h/2)<=.008&&(invoiceTemplateExtendedToken(key,b.text)!=null||/\b(?:vencimento|desconto|troco|subtotal|saldo)\b/.test(invoiceTemplateFold(b.text)))));
+    list.sort((a,b)=>b.rect.x-a.rect.x);return list.length?{label:list[0].label,rect:list[0].rect,extra:true}:null;
+  }
+  function invoiceTemplateVariableAnchor(key,q,runs){return invoiceTemplateAnchor(key,q.rect,runs)||invoiceTemplateExtraAnchor(key,q,runs);}
+  async function invoiceTemplateVariableEvidence(sources,key,value,previewFor,check,choose){
+    if(value==null||value==='')return {region:null,reason:'campo vazio',count:0};
+    const pools=[];
     for(const method of ['text','ocr']){
-      const candidates=new Map();
+      const candidates=[];
       for(const page of sources[0].pages){check();
         if(!sources.some(s=>s.pages?.[page.index]?.method===method&&s.pages[page.index].layout?.length))continue;
         const preview=await previewFor(page.index);check();const runs=invoiceTemplatePageRuns(sources,page.index,preview,method);
-        for(const q of runs){const v=invoiceTemplateToken(key,q.text);if(v==null||invoiceTemplateCanon(key,v)!==invoiceTemplateCanon(key,value))continue;
-          const anchor=invoiceTemplateAnchor(key,q.rect,runs);if(!anchor)continue;
-          const region={page:page.index,method,aspect:preview.pageWidth/preview.pageHeight,rect:q.rect,anchor};candidates.set(JSON.stringify(region),region);
+        for(const q of invoiceTemplateVariableRuns(key,runs)){
+          if(invoiceTemplateCanon(key,q.value)!==invoiceTemplateCanon(key,value))continue;
+          const anchor=invoiceTemplateVariableAnchor(key,q,runs),region={page:page.index,method,aspect:preview.pageWidth/preview.pageHeight,rect:q.rect,anchor};
+          if(region.rect.h>.10||region.rect.w>.95)continue;
+          const context=runs.filter(a=>Math.abs(a.rect.y+a.rect.h/2-q.rect.y-q.rect.h/2)<=.010).sort((a,b)=>a.rect.x-b.rect.x).map(a=>a.text).join(' ').slice(0,180);
+          candidates.push({region,context,rank:anchor?(anchor.extra?1:2):0});
         }
       }
-      if(candidates.size===1)return [...candidates.values()][0];
-      if(candidates.size>1)return null;
+      pools.push(candidates);
     }
-    return null;
+    // Rótulo explícito vence ocorrências avulsas; OCR pode esclarecer a ambiguidade do texto.
+    const rank=Math.max(-1,...pools.flat().map(q=>q.rank));
+    const bestPools=pools.map(p=>p.filter(q=>q.rank===rank));
+    const pool=bestPools.find(p=>p.length)||[];
+    if(pool.length===1)return {region:pool[0].region,reason:'localizado',count:pool.length};
+    if(choose&&pool.length>1&&pool.length<=24){const selected=await choose(key,pool);check();if(selected&&pool.includes(selected))return {region:selected.region,reason:'posição confirmada',count:pool.length};}
+    return {region:null,reason:pool.length?'ocorrências ambíguas':'valor conferido não localizado no texto/ OCR',count:pool.length};
   }
-  async function invoiceTemplateLearn(sources,fields,analysis,previewFor,check){
+  function invoiceTemplateLooseToken(key,text){
+    const t=invoiceTemplateFold(text);
+    if(key==='issueDate'&&/\b(?:vencimento|vcto|pagamento|competencia|validade|referencia|dps|rps)\b/.test(t))return null;
+    if(!key.endsWith('Cents'))return invoiceTemplateToken(key,text);
+    if(/\b(?:cnpj|cpf|pix|agencia|conta|aliquota|cep|telefone|saldo anterior|desconto|retencao|imposto)\b/.test(t)||/%|[-−]\s*(?:R\s*\$\s*)?\d/i.test(text))return null;
+    const m=[...String(text).matchAll(/(?<![\d.,])(?:R\s*\$\s*)?(?:\d{1,3}(?:[.,]\d{3})+|\d+)[.,]\d{2}(?![\d.,])/gi)];
+    return m.length===1?invoiceReviewMoney(m[0][0]):null;
+  }
+  function invoiceTemplateIdentity(sources){
+    const ids=new Set(),texts=[];
+    for(const source of sources)for(const page of source.pages||[]){
+      const layout=(page.layout||[]).filter(r=>Array.isArray(r)&&typeof r[3]==='string');
+      for(const text of [page.text,layout.map(r=>r[3]).join(' '),layout.slice().sort((a,b)=>Math.abs(a[1]-b[1])<=2.5?a[0]-b[0]:b[1]-a[1]).map(r=>r[3]).join(' ')]){
+        texts.push(' '+invoiceSupplierFold(text)+' ');
+        for(const m of String(text||'').matchAll(/(?<!\d)\d{2}\s*\.?\s*\d{3}\s*\.?\s*\d{3}\s*\/?\s*\d{4}\s*-?\s*\d{2}(?!\d)/g)){const id=invoiceSupplierCnpj(m[0]);if(id)ids.add(id);}
+      }
+    }
+    const companies=['28929873000100','25006061000197'];
+    return {ids,issuers:[...ids].filter(id=>!companies.includes(id)),hasName(name){const n=invoiceSupplierFold(name);return n.length>=5&&!invoiceNameIsLabel(name)&&texts.some(t=>t.includes(' '+n+' '));}};
+  }
+  // Só alterações reais dos dados impressos ensinam um molde já conhecido.
+  // Compara valores sem máscara; vencimento, TES, natureza, tipo de pagamento etc. são operacionais.
+  function invoiceTemplateEditedKeys(fields,analysis,initial){
+    const keys=INVOICE_TEMPLATE_KEYS.filter(k=>k!=='grossCents'&&!(k==='number'&&fields.species==='REC')&&!(k==='issueDate'&&(analysis.fields.competenceDate||analysis.fields.competenceConflict)));
+    return keys.filter(k=>{
+      const before=k==='netCents'?invoiceReviewMoney(initial[k]):k==='issueDate'?invoiceReviewDate(initial[k]):invoiceTemplateCanon(k,initial[k]);
+      const after=invoiceTemplateCanon(k,fields[k]);
+      return before!==after;
+    }).map(k=>k==='netCents'&&fields.commission?'grossCents':k);
+  }
+  function invoiceTemplateStoredSignature(value){
+    if(Array.isArray(value))return '['+value.map(invoiceTemplateStoredSignature).join(',')+']';
+    if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+invoiceTemplateStoredSignature(value[k])).join(',')+'}';
+    return JSON.stringify(value);
+  }
+  async function invoiceTemplateUpdateKnown(sources,fields,analysis,previewFor,check,choose,editedKeys,storageKey,previous){
+    const known=analysis.learnedTemplate.template;
+    if(!known||known.supplierKey!==fields.supplierKey||known.issuerCnpj!==invoiceSupplierCnpj(fields.issuerCnpj)||known.recipientCnpj!==invoiceSupplierCnpj(fields.recipientCnpj)||known.species!==fields.species||!!known.commission!==!!fields.commission)
+      return {saved:false,skipped:true,reason:'molde reconhecido; configuração operacional ou identidade diferente, anteriores preservados',editedFields:editedKeys};
+    const signature=invoiceTemplateStoredSignature(known),same=t=>invoiceTemplateStoredSignature(t)===signature;
+    const old=previous.find(same);
+    if(!old)return {saved:false,skipped:true,reason:'molde original não localizado para atualização segura',editedFields:editedKeys};
+    const identity=invoiceTemplateIdentity(sources);
+    if(!identity.ids.has(known.recipientCnpj)||(!identity.ids.has(known.issuerCnpj)&&!identity.hasName(fields.issuer)))return {saved:false,reason:'identidade não confirmada para atualização',editedFields:editedKeys};
+    let updated={...old,regions:{...old.regions}};const changed=[],evidenceDetail={};
+    const values={...fields,grossCents:fields.netCents};
+    for(const key of editedKeys){
+      check();const evidence=INVOICE_TEMPLATE_ANCHORS[key]?await invoiceTemplateVariableEvidence(sources,key,values[key],previewFor,check,choose):{region:await invoiceTemplateEvidence(sources,key,values[key],previewFor,check)};
+      const region=evidence.region;
+      if(!region||region.rect.h>.10||region.rect.w>.95){evidenceDetail[key]={found:false,reason:evidence.reason||'posição não única'};continue;}
+      const trial={...updated,regions:{...updated.regions,[key]:region}};
+      if(['issuer','recipient'].includes(key))trial[key]=String(values[key]).trim();
+      const replay=await invoiceTemplateRead(trial,sources,previewFor,check);check();
+      if(!replay||replay[key]==null||invoiceTemplateCanon(key,replay[key])!==invoiceTemplateCanon(key,values[key])){evidenceDetail[key]={found:false,reason:'posição não reproduziu o valor conferido'};continue;}
+      updated=trial;changed.push(key);evidenceDetail[key]={found:true,reason:evidence.reason||'posição validada'};
+    }
+    if(!changed.length)return {saved:false,reason:'nenhuma correção com evidência suficiente; molde original preservado',editedFields:editedKeys,evidenceDetail};
+    const current=(await chrome.storage.local.get(storageKey))[storageKey];check();
+    const index=Array.isArray(current)?current.findIndex(same):-1;
+    if(index<0)return {saved:false,skipped:true,reason:'molde alterado durante a conferência; anteriores preservados',editedFields:editedKeys};
+    updated.confirmedAt=Date.now();updated.confirmations=(Number(old.confirmations)||1)+1;
+    const next=current.slice();next[index]=updated;
+    await chrome.storage.local.set({[storageKey]:next});check();
+    const persisted=(await chrome.storage.local.get(storageKey))[storageKey];check();
+    if(!Array.isArray(persisted)||!persisted.some(t=>invoiceTemplateStoredSignature(t)===invoiceTemplateStoredSignature(updated)))throw Error('Atualização do molde não confirmada.');
+    return {saved:true,created:false,updated:true,fields:changed,preservedFields:Object.keys(old.regions).filter(k=>!changed.includes(k)),editedFields:editedKeys,evidenceDetail,issuerCnpj:known.issuerCnpj,count:next.length,confirmations:updated.confirmations};
+  }
+  async function invoiceTemplateLearn(sources,fields,analysis,previewFor,check,choose,initial){
     const cnpj=invoiceSupplierCnpj(fields.issuerCnpj),recipient=invoiceSupplierCnpj(fields.recipientCnpj);
     if(!cnpj||recipient!==invoiceCompanyId()||!invoiceSupplierByKey.has(fields.supplierKey)||!['NFS','REC'].includes(fields.species))return {saved:false,reason:'identidade não confirmada'};
+    const editedKeys=invoiceTemplateEditedKeys(fields,analysis,initial);
+    const storageKey=INVOICE_TEMPLATE_PREFIX+cnpj;
+    const existing=(await chrome.storage.local.get(storageKey))[storageKey];check();
+    const knownTemplates=Array.isArray(existing)?existing:[];
+    const matchedSameIssuer=analysis.learnedTemplate?.issuerCnpj===cnpj;
+    if((matchedSameIssuer||knownTemplates.length)&&!editedKeys.length)return {saved:false,skipped:true,reason:'molde existente; nenhum dado do documento alterado',editedFields:[],issuerCnpj:cnpj,count:knownTemplates.length};
+    if(matchedSameIssuer)return invoiceTemplateUpdateKnown(sources,fields,analysis,previewFor,check,choose,editedKeys,storageKey,knownTemplates);
     const mode=fields.commission?'grossCents':'netCents',values={...fields,[mode]:fields.netCents};
     const keys=[...INVOICE_TEMPLATE_PARTIES,...(fields.species==='REC'?[]:['number']),...(analysis.fields.competenceDate||analysis.fields.competenceConflict?[]:['issueDate']),mode],regions={};
-    for(const key of keys){check();const region=await invoiceTemplateEvidence(sources,key,values[key],previewFor,check);if(region&&region.rect.h<=.10&&region.rect.w<=.95)regions[key]=region;}
-    if(!INVOICE_TEMPLATE_PARTIES.every(k=>regions[k])||!keys.slice(4).some(k=>regions[k]))return {saved:false,reason:'geometria sem evidência única suficiente',fields:Object.keys(regions)};
-    const template={version:1,supplierKey:fields.supplierKey,issuer:fields.issuer.trim(),issuerCnpj:cnpj,recipient:fields.recipient.trim(),recipientCnpj:recipient,species:fields.species,commission:!!fields.commission,pageCount:sources[0].pages.length,regions,model:analysis.model,confirmedAt:Date.now(),confirmations:1};
+    const evidenceDetail={};
+    for(const key of keys){check();const evidence=INVOICE_TEMPLATE_ANCHORS[key]?await invoiceTemplateVariableEvidence(sources,key,values[key],previewFor,check,choose):{region:await invoiceTemplateEvidence(sources,key,values[key],previewFor,check)};const region=evidence.region;if(region&&region.rect.h<=.10&&region.rect.w<=.95)regions[key]=region;evidenceDetail[key]={found:!!regions[key],reason:evidence.reason|| (regions[key]?'localizado':'posição não única'),count:evidence.count??null};}
+    const identity=invoiceTemplateIdentity(sources);
+    const nameSeen=identity.hasName(fields.issuer),idSeen=identity.ids.has(cnpj);
+    const missing=keys.filter(k=>!regions[k]);
+    if((!idSeen&&!nameSeen)||!identity.ids.has(recipient)||!keys.slice(4).some(k=>regions[k]))return {saved:false,reason:'identidade ou campo variável sem evidência única',fields:Object.keys(regions),missing,idSeen,nameSeen,recipientSeen:identity.ids.has(recipient),evidenceDetail};
+    const template={version:3,supplierKey:fields.supplierKey,issuer:fields.issuer.trim(),issuerCnpj:cnpj,recipient:fields.recipient.trim(),recipientCnpj:recipient,species:fields.species,commission:!!fields.commission,pageCount:sources[0].pages.length,regions,model:analysis.model,confirmedAt:Date.now(),confirmations:1};
     // Testa o próprio molde contra o documento que o ensinou, antes de gravar.
-    const replay=await invoiceTemplateRead(template,sources,previewFor,check);if(!replay||Object.keys(regions).some(k=>invoiceTemplateCanon(k,replay[k])!==invoiceTemplateCanon(k,values[k])))return {saved:false,reason:'molde não reproduziu a conferência',fields:Object.keys(regions)};
-    const storageKey=INVOICE_TEMPLATE_PREFIX+cnpj,stored=await chrome.storage.local.get(storageKey);check();const previous=Array.isArray(stored[storageKey])?stored[storageKey]:[];
-    const same=t=>t?.supplierKey===template.supplierKey&&t.species===template.species&&t.commission===template.commission&&t.pageCount===template.pageCount&&invoiceTemplateCanon('issuer',t.issuer)===invoiceTemplateCanon('issuer',template.issuer)&&invoiceTemplateCanon('recipient',t.recipient)===invoiceTemplateCanon('recipient',template.recipient)&&Object.keys(t.regions||{}).length===Object.keys(regions).length&&Object.entries(regions).every(([k,r])=>{const p=t.regions[k];return p?.page===r.page&&p.method===r.method&&Math.abs(p.aspect/r.aspect-1)<.025&&invoiceTemplateNear(p.rect,r.rect,.025,.006)&&p.anchor?.label===r.anchor?.label&&(!r.anchor||invoiceTemplateNear(p.anchor.rect,r.anchor.rect,.02,.006));});
+    const replay=await invoiceTemplateRead(template,sources,previewFor,check);if(!replay)return {saved:false,reason:'molde não reproduziu identidade ou campos variáveis',fields:Object.keys(regions),evidenceDetail};
+    for(const k of Object.keys(regions))if(replay[k]==null||invoiceTemplateCanon(k,replay[k])!==invoiceTemplateCanon(k,values[k])){delete regions[k];evidenceDetail[k]={found:false,reason:'posição não reproduziu o valor conferido'};if(!missing.includes(k))missing.push(k);}
+    if(!keys.slice(4).some(k=>regions[k]))return {saved:false,reason:'nenhum campo variável reproduzido',fields:Object.keys(regions),evidenceDetail};
+    const stored=await chrome.storage.local.get(storageKey);check();const previous=Array.isArray(stored[storageKey])?stored[storageKey]:[];
+    const same=t=>t?.version===template.version&&t?.supplierKey===template.supplierKey&&t.species===template.species&&t.commission===template.commission&&t.pageCount===template.pageCount&&invoiceTemplateCanon('issuer',t.issuer)===invoiceTemplateCanon('issuer',template.issuer)&&invoiceTemplateCanon('recipient',t.recipient)===invoiceTemplateCanon('recipient',template.recipient)&&Object.keys(t.regions||{}).length===Object.keys(regions).length&&Object.entries(regions).every(([k,r])=>{const p=t.regions[k];return p?.page===r.page&&p.method===r.method&&Math.abs(p.aspect/r.aspect-1)<.025&&invoiceTemplateNear(p.rect,r.rect,.025,.006)&&p.anchor?.label===r.anchor?.label&&(!r.anchor||invoiceTemplateNear(p.anchor.rect,r.anchor.rect,.02,.006));});
     const i=previous.findIndex(same);if(i>=0){template.confirmations=(Number(previous[i].confirmations)||1)+1;previous[i]={...previous[i],confirmedAt:template.confirmedAt,confirmations:template.confirmations};}else{if(previous.length>=24)return {saved:false,reason:'limite local de 24 moldes por CNPJ; anteriores preservados'};previous.push(template);}
-    await chrome.storage.local.set({[storageKey]:previous});check();const persisted=(await chrome.storage.local.get(storageKey))[storageKey];check();if(!Array.isArray(persisted)||!persisted.some(t=>same(t)&&t.confirmations===template.confirmations))throw Error('Gravação do molde não confirmada.');return {saved:true,created:i<0,fields:Object.keys(regions),count:previous.length,confirmations:template.confirmations};
+    await chrome.storage.local.set({[storageKey]:previous});check();const persisted=(await chrome.storage.local.get(storageKey))[storageKey];check();if(!Array.isArray(persisted)||!persisted.some(t=>same(t)&&t.confirmations===template.confirmations))throw Error('Gravação do molde não confirmada.');return {saved:true,created:i<0,fields:Object.keys(regions),missing,idSeen,nameSeen,evidenceDetail,issuerCnpj:cnpj,count:previous.length,confirmations:template.confirmations};
   }
-  async function invoiceTemplateRead(template,sources,previewFor,check){
-    if(template?.version!==1||template.pageCount!==sources[0].pages.length||!invoiceSupplierByKey.has(template.supplierKey)||!INVOICE_TEMPLATE_PARTIES.every(k=>template.regions?.[k])||!['28929873000100','25006061000197'].includes(template.recipientCnpj)||!invoiceSupplierCnpj(template.issuerCnpj)||!['REC','NFS'].includes(template.species))return null;
+  async function invoiceTemplateRead(template,sources,previewFor,check,identity=invoiceTemplateIdentity(sources)){
+    if(![1,2,3].includes(template?.version)||template.pageCount!==sources[0].pages.length||!invoiceSupplierByKey.has(template.supplierKey)||!template.regions||template.recipientCnpj!==invoiceCompanyId()||!invoiceSupplierCnpj(template.issuerCnpj)||!['REC','NFS'].includes(template.species))return null;
+    const idSeen=identity.ids.has(template.issuerCnpj),nameSeen=identity.hasName(template.issuer);
+    if(!identity.ids.has(template.recipientCnpj)||(!idSeen&&!nameSeen)||(!idSeen&&identity.issuers.length))return null;
     const found={};
-    for(const key of INVOICE_TEMPLATE_KEYS){const r=template.regions[key];if(!r)continue;check();if(!Number.isInteger(r.page)||r.page<0||r.page>=template.pageCount||!['text','ocr'].includes(r.method)||!invoiceTemplateRectValid(r.rect)||!(r.aspect>0))return null;
+    for(const key of INVOICE_TEMPLATE_KEYS){const r=template.regions[key];if(!r)continue;check();if(!Number.isInteger(r.page)||r.page<0||r.page>=template.pageCount||!['text','ocr'].includes(r.method)||!invoiceTemplateRectValid(r.rect)||!(r.aspect>0))continue;
+      if(!sources.some(s=>s.pages?.[r.page]?.method===r.method&&s.pages[r.page].layout?.length))continue;
       const preview=await previewFor(r.page);check();if(Math.abs(preview.pageWidth/preview.pageHeight/r.aspect-1)>.025)return null;
-      const runs=invoiceTemplatePageRuns(sources,r.page,preview,r.method);if(!runs.length)return null;
-      if(INVOICE_TEMPLATE_ANCHORS[key]){
-        if(!r.anchor||!invoiceTemplateRectValid(r.anchor.rect)||!runs.some(q=>invoiceTemplateAnchorLabel(key,q.text)===r.anchor.label&&invoiceTemplateNear(q.rect,r.anchor.rect,.02,.008)&&invoiceTemplateAnchorFits(key,{...q,label:r.anchor.label},r.rect,runs)))return null;
-      }
+      const runs=invoiceTemplatePageRuns(sources,r.page,preview,r.method);if(!runs.length)continue;
+      if(template.version<3&&r.anchor&&(!invoiceTemplateRectValid(r.anchor.rect)||!runs.some(q=>invoiceTemplateAnchorLabel(key,q.text)===r.anchor.label&&invoiceTemplateNear(q.rect,r.anchor.rect,.02,.008)&&invoiceTemplateAnchorFits(key,{...q,label:r.anchor.label},r.rect,runs))))continue;
+      if(INVOICE_TEMPLATE_ANCHORS[key]&&template.version===1&&!r.anchor)continue;
       if(['issuer','recipient'].includes(key)){
-        // O nome do molde precisa estar escrito no PDF novo, na posição esperada.
-        const v=template[key];if(invoiceNameIsLabel(v))return null;const hits=invoiceReviewMatches(sources,key,v).filter(h=>h.page===r.page&&h.method===r.method&&invoiceTemplateNear(invoiceTemplateUnion(h.runs.map(q=>invoiceReviewRect(q,h.method,preview))),r.rect));
-        if(hits.length!==1)return null;found[key]=v;continue;
+        const v=template[key];if(invoiceNameIsLabel(v))continue;const hits=invoiceReviewMatches(sources,key,v).filter(h=>h.page===r.page&&h.method===r.method&&invoiceTemplateNear(invoiceTemplateUnion(h.runs.map(q=>invoiceReviewRect(q,h.method,preview))),r.rect));
+        if(hits.length===1)found[key]=v;continue;
       }
-      const candidates=runs.filter(q=>invoiceTemplateNear(q.rect,r.rect,key.endsWith('Cnpj')?.022:.035,.008)).map(q=>({q,value:invoiceTemplateToken(key,q.text)})).filter(q=>q.value!=null&&(!r.anchor||runs.some(a=>invoiceTemplateAnchorLabel(key,a.text)===r.anchor.label&&invoiceTemplateNear(a.rect,r.anchor.rect,.02,.008)&&invoiceTemplateAnchorFits(key,{...a,label:r.anchor.label},q.q.rect,runs))));
-      if(candidates.length!==1)return null;found[key]=candidates[0].value;
-      if(key.endsWith('Cnpj')&&found[key]!==template[key])return null;
+      let candidates=template.version===3&&INVOICE_TEMPLATE_ANCHORS[key]?invoiceTemplateVariableRuns(key,runs).filter(q=>invoiceTemplateNear(q.rect,r.rect,.025,.006)&&(!r.anchor||(()=>{const a=invoiceTemplateVariableAnchor(key,q,runs);return a&&a.label===r.anchor.label&&invoiceTemplateNear(a.rect,r.anchor.rect,.025,.008);})())).map(q=>({q,value:q.value})):runs.filter(q=>invoiceTemplateNear(q.rect,r.rect,key.endsWith('Cnpj')?.022:.035,.008)).map(q=>({q,value:r.anchor?invoiceTemplateToken(key,q.text):invoiceTemplateLooseToken(key,q.text)})).filter(q=>q.value!=null&&(!r.anchor||runs.some(a=>invoiceTemplateAnchorLabel(key,a.text)===r.anchor.label&&invoiceTemplateNear(a.rect,r.anchor.rect,.02,.008)&&invoiceTemplateAnchorFits(key,{...a,label:r.anchor.label},q.q.rect,runs))));
+      if(key.endsWith('Cnpj')&&!candidates.length){
+        // A leitura orientada pelo molde pode recuperar um CNPJ dividido em segmentos.
+        const line=runs.filter(q=>Math.abs(q.rect.y+q.rect.h/2-r.rect.y-r.rect.h/2)<=.008&&q.rect.x>=r.rect.x-.012&&q.rect.x+q.rect.w<=r.rect.x+r.rect.w+.025).sort((a,b)=>a.rect.x-b.rect.x);
+        const combined=invoiceTemplateUnion(line.map(q=>q.rect));
+        if(line.length>1&&invoiceTemplateNear(combined,r.rect,.025,.008)){
+          const value=invoiceTemplateToken(key,line.map(q=>q.text).join(' '));
+          if(value)candidates=[{q:{rect:combined},value}];
+        }
+      }
+      if(candidates.length!==1)continue;
+      if(key.endsWith('Cnpj')&&candidates[0].value!==template[key])return null;
+      found[key]=candidates[0].value;
     }
-    if(found.issuerCnpj!==template.issuerCnpj||found.recipientCnpj!==template.recipientCnpj||found.issuerCnpj===found.recipientCnpj)return null;
+    // Mais de um CNPJ externo: exige prova do emitente na região ou nome literal; nunca escolhe pelo arquivo.
+    if(identity.issuers.length>1&&found.issuerCnpj!==template.issuerCnpj&&!found.issuer&&!nameSeen)return null;
+    if(!['number','issueDate','netCents','grossCents'].some(k=>found[k]!=null))return null;
+    if(idSeen)found.issuerCnpj=template.issuerCnpj;
+    if(nameSeen)found.issuer=template.issuer;
+    found.recipientCnpj=template.recipientCnpj;
     return {...found,environment:found.recipientCnpj==='25006061000197'?'ADM':'COR'};
   }
-  function invoiceTemplateFilenameRank(template,fileName){const f=' '+invoiceTemplateFold(String(fileName||'').replace(/\.pdf$/i,''))+' ',name=invoiceTemplateFold(template.issuer),cad=invoiceTemplateFold(invoiceSupplierByKey.get(template.supplierKey)?.name);return [...new Set((name+' '+cad).split(' ').filter(w=>w.length>=4&&!['ltda','servicos','comercio','industria','brasil','empresa','desenvolvimento','consultoria','seguros','sociedade','limitada','administradora'].includes(w)))].filter(w=>f.includes(' '+w+' ')).length;}
-  async function invoiceTemplateApply(analysis,sources,correlations,commissions,previewFor,check){
-    const f=analysis.fields;if(analysis.companyMismatch||invoiceCompanyMismatch(f))return analysis;
-    const ids=new Set();for(const source of sources)for(const page of source.pages||[]){const text=page.text+'\n'+(page.layout||[]).map(r=>r[3]).join('\n');for(const m of text.matchAll(/(?<!\d)\d{2}\s*\.?\s*\d{3}\s*\.?\s*\d{3}\s*\/?\s*\d{4}\s*-?\s*\d{2}(?!\d)/g)){const id=invoiceSupplierCnpj(m[0]);if(id&&!['28929873000100','25006061000197'].includes(id))ids.add(id);}}
-    if(!ids.size||ids.size>30)return analysis;
-    const storageKeys=[...ids].map(id=>INVOICE_TEMPLATE_PREFIX+id),data=await chrome.storage.local.get(storageKeys);check();
-    const templates=storageKeys.flatMap(k=>Array.isArray(data[k])?data[k]:[]).filter(t=>t&&ids.has(t.issuerCnpj)&&t.pageCount===analysis.pageCount&&correlations[t.issuerCnpj]?.key===t.supplierKey&&!!commissions[t.supplierKey]===!!t.commission);
-    templates.sort((a,b)=>invoiceTemplateFilenameRank(b,sources[0].fileName)-invoiceTemplateFilenameRank(a,sources[0].fileName)||Object.keys(b.regions||{}).length-Object.keys(a.regions||{}).length||(b.confirmations||0)-(a.confirmations||0));
-    // Não limita por nome de arquivo: ele é uma prioridade, jamais uma prova de identidade.
-    if(!templates.length||templates.length>36)return analysis;
+  async function invoiceTemplateLookup(sources,correlations,commissions,previewFor,check){
+    const identity=invoiceTemplateIdentity(sources),ids=identity.issuers;
+    // CNPJ primeiro. Sem CNPJ externo legível, consulta os moldes dos cadastros correlacionados pelo nome literal.
+    const mode=ids.length?'CNPJ':'nome';
+    const keys=(ids.length?ids:Object.keys(correlations)).filter(id=>correlations[id]).map(id=>INVOICE_TEMPLATE_PREFIX+id);
+    if(ids.length>30||!keys.length){diagnosticLogger.log('NF_COR_TEMPLATE_LOOKUP','Pré-análise sem molde candidato.',{mode,issuerIds:ids,candidates:0,reason:ids.length>30?'identidade ambígua':'sem cadastro correlacionado'});return {mode,candidates:0,matches:[],needsOcr:false};}
+    const data=await chrome.storage.local.get(keys);check();
+    const templates=keys.flatMap(k=>Array.isArray(data[k])?data[k]:[]).filter(t=>t&&t.pageCount===sources[0].pages.length&&t.recipientCnpj===invoiceCompanyId()&&correlations[t.issuerCnpj]?.key===t.supplierKey&&!!commissions[t.supplierKey]===!!t.commission&&(ids.length?ids.includes(t.issuerCnpj):identity.hasName(t.issuer)));
+    templates.sort((a,b)=>Object.keys(b.regions||{}).length-Object.keys(a.regions||{}).length||(b.confirmations||0)-(a.confirmations||0));
     const matches=[];
-    for(const t of templates){check();const v=await invoiceTemplateRead(t,sources,previewFor,check);if(!v)continue;
-      // Campos reconhecidos com segurança pelo leitor prevalecem. Nenhum conflito é ocultado.
-      if(Object.entries(v).some(([k,value])=>k!=='grossCents'&&f[k]!=null&&invoiceTemplateCanon(k,f[k])!==invoiceTemplateCanon(k,value)))continue;
-      if(t.species==='REC'&&f.number!=null&&!/recibo/i.test(analysis.model))continue;
-      matches.push({template:t,values:v});
-    }
-    if(!matches.length)return analysis;
-    if(new Set(matches.map(m=>m.template.issuerCnpj+'|'+m.template.supplierKey+'|'+m.template.species)).size!==1)return analysis;
-    const suggestions={...f.suggestions},used=[],conflicts=[];let gross=null;
+    if(templates.length<=36)for(const t of templates){check();const values=await invoiceTemplateRead(t,sources,previewFor,check,identity);if(values)matches.push({template:t,values});}
+    const needsOcr=sources.length===1&&sources[0].pages.some(p=>p.method==='text')&&templates.some(t=>Object.values(t.regions||{}).some(r=>r.method==='ocr'));
+    diagnosticLogger.log('NF_COR_TEMPLATE_LOOKUP','Pré-análise de moldes personalizados (antes dos gerais).',{mode,issuerIds:ids,candidates:templates.length,matches:matches.length,needsOcr});
+    return {mode,candidates:templates.length,matches,needsOcr};
+  }
+  function invoiceTemplateApply(analysis,lookup){
+    const f=analysis.fields;if(analysis.companyMismatch||invoiceCompanyMismatch(f))return analysis;
+    const matches=lookup.matches.filter(({template:t,values:v})=>{
+      // Identidade reconhecida pelo leitor geral não pode divergir do fornecedor ou do destinatário.
+      for(const k of ['issuerCnpj','recipientCnpj','environment'])if(f[k]!=null&&v[k]!=null&&invoiceTemplateCanon(k,f[k])!==invoiceTemplateCanon(k,v[k]))return false;
+      const issuerId=invoiceSupplierCnpj(f.issuerCnpj??f.suggestions?.issuerCnpj?.value);
+      if(issuerId&&issuerId!==t.issuerCnpj)return false;
+      const recipientId=invoiceSupplierCnpj(f.recipientCnpj??f.suggestions?.recipientCnpj?.value);
+      if(recipientId&&recipientId!==t.recipientCnpj)return false;
+      if((f.warnings||[]).some(w=>/diverg|conflit|mais de um/i.test(w)&&/cnpj do emitente|cnpj do tomador|bloco de emitente|bloco de tomador|empresa destinat/i.test(w)))return false;
+      return !(t.species==='REC'&&f.number!=null&&!/recibo/i.test(analysis.model));
+    });
+    if(!matches.length||new Set(matches.map(m=>m.template.issuerCnpj+'|'+m.template.supplierKey+'|'+m.template.species)).size!==1)return analysis;
+    const suggestions={...f.suggestions},reviewFields={...f.reviewFields},fields={...f,suggestions,reviewFields},used=[],conflicts=[],confirmed=[];
     for(const key of [...INVOICE_TEMPLATE_KEYS,'environment']){
-      if(key==='issueDate'&&f.competenceConflict)continue;
+      if(key==='grossCents'||key==='issueDate'&&(f.competenceDate||f.competenceConflict))continue;
       const list=matches.filter(m=>m.values[key]!=null).map(m=>m.values[key]);if(!list.length)continue;
-      if(new Set(list.map(v=>invoiceTemplateCanon(key,v))).size!==1){conflicts.push(key);continue;}
-      const value=list[0];if(key==='grossCents'){const prior=api.invoiceGrossAmount(sources);if(prior.value==null&&!/conflitantes/i.test(prior.reason)){gross={value,reason:'Valor bruto localizado pelo molde visual — conferir.',confirmed:false};used.push(key);}continue;}
-      if(f[key]!=null)continue;
-      const prior=suggestions[key];if(prior&&invoiceTemplateCanon(key,prior.value)!==invoiceTemplateCanon(key,value)){conflicts.push(key);continue;}
-      const label={number:'número',issueDate:'data de emissão',netCents:'valor líquido',issuer:'emitente',issuerCnpj:'cnpj do emitente',recipient:'tomador',recipientCnpj:'cnpj do tomador',environment:'empresa destinatária'}[key];
-      if((f.warnings||[]).some(w=>/diverg|conflit/i.test(w)&&invoiceTemplateFold(w).includes(invoiceTemplateFold(label))))continue;
-      suggestions[key]={value,reason:'Localizado pelo molde visual aprendido — conferir.'};used.push(key);
+      if(new Set(list.map(v=>invoiceTemplateCanon(key,v))).size!==1){conflicts.push(key);reviewFields[key]='Moldes visuais com valores diferentes — conferir.';continue;}
+      const value=list[0],prior=f[key]??suggestions[key]?.value;
+      if(['issuer','recipient','issuerCnpj','recipientCnpj','environment'].includes(key)&&f[key]!=null){continue;}
+      if(prior!=null&&invoiceTemplateCanon(key,prior)!==invoiceTemplateCanon(key,value))conflicts.push(key);
+      // A região aprendida já exige leitura única. Só o uso do molde não é
+      // uma pendência; diferenças entre leituras continuam exigindo conferência.
+      fields[key]=value;delete suggestions[key];
+      if(conflicts.includes(key))reviewFields[key]='Localizado pelo molde visual aprendido — diverge da leitura geral; conferir.';
+      else {delete reviewFields[key];confirmed.push(key);}
+      used.push(key);
+      if(key==='issueDate')fields.printedIssueDate=value;
     }
+    const labels={number:'número',issueDate:'data de emissão',netCents:'valor líquido',issuer:'emitente',issuerCnpj:'CNPJ do emitente',recipient:'tomador',recipientCnpj:'CNPJ do tomador',environment:'empresa destinatária'};
+    fields.warnings=(f.warnings||[]).flatMap(w=>{
+      if(!/^Conferência manual:/i.test(w))return [w];
+      const remaining=w.replace(/^Conferência manual:\s*/i,'').replace(/\.$/,'').split(',').map(x=>x.trim()).filter(x=>!used.some(k=>invoiceTemplateFold(labels[k]||'')===invoiceTemplateFold(x)||k==='issueDate'&&invoiceTemplateFold(x)==='emissao'));
+      return remaining.length?['Conferência manual: '+remaining.join(', ')+'.']:[];
+    });
     const best=matches[0].template;
-    return {...analysis,learnedTemplate:{supplierKey:best.supplierKey,issuerCnpj:best.issuerCnpj,matched:matches.length,fields:Object.keys(best.regions),used,conflicts,gross},fields:{...f,suggestions}};
+    return {...analysis,learnedTemplate:{supplierKey:best.supplierKey,issuerCnpj:best.issuerCnpj,matched:matches.length,fields:Object.keys(best.regions),used,conflicts,confirmed,mode:lookup.mode,template:best},fields};
+  }
+  // Compartilhado pela nota individual e pelo lote: procura molde antes de classificar modelos gerais.
+  async function invoiceAnalyzePriority(raw,sources,correlations,commissions,previewFor,loadVisual,check,logRead=()=>{},onOcr=()=>{}){
+    let lookup={matches:[],mode:'',needsOcr:false},ocrError=null,ocrAttempted=false;
+    const search=async()=>{try{return await invoiceTemplateLookup(sources,correlations,commissions,previewFor,check);}catch(e){check();diagnosticLogger.log('NF_COR_TEMPLATE_READ_ERROR','Molde indisponível; mantendo leitura normal.',{error:String(e.message||e).slice(0,500)});return {matches:[],mode:'',needsOcr:false};}};
+    const ocr=async()=>{if(ocrAttempted)return;ocrAttempted=true;onOcr();try{await loadVisual(true);lookup=await search();}catch(e){check();ocrError=e;diagnosticLogger.log('NF_COR_OCR_FAILURE','Leitura visual complementar falhou.',{error:String(e.message||e).slice(0,800)});}};
+    lookup=await search();if(lookup.needsOcr)await ocr();
+    let analysis=api.classifyInvoicePdf(raw),mismatch=invoiceCompanyMismatch(analysis.fields);logRead('texto/inicial',raw,analysis);
+    const provisional=invoiceTemplateApply({...analysis,companyMismatch:mismatch},lookup),supplier=invoiceAnalysisSupplier(provisional,correlations),commission=commissions[supplier.key]===true;
+    if(sources.length===1&&(api.invoiceNeedsVisual(provisional)||(commission&&!api.invoiceGrossAmount(sources).value&&raw.pages.some(p=>p.method==='text'))))await ocr();
+    if(sources.length>1){const visual=sources[1],v=api.classifyInvoicePdf(visual);logRead('OCR complementar',visual,v);mismatch=mismatch||invoiceCompanyMismatch(v.fields);analysis=api.mergeInvoiceVisual(analysis,v);}
+    else if(ocrError){analysis.visualStatus='OCR complementar indisponível';analysis.fields.warnings.push('Leitura visual não concluída: '+String(ocrError.message||ocrError));}
+    analysis.companyMismatch=mismatch||invoiceCompanyMismatch(analysis.fields);
+    analysis=invoiceTemplateApply(analysis,lookup);check();
+    if(analysis.learnedTemplate){const t=analysis.learnedTemplate;diagnosticLogger.log('NF_COR_TEMPLATE_MATCH','Molde personalizado priorizado.',{supplierKey:t.supplierKey,mode:t.mode,matched:t.matched,fields:t.fields,used:t.used,conflicts:t.conflicts});}
+    else diagnosticLogger.log('NF_COR_TEMPLATE_FALLBACK','Sem molde personalizado aplicável; modelos gerais e leitura genérica.',{model:analysis.model});
+    return analysis;
   }
 
   function invoiceReviewDeferred(run,delay=3000){
@@ -6266,11 +7035,11 @@
     Object.assign(card.style,{width:'min(1720px,96vw)',height:'min(94vh,1100px)',maxHeight:'94vh',display:'flex',flexDirection:'column',overflow:'hidden',padding:'18px'});
     Object.assign(results.style,{padding:'0',border:'0',background:'transparent',display:'grid',gridTemplateColumns:'minmax(0, 0.92fr) minmax(0, 1.08fr)',gap:'14px',flex:'1',minHeight:'0',overflow:'hidden',lineHeight:'1.4'});results.replaceChildren();
     const form=el('div',null,{overflowY:'auto',minWidth:'0',padding:'2px 8px 8px 2px'});
-    const right=el('div',null,{display:'flex',flexDirection:'column',minWidth:'0',minHeight:'0',border:'1px solid #d5e0e5',borderRadius:'10px',background:'#f1f4f6',overflow:'hidden'});results.append(form,right);
-    const legend=el('div',null,{border:'1px solid #d8e1e6',borderRadius:'9px',background:'#f5f9fb',padding:'10px',marginBottom:'12px',fontSize:'12px'});
-    for(const [label,val] of [['Modelo',analysis.model],['PDF',analysis.media],['Leitura complementar',analysis.visualStatus||'Não necessária']]){const row=el('div');row.append(el('strong',label+': '),document.createTextNode(val));legend.append(row);}if(analysis.learnedTemplate){const t=analysis.learnedTemplate;const row=el('div');row.append(el('strong','Molde visual: '),document.createTextNode(t.used.length?'Reconhecido — '+t.used.length+' campo(s) sugerido(s); confira.':'Reconhecido — leitura normal preservada.'));legend.append(row);}else{const row=el('div');row.append(el('strong','Molde visual: '),document.createTextNode('Novo ou não confirmado — aprende após conferência, se houver evidência.'));legend.append(row);}form.append(legend);
-    form.append(el('div','Dados da nota', {fontSize:'15px',fontWeight:'700',marginBottom:'4px'}),el('div','Tipo Pagto pode ficar vazio. Laranja = dado que precisa de conferência.',{fontSize:'11px',color:'#986014',marginBottom:'9px'}));
-    const fields=[['Número da nota / recibo','number',invoiceReviewNumber],[f.competenceDate?'Emissão no ERP (competência)':'Data de emissão','issueDate',v=>v??''],['Emitente / fornecedor','issuer',v=>v??''],['CNPJ do emitente','issuerCnpj',formatCnpj],['Valor líquido (R$)','netCents',formatMoney],['Tomador / destinatário','recipient',v=>v??''],['CNPJ do tomador','recipientCnpj',formatCnpj],['Empresa Positiva','environment',v=>v??''],['Espécie do documento','species',v=>v??''],['Série do documento','series',()=> 'E'],['Tipo Entrada (TES)','entryType',v=>v??''],['Natureza','nature',v=>v??''],['Vencimento (preenchimento manual)','dueDate',()=> ''],['Tipo Pagto','paymentType',()=> '']];
+    const right=el('div',null,{display:'flex',flexDirection:'column',minWidth:'0',minHeight:'0',border:'1px solid var(--pos-ui-border-d5e0e5, #d5e0e5)',borderRadius:'10px',background:'var(--pos-ui-bg-f1f4f6, #f1f4f6)',overflow:'hidden'});results.append(form,right);
+    const legend=el('div',null,{border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'9px',background:'var(--pos-ui-bg-f5f9fb, #f5f9fb)',padding:'10px',marginBottom:'12px',fontSize:'12px'});
+    for(const [label,val] of [['Modelo',analysis.model],['PDF',analysis.media],['Leitura complementar',analysis.visualStatus||'Não necessária']]){const row=el('div');row.append(el('strong',label+': '),document.createTextNode(val));legend.append(row);}if(analysis.learnedTemplate){const t=analysis.learnedTemplate;const row=el('div');row.append(el('strong','Molde visual: '),document.createTextNode(t.used.length?'Prioritário por '+t.mode+' — '+t.used.length+' campo(s) identificado(s)'+(t.conflicts.length?' · há divergências para conferir.':'.'):'Reconhecido — leitura normal preservada.'));legend.append(row);}else{const row=el('div');row.append(el('strong','Molde visual: '),document.createTextNode('Novo ou não confirmado — aprende após conferência, se houver evidência.'));legend.append(row);}form.append(legend);
+    form.append(el('div','Dados da nota', {fontSize:'15px',fontWeight:'700',marginBottom:'4px'}),el('div','Tipo Pagto pode ficar vazio. Laranja = dado que precisa de conferência.',{fontSize:'11px',color:'var(--pos-ui-text-986014, #986014)',marginBottom:'9px'}));
+    const fields=[['Número da nota / recibo','number',invoiceReviewNumber],[f.competenceDate?'Emissão no ERP (competência)':'Data de emissão','issueDate',v=>v??''],['Emitente / fornecedor','issuer',v=>v??''],['CNPJ do emitente','issuerCnpj',formatCnpj],['Valor líquido (R$)','netCents',formatMoney],['Tomador / destinatário','recipient',v=>v??''],['CNPJ do tomador','recipientCnpj',formatCnpj],['Empresa Positiva','environment',v=>v??''],['Espécie do documento','species',v=>v??''],['Série do documento','series',()=> 'E'],['Tipo Entrada (TES)','entryType',v=>v??''],['Natureza','nature',v=>v??''],['Vencimento (preenchimento manual)','dueDate',()=>options.express===true?(invoiceReviewDate(options.automaticDueDate)||''):''],['Tipo Pagto','paymentType',()=> '']];
     const grid=el('div',null,{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'10px'});form.append(grid);
     const inputMap={},rowMap={},initial={},reasons={},standardHints={};let activeKey=null,hoverKey=null,focusKey=null,settled=false,saving=false;
     let supplierDirty=false,searchDirty=false;
@@ -6295,16 +7064,17 @@
       reviewWork.schedule();
     }
     function finishReviewEdit(){if(!settled&&!saving)reviewWork.flush();}
-    const warnings=el('div',null,{marginTop:'12px',padding:'10px',borderRadius:'8px',background:'#fff4df',color:'#80510b',fontSize:'11px'});if(f.warnings.length){warnings.append(el('strong','Observações da leitura original'));for(const msg of f.warnings)warnings.append(el('div',msg,{marginTop:'3px'}));}
+    const warnings=el('div',null,{marginTop:'12px',padding:'10px',borderRadius:'8px',background:'var(--pos-ui-bg-fff4df, #fff4df)',color:'var(--pos-ui-text-80510b, #80510b)',fontSize:'11px'});if(f.warnings.length){warnings.append(el('strong','Observações da leitura original'));for(const msg of f.warnings)warnings.append(el('div',msg,{marginTop:'3px'}));}
     for(const [label,key,formatter] of fields){
       const suggestion=f.suggestions?.[key],value=f[key]??suggestion?.value??null;
       reasons[key]=f[key]!=null?f.reviewFields?.[key]:suggestion?.reason||'Não identificado — preencher e conferir.';
-      const box=el('label',null,{display:'flex',flexDirection:'column',gap:'4px',padding:'8px',border:'1px solid #d8e1e6',borderRadius:'8px',background:'#fff',minWidth:'0',gridColumn:['issuer','recipient'].includes(key)?'1 / -1':'auto'});
+      if(analysis.learnedTemplate?.confirmed?.includes(key))standardHints[key]='Localizado pelo molde visual aprendido';
+      const box=el('label',null,{display:'flex',flexDirection:'column',gap:'4px',padding:'8px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px',background:'var(--pos-ui-bg-fff, #fff)',minWidth:'0',gridColumn:['issuer','recipient'].includes(key)?'1 / -1':'auto'});
       const fieldLabel=el('span',label+(key==='paymentType'?'':' *'),{fontSize:'12px',fontWeight:'700'});box.append(fieldLabel);
       const input=el(['environment','species','paymentType'].includes(key)?'select':'input');if(key==='paymentType'){invoicePaymentSelect(input,'Informar depois');}else if(key==='species'){for(const [v,t] of [['','Selecione…'],['REC','REC — Recibo'],['NFS','NFS — Nota']]){const opt=el('option',t);opt.value=v;input.append(opt);}}else if(key==='environment'){for(const [v,t] of [['','Selecione…'],['COR','Corretora (COR)'],['ADM','Administradora (ADM)']]){const opt=el('option',t);opt.value=v;input.append(opt);}}else{input.type='text';input.maxLength=['issuer','recipient'].includes(key)?180: key.endsWith('Cnpj')?22:['issueDate','dueDate','nature'].includes(key)?10:['entryType','series'].includes(key)?3:40;input.autocomplete='off';input.spellcheck=false;if(key.endsWith('Cnpj')||key==='netCents'||key==='issueDate')input.inputMode='decimal';if(['issueDate','dueDate'].includes(key))input.placeholder='DD/MM/AAAA';if(['entryType','nature'].includes(key))input.inputMode='numeric';if(key==='number'){input.inputMode='numeric';input.placeholder='000000000';input.title='Somente dígitos; completa com zeros à esquerda ao sair do campo.';}}
       if(['issueDate','dueDate'].includes(key))bindInvoiceDueDateMask(input);
       input.value=formatter(value);if(key==='series'){input.style.textTransform='uppercase';reasons[key]='';standardHints[key]='Padrão E';}input.required=key!=='paymentType';input.setAttribute('aria-label',label);initial[key]=input.value;inputMap[key]=input;
-      Object.assign(input.style,{width:'100%',height:'34px',minWidth:'0',boxSizing:'border-box',padding:'5px 8px',border:'1px solid #bfcfd7',borderRadius:'6px',background:'#fff',color:'#203844',fontSize:'13px',fontFamily:'Arial,sans-serif'});
+      Object.assign(input.style,{width:'100%',height:'34px',minWidth:'0',boxSizing:'border-box',padding:'5px 8px',border:'1px solid var(--pos-ui-border-bfcfd7, #bfcfd7)',borderRadius:'6px',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-203844, #203844)',fontSize:'13px',fontFamily:'Arial,sans-serif'});
       const hint=el('div',null,{fontSize:'10px',minHeight:'14px',overflowWrap:'anywhere'});box.append(input,hint);grid.append(box);rowMap[key]={box,hint,label:fieldLabel};
       box.addEventListener('pointerenter',()=>{hoverKey=key;activate(key);});box.addEventListener('pointerleave',()=>{hoverKey=null;activate(focusKey);});
       let lastInputValue=input.value;
@@ -6320,20 +7090,20 @@
       });
     }
     // Escolha sempre explícita na conferência; código e loja preservados como texto.
-    const supplierBox=el('div',null,{gridColumn:'1 / -1',padding:'10px',border:'1px solid #d8e1e6',borderRadius:'8px',background:'#f5f9fb'});
+    const supplierBox=el('div',null,{gridColumn:'1 / -1',padding:'10px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px',background:'var(--pos-ui-bg-f5f9fb, #f5f9fb)'});
     supplierBox.append(el('strong','Fornecedor cadastrado no Protheus *',{fontSize:'12px'}));
-    const supplierSearch=el('input'),supplierSelect=el('select'),supplierHint=el('div',null,{fontSize:'11px',marginTop:'5px',color:'#986014'});
+    const supplierSearch=el('input'),supplierSelect=el('select'),supplierHint=el('div',null,{fontSize:'11px',marginTop:'5px',color:'var(--pos-ui-text-986014, #986014)'});
     supplierSearch.type='search';supplierSearch.placeholder='Pesquisar código, nome ou loja';supplierSearch.setAttribute('aria-label','Pesquisar cadastro do fornecedor');supplierSelect.setAttribute('aria-label','Fornecedor cadastrado no Protheus');
-    for(const n of [supplierSearch,supplierSelect])Object.assign(n.style,{width:'100%',boxSizing:'border-box',height:'34px',marginTop:'6px',border:'1px solid #bfcfd7',borderRadius:'6px',padding:'5px 8px',fontSize:'12px',background:'#fff',color:'#203844'});
+    for(const n of [supplierSearch,supplierSelect])Object.assign(n.style,{width:'100%',boxSizing:'border-box',height:'34px',marginTop:'6px',border:'1px solid var(--pos-ui-border-bfcfd7, #bfcfd7)',borderRadius:'6px',padding:'5px 8px',fontSize:'12px',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-203844, #203844)'});
     supplierBox.append(supplierSearch,supplierSelect,supplierHint);grid.append(supplierBox);
     let supplierChoice=invoiceSupplierMatch(inputMap.issuer.value,inputMap.issuerCnpj.value,supplierCorrelations),supplierManual=false;
-    const commissionBox=el('label',null,{gridColumn:'1 / -1',padding:'10px',border:'1px solid #89b6d0',borderRadius:'8px',background:'#eaf5fb',display:'flex',alignItems:'center',gap:'9px',fontSize:'13px',fontWeight:'700'});
-    const commission=el('input');commission.type='checkbox';commission.style.accentColor='#0079b8';commission.setAttribute('aria-label','Nota de Comissão');const commissionHint=el('span','',{fontSize:'11px',fontWeight:'400'});commissionBox.append(commission,el('span','Nota de Comissão'),commissionHint);grid.append(commissionBox);
+    const commissionBox=el('label',null,{gridColumn:'1 / -1',padding:'10px',border:'1px solid var(--pos-ui-border-89b6d0, #89b6d0)',borderRadius:'8px',background:'var(--pos-ui-bg-eaf5fb, #eaf5fb)',display:'flex',alignItems:'center',gap:'9px',fontSize:'13px',fontWeight:'700'});
+    const commission=el('input');commission.type='checkbox';commission.style.accentColor='var(--pos-ui-accent-0079b8, #0079b8)';commission.setAttribute('aria-label','Nota de Comissão');const commissionHint=el('span','',{fontSize:'11px',fontWeight:'400'});commissionBox.append(commission,el('span','Nota de Comissão'),commissionHint);grid.append(commissionBox);
     let commissionBusy=false,commissionError='';
-    function refreshCommissionAmount(){const mode=commission.checked;const amount=invoiceAmountForMode(analysis,sources,mode,supplierChoice.key);const label=mode?'Valor bruto (R$)':'Valor líquido (R$)';rowMap.netCents.label.textContent=label+' *';inputMap.netCents.setAttribute('aria-label',label);inputMap.netCents.value=formatMoney(amount.value);initial.netCents=inputMap.netCents.value;reasons.netCents=amount.reason;commissionHint.textContent=mode?'Bruto · pula a criação do pedido de compra.':'Líquido · fluxo normal.';warnings.replaceChildren();const messages=f.warnings.flatMap(msg=>{if(!mode)return [msg];if(/^Conferência manual:/i.test(msg)){const remaining=msg.replace(/^Conferência manual:\s*/i,'').replace(/\.$/,'').split(',').map(x=>x.trim()).filter(x=>!/^valor líquido$/i.test(x));return remaining.length?['Conferência manual: '+remaining.join(', ')+'.']:[];}return /líquido/i.test(msg)?[]:[msg];});if(mode&&amount.reason)messages.push(amount.reason);warnings.style.display=messages.length?'block':'none';if(messages.length){warnings.append(el('strong','Observações da leitura'));for(const msg of messages)warnings.append(el('div',msg,{marginTop:'3px'}));}}
+    function refreshCommissionAmount(){const mode=commission.checked;const amount=invoiceAmountForMode(analysis,sources,mode,supplierChoice.key);const label=mode?'Valor bruto (R$)':'Valor líquido (R$)';rowMap.netCents.label.textContent=label+' *';inputMap.netCents.setAttribute('aria-label',label);inputMap.netCents.value=formatMoney(amount.value);initial.netCents=inputMap.netCents.value;reasons.netCents=amount.reason;standardHints.netCents=!mode&&analysis.learnedTemplate?.confirmed?.includes('netCents')?'Localizado pelo molde visual aprendido':'';commissionHint.textContent=mode?'Maior valor da nota · pula a criação do pedido de compra.':'Líquido · fluxo normal.';warnings.replaceChildren();const messages=f.warnings.flatMap(msg=>{if(!mode)return [msg];if(/^Conferência manual:/i.test(msg)){const remaining=msg.replace(/^Conferência manual:\s*/i,'').replace(/\.$/,'').split(',').map(x=>x.trim()).filter(x=>!/^valor líquido$/i.test(x));return remaining.length?['Conferência manual: '+remaining.join(', ')+'.']:[];}return /líquido/i.test(msg)?[]:[msg];});if(mode&&amount.reason)messages.push(amount.reason);warnings.style.display=messages.length?'block':'none';if(messages.length){warnings.append(el('strong','Observações da leitura'));for(const msg of messages)warnings.append(el('div',msg,{marginTop:'3px'}));}}
     function syncCommission(){commission.checked=commissionDefaults[supplierChoice.key]===true;commission.disabled=!supplierChoice.key||commissionBusy;refreshCommissionAmount();}
     syncCommission();
-    commission.addEventListener('change',async()=>{if(!supplierChoice.key||commissionBusy)return;const key=supplierChoice.key,desired=commission.checked;commissionBusy=true;commissionError='';commission.disabled=true;for(const n of [supplierSelect,supplierSearch,inputMap.issuer,inputMap.issuerCnpj,inputMap.netCents])n.disabled=true;ack.checked=false;validate();try{await invoiceCommissionSave(key,desired);if(desired)commissionDefaults[key]=true;else delete commissionDefaults[key];check();refreshCommissionAmount();if(desired&&!api.invoiceGrossAmount(sources).value&&sources.length===1&&raw.pages.some(p=>p.method==='text')&&loadVisual){commissionHint.textContent='Reanalisando o bruto por OCR…';try{await loadVisual();}catch(e){check();diagnosticLogger.log('NF_COR_COMMISSION_OCR_FAILURE','OCR do bruto indisponível.',{error:String(e.message||e)});}check();refreshCommissionAmount();}diagnosticLogger.log('NF_COR_COMMISSION_CHANGED','Preferência do fornecedor atualizada imediatamente.',{key,commission:desired,amount:invoiceReviewMoney(inputMap.netCents.value)});}catch(e){commissionError=String(e.message||e);commission.checked=commissionDefaults[key]===true;refreshCommissionAmount();}finally{commissionBusy=false;for(const n of [supplierSelect,supplierSearch,inputMap.issuer,inputMap.issuerCnpj,inputMap.netCents])n.disabled=false;commission.disabled=!supplierChoice.key;validate();if(activeKey==='netCents')activate('netCents');}});
+    commission.addEventListener('change',async()=>{if(!supplierChoice.key||commissionBusy)return;const key=supplierChoice.key,desired=commission.checked;commissionBusy=true;commissionError='';commission.disabled=true;for(const n of [supplierSelect,supplierSearch,inputMap.issuer,inputMap.issuerCnpj,inputMap.netCents,inputMap.paymentType])n.disabled=true;ack.checked=false;validate();try{await invoiceCommissionSave(key,desired);if(desired)commissionDefaults[key]=true;else delete commissionDefaults[key];check();manualDefaults.delete('paymentType');refreshEntryDefaults(['paymentType']);refreshCommissionAmount();if(desired&&!api.invoiceGrossAmount(sources).value&&sources.length===1&&raw.pages.some(p=>p.method==='text')&&loadVisual){commissionHint.textContent='Reanalisando o bruto por OCR…';try{await loadVisual();}catch(e){check();diagnosticLogger.log('NF_COR_COMMISSION_OCR_FAILURE','OCR do bruto indisponível.',{error:String(e.message||e)});}check();refreshCommissionAmount();}diagnosticLogger.log('NF_COR_COMMISSION_CHANGED','Preferência do fornecedor atualizada imediatamente.',{key,commission:desired,amount:invoiceReviewMoney(inputMap.netCents.value),selection:desired?api.invoiceGrossAmount(sources):null});}catch(e){commissionError=String(e.message||e);commission.checked=commissionDefaults[key]===true;refreshCommissionAmount();}finally{commissionBusy=false;for(const n of [supplierSelect,supplierSearch,inputMap.issuer,inputMap.issuerCnpj,inputMap.netCents,inputMap.paymentType])n.disabled=false;commission.disabled=!supplierChoice.key;validate();if(activeKey==='netCents')activate('netCents');}});
     const supplierSearchIndex=invoiceSupplierIndex;
     let lastSupplierOptions=null,supplierLimit=100,lastSupplierQuery=null;
     const moreSuppliers=invoiceButton('Mostrar mais fornecedores',false);
@@ -6361,7 +7131,7 @@
       else {if(lastNumberSpecies==='REC'){inputMap.number.value=originalNoteNumber;initial.number=invoiceReviewNumber(f.number??f.suggestions?.number?.value);reasons.number=originalNumberReason;delete standardHints.number;}inputMap.number.readOnly=false;inputMap.number.title='Somente dígitos; completa com zeros à esquerda ao sair do campo.';}
       lastNumberSpecies=inputMap.species.value;
     }
-    function refreshEntryDefaults(){const saved=entryDefaults[supplierChoice.key]||{};for(const k of ['entryType','nature','paymentType']){if(manualDefaults.has(k))continue;const v=saved[k]||(k==='entryType'?'003':'');inputMap[k].value=v;initial[k]=v;reasons[k]=v||k==='paymentType'?'':'Informe a natureza correta do fornecedor.';standardHints[k]=saved[k]?'Padrão salvo do fornecedor':k==='entryType'?'Padrão 003':k==='paymentType'?'Será solicitado após anexar o PDF.':'';}}
+    function refreshEntryDefaults(keys=['entryType','nature','paymentType']){const saved=entryDefaults[supplierChoice.key]||{},isCommission=commissionDefaults[supplierChoice.key]===true;for(const k of keys){if(manualDefaults.has(k))continue;const v=k==='paymentType'?invoicePaymentDefault(saved,isCommission):saved[k]||(k==='entryType'?'003':'');inputMap[k].value=v;initial[k]=v;reasons[k]=v||k==='paymentType'?'':'Informe a natureza correta do fornecedor.';standardHints[k]=k==='paymentType'&&isCommission?'Padrão 01 — Nota de comissão':saved[k]?'Padrão salvo do fornecedor':k==='entryType'?'Padrão 003':k==='paymentType'?'Será solicitado após anexar o PDF.':'';}}
     refreshEntryDefaults();for(const k of ['entryType','nature','paymentType']){inputMap[k].addEventListener('input',()=>manualDefaults.add(k));inputMap[k].addEventListener('change',()=>manualDefaults.add(k));}reasons.dueDate='';standardHints.dueDate='Preenchimento manual obrigatório a cada nota.';
     function refreshSpecies(){const saved=supplierSpecies[supplierChoice.key];const v=saved||speciesGuess.value;inputMap.species.value=v;initial.species=v;reasons.species=saved&&speciesGuess.value&&saved!==speciesGuess.value?'Espécie salva diverge do documento identificado — confira.':v?'':speciesGuess.reason;standardHints.species=saved?'Padrão salvo do fornecedor':v?(v==='REC'?'Recibo identificado':'Nota fiscal identificada'):'';}
     refreshSpecies();inputMap.species.addEventListener('change',()=>{speciesManual=true;ack.checked=false;validate();});
@@ -6373,14 +7143,14 @@
     supplierSelect.addEventListener('change',()=>{const oldKey=supplierChoice.key;supplierManual=true;supplierChoice={key:supplierSelect.value,reason:'Escolhido manualmente — confira.',inferred:true};if(oldKey!==supplierChoice.key){speciesManual=false;refreshSpecies();manualDefaults.clear();refreshEntryDefaults();commissionError='';syncCommission();}ack.checked=false;validate();});
     function refreshSupplierMatch(){const oldKey=supplierChoice.key;supplierManual=false;supplierChoice=invoiceSupplierMatch(inputMap.issuer.value,inputMap.issuerCnpj.value,supplierCorrelations);supplierOptions();if(oldKey!==supplierChoice.key){speciesManual=false;refreshSpecies();manualDefaults.clear();refreshEntryDefaults();commissionError='';syncCommission();}ack.checked=false;}
     form.append(warnings);
-    const bar=el('div',null,{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:'6px',padding:'9px',background:'#fff',borderBottom:'1px solid #d5e0e5'});right.append(bar);
+    const bar=el('div',null,{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:'6px',padding:'9px',background:'var(--pos-ui-bg-fff, #fff)',borderBottom:'1px solid var(--pos-ui-border-d5e0e5, #d5e0e5)'});right.append(bar);
     const barTitle=el('strong','Documento original',{fontSize:'13px'});bar.append(barTitle);
     const nav=el('div',null,{display:'flex',alignItems:'center',gap:'5px'});bar.append(nav);
     const prev=invoiceButton('‹',false),next=invoiceButton('›',false),minus=invoiceButton('−',false),plus=invoiceButton('+',false),fit=invoiceButton('Ajustar',false);for(const b of [prev,next,minus,plus,fit])Object.assign(b.style,{minWidth:'30px',height:'29px',padding:'0 9px'});
     const pageLabel=el('span','1 / '+analysis.pageCount,{fontSize:'11px',minWidth:'48px',textAlign:'center'});prev.title='Página anterior';next.title='Próxima página';minus.title='Diminuir zoom';plus.title='Aumentar zoom';nav.append(prev,pageLabel,next,minus,plus,fit);
-    const message=el('div','Carregando PDF…',{padding:'6px 10px',fontSize:'11px',color:'#526b76',minHeight:'16px',background:'#f8fbfd'});right.append(message);
+    const message=el('div','Carregando PDF…',{padding:'6px 10px',fontSize:'11px',color:'var(--pos-ui-text-526b76, #526b76)',minHeight:'16px',background:'var(--pos-ui-bg-f8fbfd, #f8fbfd)'});right.append(message);
     const view=el('div',null,{flex:'1',minHeight:'0',overflow:'auto',padding:'10px',boxSizing:'border-box',overscrollBehavior:'contain',overflowAnchor:'none',cursor:'grab',userSelect:'none'});view.setAttribute('aria-label','Visualizador PDF');view.title='Role para ampliar ou reduzir. Arraste com o botão esquerdo ou do meio para mover.';right.append(view);
-    const sheet=el('div',null,{position:'relative',width:'100%',margin:'0 auto',background:'#fff',boxShadow:'0 2px 8px #aab7bd',display:'none'});const canvas=el('canvas',null,{display:'block',width:'100%',height:'auto'}),overlay=el('div',null,{position:'absolute',inset:'0',pointerEvents:'none'});sheet.append(canvas,overlay);view.append(sheet);
+    const sheet=el('div',null,{position:'relative',width:'100%',margin:'0 auto',background:'#fff',boxShadow:'0 2px 8px var(--pos-ui-shadow-aab7bd, #aab7bd)',display:'none'});const canvas=el('canvas',null,{display:'block',width:'100%',height:'auto'}),overlay=el('div',null,{position:'absolute',inset:'0',pointerEvents:'none'});sheet.append(canvas,overlay);view.append(sheet);
     let current=0,zoom=1,preview=null,serial=0,matches=[],previewReady=false;const cache=new Map(),pending=new Map();
     const updateZoom=()=>{if(!preview)return;const availableW=Math.max(80,view.clientWidth-22),availableH=Math.max(80,view.clientHeight-22);const fitted=Math.min(availableW,availableH*preview.width/preview.height);sheet.style.width=Math.max(40,Math.round(fitted*zoom))+'px';};
     const resize=new ResizeObserver(updateZoom);resize.observe(view);
@@ -6463,8 +7233,8 @@
       if(matches.length&&!matches.some(m=>m.page===current))loadPage(matches[0].page,true);else drawHighlights(true);
     }
     prev.addEventListener('click',()=>{if(current>0)loadPage(current-1);});next.addEventListener('click',()=>{if(current+1<analysis.pageCount)loadPage(current+1);});minus.addEventListener('click',()=>zoomAt(zoom-.25));plus.addEventListener('click',()=>zoomAt(zoom+.25));fit.addEventListener('click',()=>{endDrag();zoom=1;updateZoom();view.scrollLeft=0;view.scrollTop=0;});
-    const ack=el('input');ack.type='checkbox';ack.style.accentColor='#0079b8';const ackLabel=el('label',null,{display:'flex',alignItems:'center',gap:'7px',fontSize:'12px',color:'#304650',marginRight:'auto'});ackLabel.append(ack,document.createTextNode('Conferi todos os dados com o PDF original.'));
-    const confirm=invoiceButton(options.batchTotal?String(options.batchIndex).padStart(2,'0')+'/'+String(options.batchTotal).padStart(2,'0')+' Confirmar':'Confirmar e consultar pedidos',true);const validation=el('div',null,{fontSize:'11px',color:'#986014',marginTop:'6px',minHeight:'14px'});form.append(validation);
+    const ack=el('input');ack.type='checkbox';ack.style.accentColor='var(--pos-ui-accent-0079b8, #0079b8)';const ackLabel=el('label',null,{display:'flex',alignItems:'center',gap:'7px',fontSize:'12px',color:'var(--pos-ui-text-304650, #304650)',marginRight:'auto'});ackLabel.append(ack,document.createTextNode('Conferi todos os dados com o PDF original.'));
+    const confirm=invoiceButton(options.batchTotal?String(options.batchIndex).padStart(2,'0')+'/'+String(options.batchTotal).padStart(2,'0')+' Confirmar':'Confirmar e consultar pedidos',true);const validation=el('div',null,{fontSize:'11px',color:'var(--pos-ui-text-986014, #986014)',marginTop:'6px',minHeight:'14px'});form.append(validation);
     Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'10px',flexShrink:'0',alignItems:'center',flexWrap:'wrap',marginTop:'12px'});controls.prepend(ackLabel);controls.append(confirm);
     function validate(){
       syncReceiptNumber();
@@ -6478,7 +7248,7 @@
       confirm.textContent=options.batchTotal?String(options.batchIndex).padStart(2,'0')+'/'+String(options.batchTotal).padStart(2,'0')+' Confirmar':commission.checked||options.skipPurchase?'Confirmar e consultar entrada':'Confirmar e consultar pedidos';
       supplierHint.textContent=(chosen&&saved&&saved.key!==chosen.key?'A confirmação substituirá a correlação anterior deste CNPJ. ': '')+supplierChoice.reason;
       const supplierAttention=!chosen||supplierChoice.inferred||!!(saved&&saved.key!==chosen.key);
-      supplierHint.style.color=supplierAttention?'#986014':'#36815a';supplierSelect.style.borderColor=supplierAttention?'#d8a54f':'#bfcfd7';
+      supplierHint.style.color=supplierAttention?'var(--pos-ui-text-986014, #986014)':'var(--pos-ui-text-36815a, #36815a)';supplierSelect.style.borderColor=supplierAttention?'var(--pos-ui-border-d8a54f, #d8a54f)':'var(--pos-ui-border-bfcfd7, #bfcfd7)';
       // Padrões e vencimento obrigatório não são divergências do PDF.
       const attentionFields=[];
       for(const [key,input] of Object.entries(inputMap)){
@@ -6486,7 +7256,7 @@
         const warn=!!(err||reason);
         if(warn&&!['dueDate','paymentType'].includes(key))attentionFields.push(key);
         rowMap[key].hint.textContent=err||reason||(key==='paymentType'?(values.paymentType?(edited?'Tipo de pagamento escolhido':standardHints[key]):'Será solicitado após anexar o PDF.'):key==='dueDate'&&result.datePolicy.dueDate?(result.datePolicy.adjusted?'Emissão no Protheus: '+result.datePolicy.issueDate+' (mesmo mês da emissão original).':'Vencimento informado'):standardHints[key])||(key==='number'?'Identificado — 9 dígitos':'Identificado');
-        rowMap[key].hint.style.color=warn?(key==='dueDate'?'#886a12':'#986014'):'#36815a';rowMap[key].box.style.background=warn?(key==='dueDate'?'#fff9dd':'#fff9ee'):'#fff';input.style.borderColor=warn?(key==='dueDate'?'#d5b64d':'#d8a54f'):'#bfcfd7';input.setAttribute('aria-invalid',err?'true':'false');
+        rowMap[key].hint.style.color=warn?(key==='dueDate'?'var(--pos-ui-text-886a12, #886a12)':'var(--pos-ui-text-986014, #986014)'):'var(--pos-ui-text-36815a, #36815a)';rowMap[key].box.style.background=warn?(key==='dueDate'?'var(--pos-ui-bg-fff9dd, #fff9dd)':'var(--pos-ui-bg-fff9ee, #fff9ee)'):'var(--pos-ui-bg-fff, #fff)';input.style.borderColor=warn?(key==='dueDate'?'var(--pos-ui-border-d5b64d, #d5b64d)':'var(--pos-ui-border-d8a54f, #d8a54f)'):'var(--pos-ui-border-bfcfd7, #bfcfd7)';input.setAttribute('aria-invalid',err?'true':'false');
       }
       const readingAttention=warnings.style.display!=='none'&&warnings.childElementCount>0;
       result.requiresAck=attentionFields.length>0||supplierAttention||readingAttention;
@@ -6500,12 +7270,29 @@
       invoiceButtonEnabled(confirm,result.valid&&previewReady&&(!result.requiresAck||ack.checked)&&!settled&&!saving&&!commissionBusy&&!reviewWork.pending());return result;
     }
     ack.addEventListener('change',validate);subtitle.textContent='Revise os dados e o fornecedor. Notas de comissão usam o bruto e seguem diretamente ao Documento de Entrada.';
+    // Só pede uma posição quando o valor confirmado aparece mais de uma vez sem distinção segura.
+    function chooseTeachingPosition(key,candidates){
+      return new Promise(resolve=>{
+        if(controller.signal.aborted||settled){resolve(null);return;}
+        const layer=el('div',null,{position:'absolute',inset:'0',zIndex:'10',background:'rgba(15,27,34,.45)',display:'flex',alignItems:'center',justifyContent:'center',padding:'16px'});
+        const box=el('div',null,{background:'var(--pos-ui-bg-fff, #fff)',borderRadius:'10px',padding:'16px',width:'min(660px,95%)',maxHeight:'90%',overflow:'auto',boxSizing:'border-box',boxShadow:'0 12px 40px var(--pos-ui-shadow-43515a, #43515a)'});
+        const label={issueDate:'Data de emissão',netCents:'Valor líquido',grossCents:'Valor bruto',number:'Número da nota'}[key]||key;
+        box.append(el('strong','Ensinar molde — '+label),el('p','O dado aparece em mais de um lugar. Selecione a posição correta no documento ou ignore este aprendizado.',{fontSize:'12px'}));
+        const skip=invoiceButton('Ignorar aprendizado deste campo',false);box.append(skip);
+        const close=selection=>{controller.signal.removeEventListener('abort',abort);layer.remove();resolve(selection);};const abort=()=>close(null);controller.signal.addEventListener('abort',abort,{once:true});skip.onclick=()=>close(null);
+        for(const candidate of candidates){const r=candidate.region,button=invoiceButton('Página '+(r.page+1)+' · '+Math.round(r.rect.y*100)+'% da altura — Selecionar',false);Object.assign(button.style,{height:'auto',minHeight:'36px',width:'100%',whiteSpace:'normal',textAlign:'left',marginTop:'8px'});
+          const detail=el('div',candidate.context||'Trecho identificado',{fontSize:'11px',padding:'4px 0',overflowWrap:'anywhere'});const crop=el('canvas',null,{display:'none',width:'100%',maxHeight:'90px',objectFit:'contain',border:'1px solid var(--pos-ui-border-e4eaee, #e4eaee)'});box.append(button,detail,crop);button.onclick=()=>close(candidate);
+          fetchPage(r.page).then(async d=>{if(!layer.isConnected)return;const bmp=await createImageBitmap(new Blob([Uint8Array.from(atob(d.jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}));try{if(!layer.isConnected)return;const y=Math.max(0,Math.floor((r.rect.y-.012)*bmp.height)),h=Math.min(bmp.height-y,Math.max(12,Math.ceil((r.rect.h+.024)*bmp.height)));crop.width=bmp.width;crop.height=h;const ctx=crop.getContext('2d');ctx.drawImage(bmp,0,y,bmp.width,h,0,0,bmp.width,h);ctx.strokeStyle='#e0a700';ctx.lineWidth=3;ctx.strokeRect(r.rect.x*bmp.width,r.rect.y*bmp.height-y,r.rect.w*bmp.width,r.rect.h*bmp.height);crop.style.display='block';}finally{bmp.close();}}).catch(()=>{});
+        }
+        layer.append(box);card.parentElement.append(layer);
+      });
+    }
     return new Promise((resolve,reject)=>{
       const cleanup=()=>{settled=true;reviewWork.cancel();highlightWork.cancel();evidenceCache.clear();serial++;endDrag();window.removeEventListener('blur',endDragOnBlur);resize.disconnect();cache.clear();pending.clear();overlay.replaceChildren();canvas.width=1;canvas.height=1;controller.signal.removeEventListener('abort',cancel);};
       const cancel=()=>{if(settled)return;cleanup();backdropRemove();reject(new Error('Conferência cancelada.'));};
       const backdropRemove=()=>card.parentElement?.remove();
       controller.signal.addEventListener('abort',cancel,{once:true});
-      confirm.addEventListener('click',async()=>{if(settled||confirm.disabled||reviewWork.pending())return;try{check();const result=validate();if(!result.valid||!previewReady||(result.requiresAck&&!ack.checked)||saving||commissionBusy)return;const edited=Object.keys(inputMap).filter(k=>inputMap[k].value!==initial[k]);saving=true;invoiceButtonEnabled(confirm,false);for(const input of [...Object.values(inputMap),supplierSearch,supplierSelect,ack,commission])input.disabled=true;const chosen=await invoiceSupplierSave(result.fields,supplierCorrelations);check();result.fields.supplierCode=chosen.code;result.fields.supplierStore=chosen.store;try{const learned=await invoiceTemplateLearn(sources,result.fields,analysis,fetchPage,check);diagnosticLogger.log('NF_COR_TEMPLATE_LEARN','Aprendizado visual após conferência humana.',learned);}catch(e){check();diagnosticLogger.log('NF_COR_TEMPLATE_LEARN_ERROR','Aprendizado opcional indisponível; conferência preservada.',{error:String(e.message||e).slice(0,500)});}check();diagnosticLogger.log('NF_COR_SUPPLIER_CONFIRMED','Correlação persistida localmente após conferência.',{code:chosen.code,store:chosen.store,method:supplierManual?'manual':supplierChoice.reason,species:result.fields.species,entryType:result.fields.entryType,nature:result.fields.nature,dueDate:result.fields.dueDate});diagnosticLogger.log('NF_COR_REVIEW_CONFIRMED','Conferência confirmada, sem gravar no ERP.',{editedFields:edited,reviewedFields:Object.keys(reasons).filter(k=>reasons[k]),requiresAck:result.requiresAck,acknowledged:ack.checked,environment:invoiceCompanyCode()});cleanup();backdropRemove();resolve(result.fields);}catch(e){cleanup();backdropRemove();reject(e);}});
+      confirm.addEventListener('click',async()=>{if(settled||confirm.disabled||reviewWork.pending())return;try{check();const result=validate();if(!result.valid||!previewReady||(result.requiresAck&&!ack.checked)||saving||commissionBusy)return;const edited=Object.keys(inputMap).filter(k=>inputMap[k].value!==initial[k]);saving=true;invoiceButtonEnabled(confirm,false);for(const input of [...Object.values(inputMap),supplierSearch,supplierSelect,ack,commission])input.disabled=true;const chosen=await invoiceSupplierSave(result.fields,supplierCorrelations);check();result.fields.supplierCode=chosen.code;result.fields.supplierStore=chosen.store;try{const learned=await invoiceTemplateLearn(sources,result.fields,analysis,fetchPage,check,chooseTeachingPosition,initial);diagnosticLogger.log('NF_COR_TEMPLATE_LEARN','Aprendizado visual após conferência humana.',learned);}catch(e){check();diagnosticLogger.log('NF_COR_TEMPLATE_LEARN_ERROR','Aprendizado opcional indisponível; conferência preservada.',{error:String(e.message||e).slice(0,500)});}check();diagnosticLogger.log('NF_COR_SUPPLIER_CONFIRMED','Correlação persistida localmente após conferência.',{code:chosen.code,store:chosen.store,method:supplierManual?'manual':supplierChoice.reason,species:result.fields.species,entryType:result.fields.entryType,nature:result.fields.nature,dueDate:result.fields.dueDate});diagnosticLogger.log('NF_COR_REVIEW_CONFIRMED','Conferência confirmada, sem gravar no ERP.',{editedFields:edited,reviewedFields:Object.keys(reasons).filter(k=>reasons[k]),requiresAck:result.requiresAck,acknowledged:ack.checked,environment:invoiceCompanyCode()});cleanup();backdropRemove();resolve(result.fields);}catch(e){cleanup();backdropRemove();reject(e);}});
       if(controller.signal.aborted){cancel();return;}validate();loadPage(0);
     });
   }
@@ -6519,7 +7306,7 @@
       actions.style.flexWrap='wrap';
       let settled=false,timer=null;const cleanup=()=>{settled=true;if(timer)clearInterval(timer);controller.signal.removeEventListener('abort',abort);backdrop.remove();};
       const abort=()=>{if(!settled){cleanup();reject(api.makeAbortError());}};
-      const refresh=()=>{if(!review)return null;const r=review();const v=r.values;detail.textContent=v?.items?['Fornecedor: '+v.supplier+' · Condição: '+v.condition,...v.items.map(r=>r.item+' · Produto '+r.product+' · Qtd '+r.quantity/100+' · '+(r.total/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' · Armazém '+(r.warehouse||'PREENCHER')+' · CC '+(r.center||'PREENCHER')),'Total do pedido: '+(v.total/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})].join('\n'):v?['Fornecedor: '+v.supplier+' · Condição: '+v.condition,'Produto: '+v.product+' · Quantidade: '+(v.quantity==null?'—':v.quantity/100),'Preço unitário: '+((v.price||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Total: '+((v.total||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Centro de custo: '+(v.center||'Não preenchido'),'Armazém: '+(v.warehouse||'Preencha manualmente no pedido')].join('\n'):'Formulário indisponível.';if(!r.ok)detail.textContent+='\n\nConferir: '+r.errors.join(', ');detail.style.color=r.ok?'#203844':'#986014';invoiceButtonEnabled(confirm,r.ok);return r;};
+      const refresh=()=>{if(!review)return null;const r=review();const v=r.values;detail.textContent=v?.items?['Fornecedor: '+v.supplier+' · Condição: '+v.condition,...v.items.map(r=>r.item+' · Produto '+r.product+' · Qtd '+r.quantity/100+' · '+(r.total/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' · Armazém '+(r.warehouse||'PREENCHER')+' · CC '+(r.center||'PREENCHER')),'Total do pedido: '+(v.total/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})].join('\n'):v?['Fornecedor: '+v.supplier+' · Condição: '+v.condition,'Produto: '+v.product+' · Quantidade: '+(v.quantity==null?'—':v.quantity/100),'Preço unitário: '+((v.price||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Total: '+((v.total||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),'Centro de custo: '+(v.center||'Não preenchido'),'Armazém: '+(v.warehouse||'Preencha manualmente no pedido')].join('\n'):'Formulário indisponível.';if(!r.ok)detail.textContent+='\n\nConferir: '+r.errors.join(', ');detail.style.color=r.ok?'var(--pos-ui-text-203844, #203844)':'var(--pos-ui-text-986014, #986014)';invoiceButtonEnabled(confirm,r.ok);return r;};
       cancel.onclick=()=>{runningAbortOrigin='user-invoice-cancel';controller.abort();};if(other)other.onclick=()=>{if(settled)return;cleanup();resolve(false);};confirm.onclick=()=>{if(settled)return;const r=refresh();if(review&&!r?.ok)return;cleanup();resolve(review?r.values:true);};
       controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted){abort();return;}if(review){refresh();timer=setInterval(refresh,500);}
     });
@@ -6527,12 +7314,27 @@
 
   function chooseInvoiceEntryPurchase(controller,rows){return new Promise((resolve,reject)=>{const {backdrop,card}=invoiceModal('Escolher pedido de compra','Confirme o pedido exato a vincular. A igualdade de valor não garante que seja a mesma nota.');const select=document.createElement('select');select.style.cssText='width:100%;padding:8px;margin:10px 0';select.add(new Option('Selecione o pedido…',''));for(const r of rows)select.add(new Option(r.number+' / item '+r.item+' / '+r.product+' / '+(r.price/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),r.number+'|'+r.item));card.append(select);const bar=document.createElement('div');bar.style.cssText='display:flex;gap:10px;justify-content:flex-end';const cancel=invoiceButton('Cancelar',false),ok=invoiceButton('Vincular pedido',true);bar.append(cancel,ok);card.append(bar);invoiceButtonEnabled(ok,false);let done=false;const cleanup=()=>{done=true;controller.signal.removeEventListener('abort',abort);backdrop.remove();};const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};select.onchange=()=>invoiceButtonEnabled(ok,!!select.value);cancel.onclick=()=>controller.abort();ok.onclick=()=>{if(!done&&select.value){const value=select.value;cleanup();resolve(value);}};controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();});}
 
+  function invoiceBatchDuplicatePrompt(controller,message,number){
+    return new Promise((resolve,reject)=>{
+      const {backdrop,card}=invoiceModal('Possível documento duplicado',message);
+      const bar=document.createElement('div');bar.style.cssText='display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end';
+      const cancel=invoiceButton('Cancelar',false),skip=invoiceButton('Pular nota',true);
+      const include=number?invoiceButton('Incluir como '+number,false):null;
+      bar.append(cancel);if(include)bar.append(include);bar.append(skip);card.append(bar);
+      let done=false;const cleanup=()=>{done=true;controller.signal.removeEventListener('abort',abort);backdrop.remove();};
+      const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};
+      const choose=value=>{if(done||controller.signal.aborted)return;cleanup();resolve(value);};
+      cancel.onclick=()=>{runningAbortOrigin='user-invoice-cancel';controller.abort();};skip.onclick=()=>choose('skip');if(include)include.onclick=()=>choose('include');
+      controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();else skip.focus();
+    });
+  }
+
   function chooseInvoicePayment(controller,initial,wanted){return new Promise((resolve,reject)=>{
     const {backdrop,card}=invoiceModal(initial==='03'?'Linha digitável do boleto':'Tipo de Pagto não informado, selecione:', 'Documento '+wanted.number+' · Fornecedor '+wanted.supplier+' · Informe a forma de pagamento desta nota.');
     const select=invoicePaymentSelect(document.createElement('select'),'Selecione…');select.setAttribute('aria-label','Tipo Pagto');select.style.cssText='width:100%;padding:8px;margin:0 0 12px';select.value=invoicePaymentTypeValid(initial)?initial:'';
     const box=document.createElement('label');box.style.cssText='display:flex;flex-direction:column;gap:5px;font-size:12px;margin-bottom:12px';box.append(document.createTextNode('Linha digitável do boleto'));
     const line=document.createElement('input');line.type='text';line.inputMode='numeric';line.autocomplete='off';line.spellcheck=false;line.setAttribute('aria-label','Linha digitável');line.placeholder='Cole ou digite a linha completa';line.style.cssText='width:100%;padding:8px;box-sizing:border-box';
-    const hint=document.createElement('div');hint.style.cssText='font-size:11px;color:#986014';box.append(line,hint);
+    const hint=document.createElement('div');hint.style.cssText='font-size:11px;color:var(--pos-ui-text-986014, #986014)';box.append(line,hint);
     const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end';const cancel=invoiceButton('Cancelar',false),skip=invoiceButton('03 — Ignorar linha dig.',false),ok=invoiceButton('Confirmar',true);skip.title='Manter tipo 03, sem digitar ou apagar a linha do boleto desta nota';bar.append(cancel,skip,ok);card.append(select,box,bar);
     let done=false;const digits=()=>line.value.replace(/[.\s-]/g,'');
     const refresh=()=>{const boleto=select.value==='03';box.style.display=boleto?'flex':'none';line.required=boleto;line.disabled=!boleto;hint.textContent=digits().length+' dígitos — boleto bancário: 47; arrecadação: 48 (inicia com 8).';invoiceButtonEnabled(ok,invoicePaymentTypeValid(select.value)&&(!boleto||api.invoicePaymentLineValid(digits())));};
@@ -6544,7 +7346,7 @@
   function waitInvoicePurchaseApproval(controller,homeReady){
     return new Promise((resolve,reject)=>{
       const button=invoiceButton('Pedido de compra aprovado',true);button.style.width='100%';button.style.marginTop='8px';
-      const note=document.createElement('div');Object.assign(note.style,{fontSize:'11px',color:'#986014',marginTop:'6px'});note.setAttribute('role','alert');
+      const note=document.createElement('div');Object.assign(note.style,{fontSize:'11px',color:'var(--pos-ui-text-986014, #986014)',marginTop:'6px'});note.setAttribute('role','alert');
       const row=document.createElement('div');row.setAttribute('data-positiva-invoice-editor','');row.append(button,note);debugPanel.append(row);showDebugPanel();
       let done=false;const cleanup=()=>{done=true;row.remove();controller.signal.removeEventListener('abort',abort);};const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};
       button.onclick=()=>{if(done)return;if(!homeReady()){note.textContent='Volte à tela inicial do Protheus (menu Atualizações) e só então confirme aqui.';diagnosticLogger.log('NF_COR_APPROVAL_HOME_BLOCKED','Retomada recusada fora da tela inicial.',{});return;}cleanup();resolve(true);};
@@ -6554,20 +7356,38 @@
 
   function waitInvoiceManualAttachment(controller,fileName,readState,clicked){
     return new Promise((resolve,reject)=>{
-      const row=document.createElement('div');row.setAttribute('data-positiva-invoice-editor','');row.style.cssText='margin-top:8px;border-top:1px solid #d8e1e6;padding-top:8px';
-      const instructions=document.createElement('div');instructions.style.cssText='font-size:11px;overflow-wrap:anywhere';instructions.textContent=(clicked?'Selecione o PDF na janela Abrir.':'Se a janela não abriu, clique em Selecionar no Wizard.')+' Arquivo: '+fileName+'. Depois clique em Continuar.';
+      const row=document.createElement('div');row.setAttribute('data-positiva-invoice-editor','');row.style.cssText='margin-top:8px;border-top:1px solid var(--pos-ui-border-d8e1e6, #d8e1e6);padding-top:8px';
+      const instructions=document.createElement('div');instructions.style.cssText='font-size:11px;overflow-wrap:anywhere';instructions.textContent=(clicked?'Selecione o PDF na janela Abrir.':'Se a janela não abriu, clique em Selecionar no Wizard.')+' Arquivo: '+fileName+'. Clique em Continuar ou aguarde a detecção do upload completo.';
       const button=invoiceButton('Continuar',true);button.style.width='100%';button.style.marginTop='8px';
-      const note=document.createElement('div');note.style.cssText='font-size:11px;color:#986014;margin-top:6px;overflow-wrap:anywhere';note.setAttribute('role','alert');
+      const note=document.createElement('div');note.style.cssText='font-size:11px;color:var(--pos-ui-text-986014, #986014);margin-top:6px;overflow-wrap:anywhere';note.setAttribute('role','alert');
       row.append(instructions,button,note);debugPanel.append(row);showDebugPanel();
-      let done=false;
-      const cleanup=()=>{done=true;row.remove();controller.signal.removeEventListener('abort',abort);};
+      let done=false,timer=null,deadline=null,lastUpload='',waitingAtZero=false;
+      const cleanup=()=>{done=true;if(timer!==null)clearInterval(timer);row.remove();controller.signal.removeEventListener('abort',abort);};
       const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};
-      button.onclick=()=>{if(done)return;
-        let state;try{state=invoiceEnvironmentConfirmed()?readState():null;}catch(_){state=null;}
-        if(!state?.ok){note.textContent=!state?.sameWizard?'Mantenha o Wizard original aberto. Se fechou, cancele a automação e confira Conhecimento.':state.object?'Confira o PDF selecionado e aguarde o botão Avançar ficar disponível.':'Selecione o PDF no Wizard antes de continuar.';diagnosticLogger.log('NF_COR_ATTACHMENT_MANUAL_BLOCKED','Retomada recusada: arquivo ou tela não confirmados.',{sameWizard:!!state?.sameWizard,objectPresent:!!state?.object});return;}
-        cleanup();resolve(true);
+      const read=(upload=false)=>{try{return invoiceEnvironmentConfirmed()?readState(upload):null;}catch(_){return null;}};
+      const resume=(automatic,state)=>{
+        if(done||controller.signal.aborted)return;
+        if(!state?.ok){if(!automatic){note.textContent=!state?.sameWizard?'Mantenha o Wizard original aberto. Se fechou, cancele a automação e confira Conhecimento.':state.object?'Confira o PDF selecionado e aguarde o botão Avançar ficar disponível.':'Selecione o PDF no Wizard antes de continuar.';diagnosticLogger.log('NF_COR_ATTACHMENT_MANUAL_BLOCKED','Retomada recusada: arquivo ou tela não confirmados.',{sameWizard:!!state?.sameWizard,objectPresent:!!state?.object});}return;}
+        diagnosticLogger.log('NF_COR_ATTACHMENT_CONTINUE','Retomada do anexo com PDF e Wizard confirmados.',{automatic,fileName});cleanup();resolve(true);
       };
-      controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();
+      const reset=()=>{deadline=null;waitingAtZero=false;button.textContent='Continuar';};
+      const poll=()=>{
+        if(done||controller.signal.aborted)return;
+        const state=read(true),upload=state?.upload;
+        const key=upload?.visible?String(upload.percent??'indeterminado')+':'+!!upload.complete+':'+!!upload.ambiguous:'ausente';
+        if(key!==lastUpload){lastUpload=key;diagnosticLogger.log('NF_ATTACHMENT_UPLOAD_STATE','Estado da janela de upload observada.',{fileName,...upload,sameWizard:!!state?.sameWizard,correctFile:!!state?.correctFile,ready:!!state?.ok});}
+        if(!state?.originalWizardPresent||state.otherWizard||(state.object&&!state.correctFile)||(upload?.visible&&!upload.complete)||(!state.sameWizard&&!upload?.complete)){reset();return;}
+        if(upload?.complete&&deadline===null){deadline=Date.now()+5000;note.textContent='Upload 100% identificado. Retomada automática após conferência do PDF.';diagnosticLogger.log('NF_ATTACHMENT_COUNTDOWN','Upload completo identificado; iniciando cinco segundos.',{fileName});}
+        if(deadline===null)return;
+        const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));button.textContent='Continuar '+remaining;
+        if(remaining===0){
+          if(state.ok){resume(true,state);return;}
+          if(!waitingAtZero){waitingAtZero=true;note.textContent='Aguardando confirmação do PDF e do botão Avançar.';diagnosticLogger.log('NF_ATTACHMENT_COUNTDOWN_WAIT','Tempo concluído; aguardando Wizard seguro.',{fileName});}
+        }
+      };
+      button.onclick=()=>resume(false,read());
+      controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted){abort();return;}
+      timer=setInterval(poll,350);poll();
     });
   }
 
@@ -6577,10 +7397,12 @@
     const get=k=>f[k]??f.suggestions?.[k]?.value??'';
     const choice=invoiceSupplierMatch(get('issuer'),get('issuerCnpj'),correlations),supplier=invoiceSupplierByKey.get(choice.key),saved=defaults[choice.key]||{};
     const commission=(await invoiceCommissionLoad())[choice.key]===true;check();const species=speciesBySupplier[choice.key]||invoiceSpeciesGuess(analysis,sources).value,issueDate=String(get('issueDate')).trim(),amount=invoiceAmountForMode(analysis,sources,commission,choice.key),cents=amount.value;
-    const values={number:species==='REC'?invoiceReceiptNumber(issueDate):invoiceReviewNumber(get('number')),issueDate,issuer:String(get('issuer')).trim(),issuerCnpj:String(get('issuerCnpj')),recipient:String(get('recipient')).trim(),recipientCnpj:String(get('recipientCnpj')),environment:String(get('environment')),species,series:'E',entryType:saved.entryType||'003',nature:saved.nature||'',paymentType:saved.paymentType||'',dueDate:options.automaticDueDate||'',netCents:Number.isSafeInteger(cents)?(cents/100).toFixed(2).replace('.',','):''};
+    const values={number:species==='REC'?invoiceReceiptNumber(issueDate):invoiceReviewNumber(get('number')),issueDate,issuer:String(get('issuer')).trim(),issuerCnpj:String(get('issuerCnpj')),recipient:String(get('recipient')).trim(),recipientCnpj:String(get('recipientCnpj')),environment:String(get('environment')),species,series:'E',entryType:saved.entryType||'003',nature:saved.nature||'',paymentType:invoicePaymentDefault(saved,commission),dueDate:options.automaticDueDate||'',netCents:Number.isSafeInteger(cents)?(cents/100).toFixed(2).replace('.',','):''};
     const result=invoiceReviewValidate(values,f);
     if(!invoiceSupplierCnpj(values.issuerCnpj))result.errors.issuerCnpj='CNPJ do emitente inválido.';
     if(!supplier)result.errors.supplierKey='Fornecedor não identificado de forma única.';
+    if(commission&&amount.requiresReview)result.errors.netCents=amount.reason;
+    if(commission)diagnosticLogger.log('NF_COR_GROSS_MAX','Seleção do bruto pelo maior valor monetário.',amount);
     const wrongCompany=analysis.companyMismatch||invoiceCompanyMismatch(f);if(wrongCompany)result.errors.environment=wrongCompany;
     if(Object.keys(result.errors).length)throw Error('NF: conferência automática incompleta: '+Object.values(result.errors).join(' ')+' Execute com conferência inicial habilitada.');
     result.fields.supplierKey=supplier.key;result.fields.commission=commission;
@@ -6588,6 +7410,12 @@
     diagnosticLogger.log('NF_COR_AUTO_REVIEW','Análise aceita pelo modo automático configurado, sem confirmação humana.',{code:chosen.code,store:chosen.store,method:choice.reason,species,entryType:values.entryType,nature:values.nature,dueDate:values.dueDate,suggestions:Object.keys(f.suggestions||{}),reviewFields:Object.keys(f.reviewFields||{})});
     return result.fields;
   }
+  async function invoiceExpressReview(analysis,sources,options,check,manual){
+    try{return await invoiceAutomaticReview(analysis,sources,options,check);}
+    catch(e){check();if(!/^NF: (dados recuperados por molde visual|conferência automática incompleta)/.test(String(e.message||e)))throw e;
+      diagnosticLogger.log('NF_EXPRESS_REVIEW_REQUIRED','Express: dados precisam de conferência antes de gravar.',{reason:String(e.message||e)});return manual();}
+  }
+  function invoiceExpressEmptyScan(){return {recent:[],matches:[],occupiedNumbers:[],records:[],allRecords:[],count:0,express:true};}
   async function invoiceConfirmation(policy,key,controller,title,message,accept,review,alternative){
     if(controller.signal.aborted)throw api.makeAbortError();
     if(!policy[key])return invoicePurchasePrompt(controller,title,message,accept,review,alternative);
@@ -6612,72 +7440,55 @@
   function invoiceBatchLabel(x){const f=x.fields;return String(x.index).padStart(2,'0')+' · '+f.issuer+' · NF '+f.number+' · '+(f.netCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
   function invoiceBatchPurchaseChoice(controller,notes){
     return new Promise((resolve,reject)=>{
-      const {backdrop,card,subtitle}=invoiceModal('Pedidos de compra — conferência do lote','');
+      const {backdrop,card,subtitle}=invoiceModal('Pedidos de compra — conferência do lote','Marque os novos pedidos. Existentes desmarcados serão usados; notas sem pedido desmarcadas ficarão fora do lote.');
       Object.assign(card.style,{width:'min(900px,94vw)',maxHeight:'88vh',display:'flex',flexDirection:'column'});
       const list=document.createElement('div'),bar=document.createElement('div');
       list.style.cssText='display:grid;gap:7px;overflow:auto;min-height:0';
-      bar.style.cssText='display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px';
-      card.append(list,bar);
+      bar.style.cssText='display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px';card.append(list,bar);
       const eligible=notes.filter(x=>['missing','existing'].includes(x.purchaseState)&&!x.fields.commission);
-      const missing=eligible.filter(x=>x.purchaseState==='missing');
-      const existing=eligible.filter(x=>x.purchaseState==='existing');
-      const chosen=new Set(missing);
-      const cancel=invoiceButton('Cancelar',false),back=invoiceButton('Voltar',false);
-      const create=invoiceButton('Criar novos pedidos',!existing.length),reuse=invoiceButton(existing.length?'Usar existentes e avançar':'Avançar para Documento de Entrada',true);
-      const authorize=invoiceButton('Autorizar criação',true);
+      const missing=eligible.filter(x=>x.purchaseState==='missing'),existing=eligible.filter(x=>x.purchaseState==='existing');
+      const chosen=new Set(missing),refreshRows=[];
+      const cancel=invoiceButton('Cancelar',false),authorize=invoiceButton('Criar novos pedidos',true);
+      const reuse=invoiceButton(existing.length?'Usar existentes e avançar':'Avançar para Documento de Entrada',false);
       let settled=false;
       const cleanup=()=>{settled=true;controller.signal.removeEventListener('abort',abort);backdrop.remove();};
       const abort=()=>{if(!settled){cleanup();reject(api.makeAbortError());}};
-      const finish=selection=>{
-        if(settled||controller.signal.aborted)return;
-        cleanup();resolve(new Set(selection));
+      const finish=selection=>{if(settled||controller.signal.aborted)return;cleanup();resolve(new Set(selection));};
+      const refresh=()=>{
+        const duplicates=[...chosen].some(x=>x.purchaseState==='existing');
+        authorize.textContent=(duplicates?'Autorizar possível duplicidade':'Criar novos pedidos')+' ('+chosen.size+')';
+        invoiceButtonEnabled(authorize,chosen.size>0);refreshRows.forEach(f=>f());
       };
+      for(const x of notes){
+        const row=document.createElement('label'),info=document.createElement('div'),state=document.createElement('div');
+        row.style.cssText='display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--pos-ui-border-d8e4eb, #d8e4eb);border-radius:8px;font:13px Arial,sans-serif;line-height:1.45';
+        const known=x.purchaseState==='existing',allowed=eligible.includes(x);
+        const description=!allowed?(x.fields.commission?'Comissão · pedido já realizado':'Pedido já realizado'):known?'Pedido existente: '+x.known.map(r=>r.number+' / '+r.item).join(', '):'Sem pedido';
+        refreshRows.push(()=>{
+          const duplicate=known&&chosen.has(x);
+          state.textContent=description+(duplicate?' · Criar outro (risco de duplicidade)':allowed&&chosen.has(x)?' · Criar pedido':known?' · Utilizar existente':allowed?' · Fora do lote':'');
+          state.style.color=duplicate?'var(--pos-ui-text-954900, #954900)':!allowed||known?'var(--pos-ui-text-236247, #236247)':'var(--pos-ui-text-855100, #855100)';
+          row.style.background=duplicate?'var(--pos-ui-bg-fff1dd, #fff1dd)':'var(--pos-ui-bg-f4f8fa, #f4f8fa)';
+        });
+        if(allowed){const input=document.createElement('input');input.type='checkbox';input.checked=chosen.has(x);input.onchange=()=>{if(input.checked)chosen.add(x);else chosen.delete(x);refresh();};row.append(input);row.style.cursor='pointer';}
+        info.append(invoiceBatchLabel(x),state);row.append(info);list.append(row);
+      }
+      bar.append(cancel);
+      if(eligible.length)bar.append(authorize);
+      if(missing.length<notes.length){
+        if(missing.length)reuse.textContent+=' (pular '+missing.length+' sem pedido)';
+        reuse.onclick=()=>finish([]);bar.append(reuse);
+      }
+      authorize.onclick=()=>{if(chosen.size&&!authorize.disabled)finish(chosen);};
       cancel.onclick=()=>{if(!settled){runningAbortOrigin='user-invoice-cancel';controller.abort();}};
       controller.signal.addEventListener('abort',abort,{once:true});
       if(controller.signal.aborted){abort();return;}
-      function render(mode){
-        const editing=mode==='create',skipping=mode==='skip';
-        list.replaceChildren();bar.replaceChildren(cancel);
-        subtitle.textContent=editing?'Marque apenas as notas que precisam de um novo pedido. Pedidos existentes desmarcados serão usados. Notas sem pedido desmarcadas ficarão fora do lote.':
-          skipping?'As notas sem pedido abaixo ficarão fora do lote. As demais seguirão para o Documento de Entrada.':
-          missing.length?'Há '+missing.length+' nota(s) sem pedido. Revise a seleção antes de criar.':'Confira os pedidos antes de seguir para o Documento de Entrada.';
-        for(const x of notes){
-          const row=document.createElement('label'),info=document.createElement('div'),state=document.createElement('div');
-          row.style.cssText='display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid #d8e4eb;border-radius:8px;background:#f4f8fa;font:13px Arial,sans-serif;line-height:1.45';
-          const known=x.purchaseState==='existing',allowed=eligible.includes(x);
-          const description=!allowed?(x.fields.commission?'Comissão · pedido já realizado':'Pedido já realizado'):known?'Pedido existente: '+x.known.map(r=>r.number+' / '+r.item).join(', '):'Sem pedido';
-          const refresh=()=>{
-            const duplicate=editing&&known&&chosen.has(x);
-            state.textContent=description+(duplicate?' · Criar outro (risco de duplicidade)':allowed&&editing&&chosen.has(x)?' · Criar pedido':known?' · Utilizar existente':allowed&&(skipping||editing)?' · Fora do lote':'');
-            state.style.color=duplicate?'#954900':!allowed||known?'#236247':'#855100';
-            row.style.background=duplicate?'#fff1dd':'#f4f8fa';
-            invoiceButtonEnabled(authorize,skipping||chosen.size>0);
-            authorize.textContent=skipping?'Avançar sem as pendentes':([...chosen].some(n=>n.purchaseState==='existing')?'Autorizar possível duplicidade':'Autorizar criação')+' ('+chosen.size+')';
-          };
-          if(editing&&allowed){
-            const input=document.createElement('input');input.type='checkbox';input.checked=chosen.has(x);
-            input.onchange=()=>{if(input.checked)chosen.add(x);else chosen.delete(x);refresh();};
-            row.append(input);row.style.cursor='pointer';
-          }
-          info.append(invoiceBatchLabel(x),state);row.append(info);list.append(row);refresh();
-        }
-        if(editing||skipping){
-          bar.append(back,authorize);
-          authorize.onclick=()=>{if(skipping)finish([]);else if(chosen.size)finish(chosen);};
-        }else{
-          if(eligible.length)bar.append(create);
-          if(missing.length<notes.length)bar.append(reuse);
-        }
-      }
-      back.onclick=()=>render('review');
-      create.onclick=()=>render('create');
-      reuse.onclick=()=>missing.length?render('skip'):finish([]);
-      render('review');
+      refresh();
     });
   }
   function waitInvoiceBatchApproval(controller,notes,homeReady){return new Promise((resolve,reject)=>{
     const box=document.createElement('div');box.setAttribute('data-positiva-invoice-editor','');box.style.cssText='display:grid;gap:5px;margin-top:8px;max-height:40vh;overflow:auto';
-    const note=document.createElement('div');note.style.cssText='font-size:11px;color:#986014';note.textContent='Confirme apenas pedidos já aprovados no Protheus.';box.append(note);
+    const note=document.createElement('div');note.style.cssText='font-size:11px;color:var(--pos-ui-text-986014, #986014)';note.textContent='Confirme apenas pedidos já aprovados no Protheus.';box.append(note);
     let done=false;const cleanup=()=>{done=true;box.remove();controller.signal.removeEventListener('abort',abort);};const abort=()=>{if(!done){cleanup();reject(api.makeAbortError());}};
     const pick=items=>{if(done)return;if(!homeReady()){note.textContent='Volte à tela inicial do Protheus antes de confirmar.';return;}cleanup();resolve(items);};
     for(const x of notes){const btn=invoiceButton('Aprovado '+String(x.index).padStart(2,'0')+' · '+x.fields.issuer+' · NF '+x.fields.number,false);btn.style.cssText+=';height:auto;min-height:34px;white-space:normal;text-align:left';btn.onclick=()=>pick([x]);box.append(btn);}
@@ -6689,7 +7500,7 @@
     const files=options.files;if(!Array.isArray(files)||files.length<2||files.length>20||new Set(files.map(f=>f.fileName.toLowerCase())).size!==files.length)return;
     const controller=new AbortController();runningController=controller;runningAbortOrigin='none';setCancelEnabled(true);item.disabled=true;closeMenu();showDebugPanel();
     const notes=[],usedOrders=new Map();let protection=false,success=false,current=null,previousDebug=null,previousCancel=null,reviewBackdrop=null;
-    const policy=invoiceConfirmationPolicy(options.confirmations);
+    const policy=invoiceConfirmationPolicy(options.confirmations,options.express===true);
     const check=()=>{if(controller.signal.aborted)throw api.makeAbortError();if(!invoiceEnvironmentConfirmed())throw Error('Ambiente da '+invoiceCompanyName()+' não confirmado.');};
     const status=m=>{setDebugStatus(m);diagnosticLogger.log('STATUS',m);};
     const passive=()=>{if(previousDebug===null){previousDebug=debugPanel.style.pointerEvents;previousCancel=debugCancel.style.pointerEvents;}debugPanel.style.pointerEvents='none';debugCancel.style.pointerEvents='auto';showDebugPanel();};
@@ -6700,33 +7511,36 @@
     const nav={signal:controller.signal,stepDelayMs:options.stepDelayMs,onTrustedClick:safe(actions.click),onTrustedDoubleClick:safe(actions.doubleClick),onTrustedText:safe(actions.text),onTrustedKey:safe(actions.key),onStatus:m=>status(m.replace(/ISS CORRETORA|ISS Corretora|SANTANDER COR/g,'NOTA FISCAL '+invoiceCompanyCode())),onLog:(k,m,d)=>diagnosticLogger.log(k,m,d)};
     const confirm=async(key,...args)=>{interactive();try{return await invoiceConfirmation(policy,key,controller,...args);}finally{if(protection&&!controller.signal.aborted)passive();}};
     const mandatory=async(...args)=>{interactive();try{return await invoicePurchasePrompt(controller,...args);}finally{if(protection&&!controller.signal.aborted)passive();}};
-    const mark=(x,state)=>{x.state=state;diagnosticLogger.log('NF_BATCH_STATE',state,{index:x.index,number:x.fields?.number,supplier:x.fields?.supplierCode});};
+    const mark=(x,state)=>{const previous=x.state,now=Date.now(),durationMs=x.lastStateAt?now-x.lastStateAt:null;x.state=state;x.lastStateAt=now;diagnosticLogger.log('NF_BATCH_STATE',state,{index:x.index,number:x.fields?.number,supplier:x.fields?.supplierCode,previous,purchaseState:x.purchaseState,issueDate:x.fields?.issueDate,commission:x.fields?.commission,durationMs});};
     const home=()=>invoiceEnvironmentConfirmed()&&api.invoiceHomeReady(document);
     const currentDate=()=>{try{return api.readSantanderProtheusBaseDate(document);}catch(_){return null;}};
     const groups=list=>invoiceBatchGroups(list,currentDate());
     const date=async(f)=>{if(!home())throw Error('Volte à tela inicial para ajustar a data-base.');await api.ensureSantanderProtheusBaseDate(document,f.issueDate,nav);check();};
-    const filter=async(f,entry)=>{await api.runIssCorretoraDynamicFilter(document,{...nav,[entry?'entryDocuments':'purchaseOrders']:true,rules:api.invoiceRecentRules(f),filterName:'AUTO NF '+invoiceCompanyCode()+' '+f.supplierCode+' '+Date.now()});check();};
+    const filter=async(f,entry,batchFields=null)=>{const ruleSets=batchFields?.map(x=>api.invoiceRecentRules(x));diagnosticLogger.log('NF_BATCH_FILTER_PLAN','Fornecedores para um único filtro: OU entre fornecedores, E com data.',{mode:entry?'entry':'purchase',dateBase:currentDate(),supplier:f.supplierCode,sets:ruleSets||[api.invoiceRecentRules(f)]});await api.runIssCorretoraDynamicFilter(document,{...nav,[entry?'entryDocuments':'purchaseOrders']:true,rules:api.invoiceRecentRules(f),...(ruleSets?.length>1?{invoiceFilterSets:ruleSets}:{}),filterName:'AUTO NF '+invoiceCompanyCode()+' '+f.supplierCode+' '+Date.now()});check();};
     const record=()=>notes.map(x=>({index:x.index,fileName:x.file.fileName,number:x.fields?.number,supplier:x.fields?.supplierCode,purchaseState:x.purchaseState,state:x.state,purchaseItems:x.known?.map(r=>({number:r.number,item:r.item,date:r.date})),entryNumber:x.entryFields?.number}));
     try{
-      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:routine.id,stage:'invoice-batch',environment:protheusEnvironment,total:files.length}});check();
+      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:routine.id,stage:'invoice-batch',environment:protheusEnvironment,total:files.length,express:options.express===true}});check();
       for(const [i,file] of files.entries()){
         current={index:i+1,file,state:'análise'};notes.push(current);
         const localOptions={...options,...file,batchIndex:i+1,batchTotal:files.length};
         const {backdrop,card,subtitle}=invoiceModal('Análise da nota fiscal '+String(i+1).padStart(2,'0')+'/'+String(files.length).padStart(2,'0'),'Lendo PDF localmente…');reviewBackdrop=backdrop;
-        const name=document.createElement('div');name.textContent=file.fileName;name.style.cssText='font-size:11px;color:#21834a;margin-bottom:12px;overflow-wrap:anywhere';card.append(name);
+        const name=document.createElement('div');name.textContent=file.fileName;name.style.cssText='font-size:11px;color:var(--pos-ui-text-21834a, #21834a);margin-bottom:12px;overflow-wrap:anywhere';card.append(name);
         const results=document.createElement('div');results.textContent='Identificando texto ou imagem…';card.append(results);
         const controls=document.createElement('div'),close=invoiceButton('Cancelar',false);controls.style.cssText='display:flex;justify-content:flex-end;margin-top:16px';controls.append(close);card.append(controls);close.onclick=()=>{runningAbortOrigin='user-invoice-cancel';controller.abort();backdrop.remove();};
         status('NOTA FISCAL — analisando '+(i+1)+'/'+files.length);const raw=await callInvoiceNative('analyze',file.path);check();if(raw.fileName!==file.fileName)throw Error('Arquivo retornado diverge da seleção.');
-        const sources=[raw];let analysis=api.classifyInvoicePdf(raw),mismatch=invoiceCompanyMismatch(analysis.fields);
-        const correlations=await invoiceSupplierLoad(),commissions=await invoiceCommissionLoad();check();const supplier=invoiceAnalysisSupplier(analysis,correlations),commission=commissions[supplier.key]===true;
-        const loadVisual=async()=>{if(sources.length>1)return sources[1];const visual=await callInvoiceNative('visual',file.path,raw.fingerprint);check();if(visual.fileName!==raw.fileName||visual.fingerprint!==raw.fingerprint||visual.pages.length!==raw.pages.length)throw Error('PDF visual divergente da leitura original.');sources.push(visual);mismatch=mismatch||invoiceCompanyMismatch(api.classifyInvoicePdf(visual).fields);if(mismatch)analysis.companyMismatch=mismatch;return visual;};
-        if(api.invoiceNeedsVisual(analysis)||(commission&&!api.invoiceGrossAmount(sources).value&&raw.pages.some(p=>p.method==='text'))){try{const v=api.classifyInvoicePdf(await loadVisual());mismatch=mismatch||invoiceCompanyMismatch(v.fields);analysis=api.mergeInvoiceVisual(analysis,v);}catch(e){check();analysis.fields.warnings.push('OCR complementar indisponível: '+String(e.message||e));}}
-        analysis.companyMismatch=mismatch||invoiceCompanyMismatch(analysis.fields);
+        const sources=[raw];let analysis;
+        const correlations=await invoiceSupplierLoad(),commissions=await invoiceCommissionLoad();check();
+        const loadVisual=async(preflight=false)=>{if(sources.length>1)return sources[1];const visual=await callInvoiceNative('visual',file.path,raw.fingerprint);check();if(visual.fileName!==raw.fileName||visual.fingerprint!==raw.fingerprint||visual.pages.length!==raw.pages.length)throw Error('PDF visual divergente da leitura original.');sources.push(visual);if(!preflight&&analysis)analysis.companyMismatch=analysis.companyMismatch||invoiceCompanyMismatch(api.classifyInvoicePdf(visual).fields);return visual;};
         const templatePreview=invoiceTemplatePreviewLoader(raw,localOptions,check);
-        try{analysis=await invoiceTemplateApply(analysis,sources,correlations,commissions,templatePreview,check);}catch(e){check();diagnosticLogger.log('NF_BATCH_TEMPLATE_ERROR',String(e.message||e));}
-        analysis.companyMismatch=mismatch||analysis.companyMismatch||invoiceCompanyMismatch(analysis.fields);if(analysis.companyMismatch&&!analysis.fields.warnings.includes(analysis.companyMismatch))analysis.fields.warnings.push(analysis.companyMismatch);
-        const reviewed=await showInvoiceReview({card,results,controls,close,subtitle,analysis,sources,options:localOptions,controller,check,loadVisual,templatePreview});check();reviewBackdrop=null;
+        analysis=await invoiceAnalyzePriority(raw,sources,correlations,commissions,templatePreview,loadVisual,check,(phase,source,result)=>diagnosticLogger.log('NF_COR_READ_DETAIL','Diagnóstico da leitura local.',{index:i+1,phase,model:result.model,pages:source.pages.map(p=>({index:p.index,method:p.method,characters:p.text.length,layoutSegments:p.layout?.length||0})),missing:['number','issuer','issuerCnpj','recipient','recipientCnpj','environment','netCents','issueDate'].filter(k=>result.fields[k]==null),warnings:result.fields.warnings}),()=>status('NOTA FISCAL — leitura visual complementar '+(i+1)+'/'+files.length+'…'));
+        analysis.companyMismatch=analysis.companyMismatch||invoiceCompanyMismatch(analysis.fields);if(analysis.companyMismatch&&!analysis.fields.warnings.includes(analysis.companyMismatch))analysis.fields.warnings.push(analysis.companyMismatch);
+        analysis=invoiceIssuerFromCorrelation(analysis,correlations);
+        const finalSupplier=invoiceAnalysisSupplier(analysis,correlations),finalCommission=commissions[finalSupplier.key]===true;
+        if(finalCommission)diagnosticLogger.log('NF_COR_GROSS_MAX','Seleção do bruto pelo maior valor monetário.',{index:i+1,...api.invoiceGrossAmount(sources)});
+        const manualReview=()=>showInvoiceReview({card,results,controls,close,subtitle,analysis,sources,options:localOptions,controller,check,loadVisual,templatePreview});
+        const reviewed=options.express===true&&options.automaticDueDate?await invoiceExpressReview(analysis,sources,localOptions,check,manualReview):await manualReview();check();backdrop.remove();reviewBackdrop=null;
         current.fields=invoiceOperationalDates(reviewed);const f=current.fields;
+        diagnosticLogger.log('NF_BATCH_NOTE_DATES','Datas da nota e decisão operacional.',{index:current.index,number:f.number,supplier:f.supplierCode,printedIssueDate:analysis.fields.printedIssueDate||null,competenceDate:analysis.fields.competenceDate||null,competenceConflict:!!analysis.fields.competenceConflict,reviewDate:reviewed.issueDate,erpIssueDate:f.issueDate,dueDate:f.dueDate,adjusted:f.issueDateAdjusted,commission:f.commission,netCents:f.netCents});
         if(analysis.companyMismatch||invoiceCompanyMismatch(f)||f.environment!==invoiceCompanyCode()||f.recipientCnpj!==invoiceCompanyId()||!invoiceSupplierByKey.has(f.supplierKey))throw Error('Empresa ou fornecedor divergente.');
         current.fingerprint=raw.fingerprint;
         if(notes.slice(0,-1).some(x=>x.fingerprint===current.fingerprint||x.fields.supplierCode===f.supplierCode&&x.fields.number.replace(/^0+(?=\d)/,'')===f.number.replace(/^0+(?=\d)/,'')))throw Error('Documento repetido no lote. Remova a duplicidade e reinicie.');
@@ -6735,6 +7549,7 @@
       await protect();
       // Consulta todos os fornecedores sem gravar nenhum pedido.
       const bySupplier=new Map();for(const x of notes.filter(x=>x.purchaseState==='pending')){const code=x.fields.supplierCode;if(!bySupplier.has(code))bySupplier.set(code,[]);bySupplier.get(code).push(x);}
+      diagnosticLogger.log('NF_BATCH_PURCHASE_QUERY_PLAN','Fornecedores consultados e notas dispensadas de pedido.',{consult:[...bySupplier].map(([supplier,xs])=>({supplier,notes:xs.map(x=>x.index)})),skip:notes.filter(x=>x.purchaseState==='skip').map(x=>({index:x.index,supplier:x.fields.supplierCode,reason:x.fields.commission?'commission':'user-skip-purchase'}))});
       const recentLimit=10*notes.length;
       let purchaseOpen=false;
       const firstPurchase=groups(notes.filter(x=>x.purchaseState==='pending'))[0]?.[0];
@@ -6746,18 +7561,26 @@
         const first=[...supplierNotes].sort((a,b)=>a.fields.issueDate.split('/').reverse().join('').localeCompare(b.fields.issueDate.split('/').reverse().join('')))[0];
         return {first,supplierNotes,fields:first.fields};
       });
-      if(supplierQueries.length)await api.runInvoiceGroupFilters(document,supplierQueries.map(x=>x.fields),{...nav,purchaseOrders:true,filterName:'AUTO NF '+invoiceCompanyCode()});
-      for(const {first,supplierNotes} of groups(supplierQueries).flat()){
+      const purchaseQueries=groups(supplierQueries).flat();
+      const purchaseFilterFields=purchaseQueries.map(q=>q.first.fields);
+      let combinedPurchaseScan=null;
+      if(purchaseQueries.length&&options.express!==true){
+        await filter(purchaseQueries[0].first.fields,false,purchaseFilterFields);
+        combinedPurchaseScan=await api.scanInvoicePurchaseOrders(document,purchaseQueries[0].first.fields,{...nav,recentLimit,batchAllSuppliers:true});check();
+        if(!combinedPurchaseScan.recentBySupplier||purchaseFilterFields.some(f=>!Array.isArray(combinedPurchaseScan.recentBySupplier[f.supplierCode])))throw Error('NF: consulta conjunta de pedidos incompleta.');
+      }
+      for(const {first,supplierNotes} of purchaseQueries){
         current=first;
         if(!purchaseOpen||!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra não está disponível para consulta do lote.');
+        if(options.express===true){for(const x of supplierNotes){x.purchaseScan=invoiceExpressEmptyScan();x.known=[];x.purchaseState='missing';mark(x,'pedido autorizado Express');}continue;}
         // A consulta usa a data explícita no filtro, não a data-base do lançamento.
-        // Permanecer no browse e trocar apenas o filtro do fornecedor.
-        if(!api.invoicePurchaseOrderFilterApplied(document,api.invoiceRecentRules(first.fields)))throw Error('NF: filtro conjunto de pedidos não confirmado.');
-        const scan=await api.scanInvoicePurchaseOrders(document,first.fields,{...nav,recentLimit});check();
+        // A grade conjunta é conferida uma vez; separar os registros por fornecedor.
+        if(!api.invoicePurchaseOrderFilterApplied(document,api.invoiceRecentRules(first.fields)))throw Error('NF: filtro conjunto de pedidos deixou de estar confirmado.');
+        const scan={...combinedPurchaseScan,recent:combinedPurchaseScan.recentBySupplier[first.fields.supplierCode]};check();
         for(const x of supplierNotes){x.purchaseScan={...scan,matches:api.invoicePurchaseRecentMatches(scan.recent,x.fields)};x.known=x.purchaseScan.matches;x.purchaseState=x.known.length?'existing':'missing';mark(x,x.known.length?'pedido existente':'pedido pendente');}
       }
       if(purchaseOpen&&!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra saiu da tela antes da conferência do lote.');
-      await unprotect();const selected=await invoiceBatchPurchaseChoice(controller,notes);check();
+      await unprotect();const selected=options.express===true?new Set(notes.filter(x=>x.purchaseState==='missing')):await invoiceBatchPurchaseChoice(controller,notes);check();
       if(purchaseOpen&&!api.invoicePurchaseOrderReady(document))throw Error('Mantenha Pedidos de Compra aberto durante a conferência do lote.');
       for(const x of notes)if(x.purchaseState==='missing'&&!selected.has(x)){x.purchaseState='excluded';mark(x,'pulado pelo usuário');}
       diagnosticLogger.log('NF_BATCH_PURCHASE_DECISION','Decisão do lote antes de gravar.',{create:notes.filter(x=>selected.has(x)).map(x=>x.index),duplicate:notes.filter(x=>selected.has(x)&&x.purchaseState==='existing').map(x=>x.index),reuse:notes.filter(x=>x.purchaseState==='existing'&&!selected.has(x)).map(x=>x.index)});
@@ -6768,17 +7591,18 @@
       // Agrupa somente inclusões autorizadas, mantendo as datas das notas intactas.
       const toCreate=notes.filter(x=>selected.has(x)&&['missing','existing'].includes(x.purchaseState)&&!x.fields.commission),mergeSuppliers=new Set(),supplierGroups=new Map();
       for(const x of toCreate){const k=x.fields.supplierKey;if(!supplierGroups.has(k))supplierGroups.set(k,[]);supplierGroups.get(k).push(x);}
-      for(const [k,list] of supplierGroups){if(new Set(list.map(x=>x.fields.issueDate)).size<2)continue;
+      for(const [k,list] of supplierGroups){if(options.express===true)break;if(new Set(list.map(x=>x.fields.issueDate)).size<2)continue;
         const oldest=list.map(x=>x.fields.issueDate).sort((a,b)=>a.split('/').reverse().join('').localeCompare(b.split('/').reverse().join('')))[0];
         const yes=await mandatory('Agrupar pedidos do mesmo fornecedor?',list[0].fields.issuer+' — '+list.length+' notas com datas diferentes.\n'+list.map(x=>invoiceBatchLabel(x)+' · '+x.fields.issueDate).join('\n')+'\n\nDeseja lançar um único pedido com emissão em '+oldest+'? As notas de entrada manterão suas datas.','Agrupar em '+oldest,null,'Separar por data');check();if(yes)mergeSuppliers.add(k);
       }
-      const plan=invoiceBatchPurchasePlan(toCreate,mergeSuppliers,currentDate());
+      const plan=options.express===true?groups(toCreate.map(x=>({items:[x],fields:x.fields}))):invoiceBatchPurchasePlan(toCreate,mergeSuppliers,currentDate());
       diagnosticLogger.log('NF_BATCH_PURCHASE_PLAN','Pedidos agrupados por fornecedor/loja e data autorizada.',{groups:plan.flat().map(g=>({date:g.fields.issueDate,notes:g.items.map(x=>x.index)}))});
       for(const day of plan){
         await protect();current=day[0].items[0];const wanted=day[0].fields.issueDate;
-        if(purchaseOpen){if(!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra não está mais aberto; lançamento interrompido.');const visibleDate=currentDate();if(!visibleDate)throw Error('Data-base não confirmada em Pedidos de Compra.');if(visibleDate!==wanted){await api.closeInvoicePurchaseOrderBrowse(document,nav);check();purchaseOpen=false;}}
-        if(!purchaseOpen){await date(day[0].fields);await api.runInvoicePurchaseOrderNavigation(document,nav);check();purchaseOpen=true;}
-        if(!api.invoicePurchaseOrderReady(document)||currentDate()!==wanted)throw Error('Pedidos de Compra ou data-base divergente antes do lançamento.');
+        let visibleDate='';
+        if(purchaseOpen){if(!api.invoicePurchaseOrderReady(document))throw Error('Pedidos de Compra não está mais aberto; lançamento interrompido.');visibleDate=await api.waitInvoicePurchaseBatchDate(document,nav);check();if(visibleDate!==wanted){await api.closeInvoicePurchaseOrderBrowse(document,nav);check();purchaseOpen=false;}}
+        if(!purchaseOpen){await date(day[0].fields);await api.runInvoicePurchaseOrderNavigation(document,nav);check();purchaseOpen=true;visibleDate=await api.waitInvoicePurchaseBatchDate(document,nav);check();}
+        if(!api.invoicePurchaseOrderReady(document)||visibleDate!==wanted||currentDate()!==wanted)throw Error('Pedidos de Compra ou data-base divergente antes do lançamento.');
         let reuse=false;
         for(const [j,g] of day.entries()){
           const x=g.items[0],f=g.fields,multi=g.items.length>1;current=x;
@@ -6791,9 +7615,9 @@
           const verify=()=>multi?api.invoiceDraftVerifyGroup(document,f,draft.items):api.invoiceDraftVerify(document,f,draft.product);
           const values=await confirm('purchaseReview','Conferir pedido '+g.items.map(n=>n.index).join('/'),g.items.map(invoiceBatchLabel).join('\n')+'\nData do pedido: '+f.issueDate+'. Preencha o armazém se necessário.','Confirmar e salvar',verify);check();
           const keepBlank=!multi&&j<day.length-1&&day[j+1].items.length===1;
-          const savedPurchase=await api.saveInvoicePurchaseOrder(document,f,draft.product,{...nav,groupItems:multi?draft.items:null,batchSave:true,keepBlank,ensurePurchaseFilter:()=>filter(f,false),priorScan:prior,reviewedValues:values,onSaveAttempt:()=>{for(const n of g.items)mark(n,'pedido: Salvar solicitado');},onSaveConfirmed:()=>{for(const n of g.items){n.purchaseState='created';n.known=[];mark(n,'pedido gravado; identificação pendente');}}});check();reuse=savedPurchase?.reset===true&&savedPurchase.closed===false;
+          const savedPurchase=await api.saveInvoicePurchaseOrder(document,f,draft.product,{...nav,groupItems:multi?draft.items:null,batchSave:true,express:options.express===true,keepBlank,ensurePurchaseFilter:()=>filter(f,false),priorScan:prior,reviewedValues:values,onSaveAttempt:()=>{for(const n of g.items)mark(n,'pedido: Salvar solicitado');},onSaveConfirmed:()=>{for(const n of g.items){n.purchaseState='created';n.known=[];mark(n,'pedido gravado; identificação pendente');}}});check();reuse=savedPurchase?.reset===true&&savedPurchase.closed===false;
           if(!multi&&savedPurchase?.matches?.length===1){x.known=savedPurchase.matches;mark(x,'pedido '+savedPurchase.matches[0].number+' / item '+savedPurchase.matches[0].item+' gravado');}
-          if(multi){let matched=savedPurchase?.matches||null;for(let attempt=1;attempt<=3&&!matched;attempt++){check();const after=await api.scanInvoicePurchaseOrders(document,f,{...nav,recentLimit:200});check();matched=api.invoiceFindNewPurchaseGroup(prior.recent,after.recent,f,draft.items);diagnosticLogger.log('NF_BATCH_GROUP_MATCH','Verificação do pedido consolidado.',{attempt,matched});}
+          if(multi){let matched=savedPurchase?.matches||null;for(let attempt=1;attempt<=3&&!matched;attempt++){check();if(!api.invoicePurchaseOrderFilterApplied(document,api.invoiceRecentRules(f)))await filter(f,false);const after=await api.scanInvoicePurchaseOrders(document,f,{...nav,recentLimit:200});check();matched=api.invoiceFindNewPurchaseGroup(prior.recent,after.recent,f,draft.items);diagnosticLogger.log('NF_BATCH_GROUP_MATCH','Verificação do pedido consolidado.',{attempt,matched});}
             if(!matched)throw Error('Pedido consolidado gravado, mas número/itens não confirmados. Não repita o lançamento; confira manualmente.');
             for(const [i,n] of g.items.entries()){n.known=[matched[i]];n.groupedPurchase=true;mark(n,'pedido '+matched[i].number+' / item '+matched[i].item+' gravado');}
           }
@@ -6817,57 +7641,78 @@
             diagnosticLogger.log('NF_BATCH_ENTRY_DAY','Documento de Entrada aberto uma vez para consultar, incluir e finalizar as notas da data.',{date:day,notes:group.map(x=>x.index)});
             // Fornecedor e data iguais usam exatamente o mesmo filtro dos últimos quatro meses.
             const byEntrySupplier=new Map();for(const x of group){const code=x.fields.supplierCode;if(!byEntrySupplier.has(code))byEntrySupplier.set(code,[]);byEntrySupplier.get(code).push(x);}
-            await api.runInvoiceGroupFilters(document,group.map(x=>x.fields),{...nav,entryDocuments:true,filterName:'AUTO NF '+invoiceCompanyCode()});
-            const ensureEntryFilter=async f=>{
+            const entryFilterFields=[...byEntrySupplier.values()].map(xs=>xs[0].fields);
+            diagnosticLogger.log('NF_BATCH_ENTRY_QUERY_PLAN','Fornecedores e notas da data-base.',{date:day,suppliers:[...byEntrySupplier].map(([supplier,xs])=>({supplier,notes:xs.map(x=>x.index)}))});
+            let activeFilter=false;
+            const ensureEntryFilter=async(f,force=false)=>{
               await assertDayBrowse();
-              if(!api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(f)))throw Error('NF: filtro conjunto de entrada mudou; confira antes de continuar.');
+              if(!force&&activeFilter&&api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(f))){diagnosticLogger.log('NF_BATCH_ENTRY_FILTER_REUSED','Filtro único do lote já aplicado e conferido.',{date:day,supplier:f.supplierCode});return;}
+              activeFilter=false;await filter(f,true,entryFilterFields);await assertDayBrowse();
+              if(!entryFilterFields.every(x=>api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(x))))throw Error('NF: filtros do Documento de Entrada não confirmados.');
+              activeFilter=true;
             };
+            if(options.express===true){
+              diagnosticLogger.log('NF_EXPRESS_ENTRY_SKIP','Express: consulta prévia de documentos dispensada.',{date:day,notes:group.map(x=>x.index)});
+              for(const x of group){current=x;x.entryScan=invoiceExpressEmptyScan();x.entryFields=x.fields;x.entryPriorScan=x.entryScan;const key=x.fields.supplierCode+'|'+x.fields.number.replace(/^0+(?=\d)/,'');if(reserved.has(key))throw Error('Numeração duplicada no lote.');reserved.add(key);mark(x,'entrada autorizada Express');}
+            }else{
+            await ensureEntryFilter(entryFilterFields[0],true);
+            const combinedScan=await api.scanInvoiceEntryDocuments(document,entryFilterFields[0],nav);await assertDayBrowse();
+            if(!Array.isArray(combinedScan.allRecords)||!entryFilterFields.every(x=>api.invoiceEntryFilterApplied(document,api.invoiceRecentRules(x)))||combinedScan.allRecords.some(r=>!byEntrySupplier.has(r.supplier)))throw Error('NF: consulta conjunta de duplicidades incompleta.');
             for(const supplierNotes of byEntrySupplier.values()){
-              current=supplierNotes[0];await ensureEntryFilter(current.fields,true);
-              const snapshot=await api.scanInvoiceEntryDocuments(document,current.fields,nav);await assertDayBrowse();
-              if(!Array.isArray(snapshot.records)||snapshot.records.length!==snapshot.count||!Array.isArray(snapshot.occupiedNumbers))throw Error('NF: consulta de duplicidades incompleta.');
+              current=supplierNotes[0];
+              const records=combinedScan.allRecords.filter(r=>r.supplier===current.fields.supplierCode);
+              const snapshot={...combinedScan,records,count:records.length,occupiedNumbers:[...new Set(records.map(r=>r.number).filter(Boolean))]};
               for(const x of supplierNotes){current=x;const f=x.fields;
                 const number=String(f.number).padStart(9,'0');const scan={...snapshot,matches:snapshot.records.filter(r=>r.number===number)};
                 x.entryScan=scan;x.entryFields=f;x.entryPriorScan=scan;
-                const alternate=api.invoiceEntryHistoricalNumber(f);if(alternate&&scan.occupiedNumbers.includes(alternate))throw Error('Número alternativo '+alternate+' já existe; confira a nota '+x.index+'.');
-                if(scan.matches.length){const n=api.resolveInvoiceEntryDuplicate(f,scan);await mandatory('Possível documento duplicado',invoiceBatchLabel(x)+' já consta na consulta. Confirme somente se for outra nota. Novo número: '+n,'Incluir com '+n);check();x.entryFields={...f,duplicateOriginalNumber:f.number,number:n};x.entryPriorScan={...scan,matches:[]};}
+                const alternate=api.invoiceEntryHistoricalNumber(f),alternateOccupied=alternate&&scan.occupiedNumbers.includes(alternate);
+                if(scan.matches.length){
+                  let n=null;try{if(!alternateOccupied)n=api.resolveInvoiceEntryDuplicate(f,scan);}catch(e){diagnosticLogger.log('NF_BATCH_DUPLICATE_NUMBER_UNAVAILABLE',String(e.message||e),{index:x.index});}
+                  interactive();let decision;try{decision=await invoiceBatchDuplicatePrompt(controller,invoiceBatchLabel(x)+' já consta na consulta. Pule a nota para continuar o lote sem incluí-la novamente.'+(n?' Inclua como '+n+' somente se for outra nota.':' Não há alternativa de numeração segura.'),n);}finally{if(protection&&!controller.signal.aborted)passive();}
+                  check();await assertDayBrowse();
+                  if(decision==='skip'){x.entrySkipped=true;mark(x,'pulada — documento já existente');diagnosticLogger.log('NF_BATCH_ENTRY_SKIPPED','Nota pulada pelo usuário; nenhum documento, anexo ou pagamento será alterado para esta nota.',{index:x.index,number:f.number,supplier:f.supplierCode,matches:scan.matches});continue;}
+                  if(decision!=='include'||!n)throw Error('NF: numeração alternativa não autorizada.');
+                  x.entryFields={...f,duplicateOriginalNumber:f.number,number:n};x.entryPriorScan={...scan,matches:[]};
+                }else if(alternateOccupied)throw Error('Número alternativo '+alternate+' já existe; confira a nota '+x.index+'.');
                 else await confirm('entryMissing','Documento de Entrada não encontrado',invoiceBatchLabel(x)+' — deseja continuar?','Continuar');
                 await assertDayBrowse();
                 const key=f.supplierCode+'|'+x.entryFields.number.replace(/^0+(?=\d)/,'');if(reserved.has(key)||group.some(y=>y!==x&&y.fields.supplierCode===f.supplierCode&&String(y.fields.number).padStart(9,'0')===String(x.entryFields.number).padStart(9,'0')))throw Error('Numeração de entrada duplicada no lote.');reserved.add(key);mark(x,'entrada consultada');
               }
             }
+            }
             // Todas as consultas da data concluídas. Reutilizar o formulário
             // zerado também entre fornecedores, sem sair da rotina.
-            for(const [j,x] of group.entries()){
+            const entryGroup=group.filter(x=>!x.entrySkipped);
+            for(const [j,x] of entryGroup.entries()){
               current=x;let f=x.entryFields;check();if(j===0)await assertDayBrowse(true);else if(currentDate()!==day)throw Error('NF: data-base divergente antes da inclusão.');else if(!api.invoiceEntryBlankDraft(document))throw Error('NF: formulário vazio não confirmado para a próxima nota.');mark(x,'preenchendo entrada');await api.beginInvoiceEntryDocument(document,f,{...nav,batchPrechecked:true,reuseBlank:j>0});check();
               const excluded=x.purchaseState==='created'&&!x.groupedPurchase?(x.purchaseScan?.recent||[]).map(r=>r.number):[];const excludedItems=[...(usedOrders.get(f.supplierCode)||[])];
               const complete=()=>api.completeInvoiceEntryDraft(document,f,x.known,{...nav,excludedOrders:excluded,excludedItems,requireOrderChoice:x.requireExistingChoice===true,chooseOrder:async rows=>{interactive();try{return await chooseInvoiceEntryPurchase(controller,rows);}finally{if(protection&&!controller.signal.aborted)passive();}}});
-              let review;try{await api.fillInvoiceEntryHeader(document,f,nav);check();review=await complete();check();}catch(e){check();if(!api.invoiceEntryExistNFDialog(document))throw e;const n=api.invoiceEntryHistoricalNumber(f);if(!n||x.entryScan.occupiedNumbers.includes(n)||reserved.has(f.supplierCode+'|'+n.replace(/^0+(?=\d)/,''))||approved.some(y=>y!==x&&(y.entryFields||y.fields).supplierCode===f.supplierCode&&(y.entryFields||y.fields).number===n))throw Error('EXISTNF sem alternativa segura.');await mandatory('Número já cadastrado — EXISTNF',invoiceBatchLabel(x)+' — confirme que é outra nota e autorize o número '+n+'.','Usar '+n);check();const previous=f;reserved.add(f.supplierCode+'|'+n.replace(/^0+(?=\d)/,''));f=x.entryFields={...f,historicalOriginalNumber:f.number,number:n};x.entryPriorScan={...x.entryScan,matches:[]};await api.recoverInvoiceEntryHistoricalNumber(document,previous,f,nav);check();review=await complete();check();}
+              let review;try{await api.fillInvoiceEntryHeader(document,f,nav);check();review=await complete();check();}catch(e){check();if(!api.invoiceEntryExistNFDialog(document))throw e;if(options.express===true)throw Error('NF Express: ERP informou documento existente. Não renumerar automaticamente; confira antes de repetir.');const n=api.invoiceEntryHistoricalNumber(f);if(!n||x.entryScan.occupiedNumbers.includes(n)||reserved.has(f.supplierCode+'|'+n.replace(/^0+(?=\d)/,''))||approved.some(y=>y!==x&&(y.entryFields||y.fields).supplierCode===f.supplierCode&&(y.entryFields||y.fields).number===n))throw Error('EXISTNF sem alternativa segura.');await mandatory('Número já cadastrado — EXISTNF',invoiceBatchLabel(x)+' — confirme que é outra nota e autorize o número '+n+'.','Usar '+n);check();const previous=f;reserved.add(f.supplierCode+'|'+n.replace(/^0+(?=\d)/,''));f=x.entryFields={...f,historicalOriginalNumber:f.number,number:n};x.entryPriorScan={...x.entryScan,matches:[]};await api.recoverInvoiceEntryHistoricalNumber(document,previous,f,nav);check();review=await complete();check();}
               await confirm('entryReview','Conferir Documento de Entrada '+x.index,invoiceBatchLabel(x)+'\nPedido: '+review.order+' / '+review.orderItem+'\nNúmero: '+review.number+'\nNatureza: '+review.nature+' · TES '+review.tes+'\nEmissão: '+f.issueDate+' · Vencimento: '+review.dueDate,'Confirmar e salvar');check();
-              await api.saveInvoiceEntryDocument(document,f,review,{...nav,batchSave:true,keepBlank:j<group.length-1,priorScan:x.entryPriorScan,onSaveAttempt:()=>mark(x,'entrada: Salvar solicitado'),onSaveConfirmed:()=>{if(!usedOrders.has(f.supplierCode))usedOrders.set(f.supplierCode,new Set());usedOrders.get(f.supplierCode).add(review.order+'|'+review.orderItem);mark(x,'entrada gravada; anexo pendente');}});check();
+              await api.saveInvoiceEntryDocument(document,f,review,{...nav,batchSave:true,keepBlank:j<entryGroup.length-1,priorScan:x.entryPriorScan,onSaveAttempt:()=>mark(x,'entrada: Salvar solicitado'),onSaveConfirmed:()=>{if(!usedOrders.has(f.supplierCode))usedOrders.set(f.supplierCode,new Set());usedOrders.get(f.supplierCode).add(review.order+'|'+review.orderItem);mark(x,'entrada gravada; anexo pendente');}});check();
             }
             // Finalizar os documentos sem reabrir a rotina. Começar pelo último
             // fornecedor consultado para reaproveitar o filtro que está ativo.
             const attachmentScans=new Map();
-            const attachmentOrder=[...byEntrySupplier.values()].reverse().flat();
-            for(const x of attachmentOrder){current=x;const f=x.entryFields;await ensureEntryFilter(f);
+            const attachmentOrder=[...byEntrySupplier.values()].reverse().flat().filter(x=>!x.entrySkipped);
+            for(const x of attachmentOrder){current=x;const f=x.entryFields;if(options.express===true)diagnosticLogger.log('NF_EXPRESS_ATTACHMENT_FILTER','Filtro somente após gravação para anexar o PDF.',{number:f.number});await ensureEntryFilter(f);
               const attachment=await api.attachInvoiceEntryPdf(document,f,x.entryPriorScan,{...nav,attachmentScans,keepBrowse:true,fileName:x.file.fileName,waitManualAttachment:async(readState,clicked)=>{await unprotect();status('NF '+x.index+' — anexe '+x.file.fileName+' e clique em Continuar.');await waitInvoiceManualAttachment(controller,x.file.fileName,readState,clicked);await protect();},choosePayment:async(initial,wanted)=>{await unprotect();const chosen=await chooseInvoicePayment(controller,initial,wanted);check();await invoiceEntryDefaultsSave(f.supplierKey,{paymentType:chosen.paymentType});await protect();return chosen;},onAttachmentSaveAttempt:()=>mark(x,'entrada gravada; anexo: Salvar solicitado'),onAttachmentSaved:()=>mark(x,'entrada e anexo gravados; pagamento pendente'),onPaymentConfirmAttempt:()=>mark(x,'forma de pagamento: Confirmar solicitado'),onPaymentConfirmed:()=>mark(x,'forma de pagamento confirmada')});check();mark(x,'concluída');x.attachment=attachment;
             }
             await assertDayBrowse(true);await api.closeInvoiceEntryBatchBrowse(document,nav);check();
-            diagnosticLogger.log('NF_BATCH_ENTRY_DAY_DONE','Todos os documentos da data finalizados; rotina fechada para próxima data ou aprovação.',{date:day,notes:group.map(x=>x.index)});
+            diagnosticLogger.log('NF_BATCH_ENTRY_DAY_DONE','Documentos da data finalizados ou pulados; rotina fechada para próxima data ou aprovação.',{date:day,notes:entryGroup.map(x=>x.index),skipped:group.filter(x=>x.entrySkipped).map(x=>x.index)});
           }
           await unprotect();pending=pending.filter(x=>!approved.includes(x));approved=null;
         }
       }
-      success=true;status('Lote concluído: '+notes.filter(x=>x.state==='concluída').length+' nota(s) finalizada(s).');await diagnosticLogger.stopRun('concluida',{batch:record()});
-    }catch(e){const message=controller.signal.aborted?'Lote cancelado.':String(e.message||e);status(message+' Confira o log antes de repetir; lançamentos anteriores podem estar gravados.');if(current)diagnosticLogger.log('NF_BATCH_INTERRUPTED',message,{index:current.index,state:current.state});await diagnosticLogger.stopRun(controller.signal.aborted?'interrompida':'erro',{message,batch:record()});}
-    finally{api.clearInvoiceFilterGroups(document);reviewBackdrop?.remove();interactive();if(protection)await stopBackgroundProtection().catch(()=>{});await callInvoiceNative('finish').catch(()=>{});if(runningController===controller){runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}item.disabled=false;}
+      status('Lote concluído: '+notes.filter(x=>x.state==='concluída').length+' nota(s) finalizada(s) · '+notes.filter(x=>x.entrySkipped).length+' pulada(s).');await diagnosticLogger.stopRun('concluida',{batch:record()});success=true;
+    }catch(e){const message=controller.signal.aborted?'Lote cancelado.':String(e.message||e);status(message+' Confira o log antes de repetir; lançamentos anteriores podem estar gravados.');if(current)diagnosticLogger.log('NF_BATCH_INTERRUPTED',message,{index:current.index,state:current.state});await waitEmergencyStop(controller);await diagnosticLogger.stopRun(controller.signal.aborted?'interrompida':'erro',{message,origin:runningAbortOrigin,batch:record(),stack:controller.signal.aborted?null:String(e?.stack||'').slice(0,3000)});}
+    finally{reviewBackdrop?.remove();interactive();if(protection)await stopBackgroundProtection().catch(()=>{});await callInvoiceNative('finish').catch(()=>{});if(runningController===controller){await waitEmergencyStop(runningController);runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}item.disabled=false;if(success&&!controller.signal.aborted)hideDebugPanel();}
   }
 
   async function runInvoiceCorRoutine(item,routine,options) {
     if(runningController||!invoiceEnvironmentConfirmed()||routine.environment!==protheusEnvironment)return;
     if(!options?.path||!options.fileName)return;
-    const confirmationPolicy=invoiceConfirmationPolicy(options.confirmations);
+    const confirmationPolicy=invoiceConfirmationPolicy(options.confirmations,options.express===true);
     const confirmStep=async(key,...args)=>{
       // O painel é interativo durante as confirmações manuais; na navegação
       // fica transparente aos cliques para não bloquear a grade do ERP.
@@ -6879,8 +7724,8 @@
     if(chrome.runtime.getManifest().version!==EXTENSION_VERSION){setDebugStatus('Recarregue a extensão em edge://extensions e reabra o Protheus.');showDebugPanel();return;}
     const controller=new AbortController();runningController=controller;runningAbortOrigin='none';setCancelEnabled(true);item.disabled=true;closeMenu();showDebugPanel();
     const {backdrop,card,subtitle}=invoiceModal('Análise da nota fiscal','Preparando o leitor PDF local…');
-    const name=document.createElement('div');name.textContent=options.fileName;Object.assign(name.style,{fontSize:'11px',color:'#21834a',marginBottom:'12px',overflowWrap:'anywhere'});card.append(name);
-    const results=document.createElement('div');Object.assign(results.style,{padding:'12px',border:'1px solid #d8e1e6',borderRadius:'10px',background:'#f8fbfd',fontSize:'13px',lineHeight:'1.6'});results.textContent='Identificando texto ou imagem…';card.append(results);
+    const name=document.createElement('div');name.textContent=options.fileName;Object.assign(name.style,{fontSize:'11px',color:'var(--pos-ui-text-21834a, #21834a)',marginBottom:'12px',overflowWrap:'anywhere'});card.append(name);
+    const results=document.createElement('div');Object.assign(results.style,{padding:'12px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'10px',background:'var(--pos-ui-bg-f8fbfd, #f8fbfd)',fontSize:'13px',lineHeight:'1.6'});results.textContent='Identificando texto ou imagem…';card.append(results);
     const controls=document.createElement('div');Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',marginTop:'16px'});const close=invoiceButton('Cancelar',false);controls.append(close);card.append(controls);
     let done=false,success=false,queryStarted=false,ownProtection=false,draftStarted=false,saveAttempted=false,saveConfirmed=false,entryDraftStarted=false,entrySaveAttempted=false,entrySaveConfirmed=false,attachmentSaveAttempted=false,attachmentSaved=false,paymentConfirmAttempted=false,paymentConfirmed=false,previousDebugPointerEvents=null,previousCancelPointerEvents=null;close.addEventListener('click',()=>{if(done){backdrop.remove();return;}runningAbortOrigin='user-invoice-cancel';controller.abort();backdrop.remove();close.textContent='Cancelando…';invoiceButtonEnabled(close,false);});
     // O painel permanece visível sem interceptar os controles da grade.
@@ -6899,35 +7744,32 @@
     };
     const delay=()=>new Promise(resolve=>setTimeout(resolve,options.stepDelayMs));
     const check=()=>{if(controller.signal.aborted)throw new Error('Análise cancelada.');if(!invoiceEnvironmentConfirmed())throw new Error('Ambiente '+invoiceCompanyName()+' não confirmado.');};
-    const status=message=>{setDebugStatus(message);diagnosticLogger.log('STATUS',message);};
+    let lastInvoiceStatus='';const status=message=>{lastInvoiceStatus=message;setDebugStatus(message);diagnosticLogger.log('STATUS',message);};
     try {
-      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:routine.id,stage:'pdf-analysis-purchase-and-entry',environment:protheusEnvironment,stepDelayMs:options.stepDelayMs,skipPurchase:options.skipPurchase===true,confirmations:confirmationPolicy}});
+      await diagnosticLogger.startRun({version:EXTENSION_VERSION,visibility:document.visibilityState,focus:document.hasFocus(),extra:{routine:routine.id,stage:'pdf-analysis-purchase-and-entry',environment:protheusEnvironment,stepDelayMs:options.stepDelayMs,skipPurchase:options.skipPurchase===true,express:options.express===true,confirmations:confirmationPolicy}});
       status('NOTA FISCAL — analisando PDF localmente…');await delay();check();
       subtitle.textContent='Lendo a camada de texto; usando OCR se necessário. Na primeira execução o leitor pode precisar ser instalado.';
       const raw=await callInvoiceNative('analyze',options.path);check();await delay();check();
       if(raw.fileName!==options.fileName)throw new Error('Arquivo retornado diverge da seleção.');
       const logRead=(phase,source,result)=>diagnosticLogger.log('NF_COR_READ_DETAIL','Diagnóstico da leitura local (sem texto integral do PDF).',{phase,readerVersion:source.readerVersion||'não informado',ocrLanguage:source.ocrLanguage||null,layoutOmitted:!!source.layoutOmitted,pages:source.pages.map(p=>({index:p.index,method:p.method,characters:p.text.length,layoutSegments:Array.isArray(p.layout)?p.layout.length:0})),model:result.model,evidence:result.fields.evidence||[],suggestions:Object.fromEntries(Object.entries(result.fields.suggestions||{}).map(([k,v])=>[k,v.reason])),reviewFields:result.fields.reviewFields||{},missing:['number','issuer','issuerCnpj','recipient','recipientCnpj','environment','netCents','issueDate'].filter(k=>result.fields[k]==null),warnings:result.fields.warnings});
-      const sources=[raw];let analysis=api.classifyInvoicePdf(raw),companyMismatch=invoiceCompanyMismatch(analysis.fields);logRead('texto/inicial',raw,analysis);
-      // Identifica cadastro primeiro; somente então decide qual valor interessa.
+      const sources=[raw];let analysis;
       const correlations=await invoiceSupplierLoad(),commissionDefaults=await invoiceCommissionLoad();check();
-      let supplier=invoiceAnalysisSupplier(analysis,correlations),commission=commissionDefaults[supplier.key]===true;
-      const loadVisual=async()=>{if(sources.length>1)return sources[1];const visual=await callInvoiceNative('visual',options.path,raw.fingerprint);check();if(visual.fileName!==raw.fileName||visual.fingerprint!==raw.fingerprint||visual.pages.length!==raw.pages.length)throw Error('PDF visual divergente da leitura original.');sources.push(visual);companyMismatch=companyMismatch||invoiceCompanyMismatch(api.classifyInvoicePdf(visual).fields);if(companyMismatch)analysis.companyMismatch=companyMismatch;return visual;};
-      if(api.invoiceNeedsVisual(analysis)||(commission&&!api.invoiceGrossAmount(sources).value&&raw.pages.some(p=>p.method==='text'))){
-        subtitle.textContent='Campos incompletos: renderizando o PDF e fazendo leitura visual (OCR local)…';status('NOTA FISCAL — leitura visual complementar…');
-        try{const visual=await loadVisual(),visualAnalysis=api.classifyInvoicePdf(visual);logRead('OCR complementar',visual,visualAnalysis);companyMismatch=companyMismatch||invoiceCompanyMismatch(visualAnalysis.fields);analysis=api.mergeInvoiceVisual(analysis,visualAnalysis);}
-        catch(e){check();analysis.visualStatus='OCR complementar indisponível';analysis.fields.warnings.push('Leitura visual não concluída: '+String(e.message||e));diagnosticLogger.log('NF_COR_OCR_FAILURE','Leitura visual complementar falhou.',{phase:'OCR',error:String(e.message||e).slice(0,800)});}
-      }
-      analysis.companyMismatch=companyMismatch||invoiceCompanyMismatch(analysis.fields);
+      const loadVisual=async(preflight=false)=>{if(sources.length>1)return sources[1];const visual=await callInvoiceNative('visual',options.path,raw.fingerprint);check();if(visual.fileName!==raw.fileName||visual.fingerprint!==raw.fingerprint||visual.pages.length!==raw.pages.length)throw Error('PDF visual divergente da leitura original.');sources.push(visual);if(!preflight&&analysis)analysis.companyMismatch=analysis.companyMismatch||invoiceCompanyMismatch(api.classifyInvoicePdf(visual).fields);return visual;};
       const templatePreview=invoiceTemplatePreviewLoader(raw,options,check);
-      try{analysis=await invoiceTemplateApply(analysis,sources,correlations,commissionDefaults,templatePreview,check);check();if(analysis.learnedTemplate){const t=analysis.learnedTemplate;diagnosticLogger.log('NF_COR_TEMPLATE_MATCH','Molde visual validado por identidade, rótulos e posições.',{supplierKey:t.supplierKey,matched:t.matched,fields:t.fields,used:t.used,conflicts:t.conflicts});}}catch(e){check();diagnosticLogger.log('NF_COR_TEMPLATE_READ_ERROR','Molde indisponível; mantendo leitura normal.',{error:String(e.message||e).slice(0,500)});}
+      analysis=await invoiceAnalyzePriority(raw,sources,correlations,commissionDefaults,templatePreview,loadVisual,check,logRead,()=>{subtitle.textContent='Campos incompletos: renderizando o PDF e fazendo leitura visual (OCR local)…';status('NOTA FISCAL — leitura visual complementar…');});
+      const companyMismatch=analysis.companyMismatch;
+      let supplier,commission;
+      analysis=invoiceIssuerFromCorrelation(analysis,correlations);
       supplier=invoiceAnalysisSupplier(analysis,correlations);commission=commissionDefaults[supplier.key]===true;
       diagnosticLogger.log('NF_COR_AMOUNT_MODE','Fornecedor correlacionado antes da escolha do valor.',{supplierKey:supplier.key,commission,amount:invoiceAmountForMode(analysis,sources,commission,supplier.key)});
       check();const f=analysis.fields;
       analysis.companyMismatch=companyMismatch||analysis.companyMismatch||invoiceCompanyMismatch(f);
       if(analysis.companyMismatch&&!f.warnings.includes(analysis.companyMismatch))f.warnings.push(analysis.companyMismatch);
       status(confirmationPolicy.initialReview?'NOTA FISCAL — conferindo dados automaticamente.':'NOTA FISCAL — aguardando conferência dos dados.');diagnosticLogger.log('NF_COR_ANALYSIS','Campos analisados localmente, sem gravar.',{model:analysis.model,media:analysis.media,pages:analysis.pageCount,recipientEnvironment:f.environment,identified:{number:!!f.number,issuer:!!f.issuer,recipient:!!f.recipient,net:f.netCents!=null,date:!!f.issueDate},warningCount:f.warnings.length,suggestions:Object.fromEntries(Object.entries(f.suggestions||{}).map(([k,v])=>[k,v.reason])),reviewFields:f.reviewFields||{},evidence:f.evidence||[],visualStatus:analysis.visualStatus||'Não necessária',warnings:f.warnings});
-      const reviewedFields=confirmationPolicy.initialReview?await invoiceAutomaticReview(analysis,sources,options,check):await showInvoiceReview({card,results,controls,close,subtitle,analysis,sources,options,controller,check,loadVisual,templatePreview});
+      const manualReview=()=>showInvoiceReview({card,results,controls,close,subtitle,analysis,sources,options,controller,check,loadVisual,templatePreview});
+      const reviewedFields=options.express===true?await invoiceExpressReview(analysis,sources,options,check,manualReview):confirmationPolicy.initialReview?await invoiceAutomaticReview(analysis,sources,options,check):await manualReview();
       check();const confirmedFields=invoiceOperationalDates(reviewedFields);
+      diagnosticLogger.log('NF_NOTE_DATES','Datas da nota e decisão operacional.',{number:confirmedFields.number,supplier:confirmedFields.supplierCode,printedIssueDate:analysis.fields.printedIssueDate||null,competenceDate:analysis.fields.competenceDate||null,competenceConflict:!!analysis.fields.competenceConflict,reviewDate:reviewedFields.issueDate,erpIssueDate:confirmedFields.issueDate,dueDate:confirmedFields.dueDate,adjusted:confirmedFields.issueDateAdjusted,commission:confirmedFields.commission,netCents:confirmedFields.netCents});
       if(confirmedFields.issueDateAdjusted)diagnosticLogger.log('NF_COR_ISSUE_DATE_ADJUSTED','Emissão operacional antecipada para o vencimento na mesma competência. Emissão original e número do documento preservados para conferência.',{originalIssueDate:confirmedFields.originalIssueDate,issueDate:confirmedFields.issueDate,dueDate:confirmedFields.dueDate,number:confirmedFields.number});
       if(confirmationPolicy.initialReview){backdrop.remove();status('NOTA FISCAL — dados validados automaticamente.');}
       check();if(analysis.companyMismatch||invoiceCompanyMismatch(confirmedFields)||confirmedFields.environment!==invoiceCompanyCode()||confirmedFields.recipientCnpj!==invoiceCompanyId()||!invoiceSupplierByKey.has(confirmedFields.supplierKey))throw new Error('Empresa ou fornecedor divergente.');
@@ -6944,10 +7786,13 @@
       const date=await api.ensureSantanderProtheusBaseDate(document,confirmedFields.issueDate,nav);check();
       diagnosticLogger.log('NF_COR_BASE_DATE','Data-base conferida.',date);
       await api.runInvoicePurchaseOrderNavigation(document,nav);check();
+      if(options.express===true){scan=invoiceExpressEmptyScan();diagnosticLogger.log('NF_EXPRESS_PURCHASE_SKIP','Express: consulta prévia de pedidos dispensada.',{supplier:confirmedFields.supplierCode});}
+      else{
       purchaseResult=await api.runIssCorretoraDynamicFilter(document,{...nav,purchaseOrders:true,rules:api.invoiceRecentRules(confirmedFields),filterName:'AUTO NF '+invoiceCompanyCode()+' '+confirmedFields.supplierCode+' '+Date.now()});check();
-      scan=await api.scanInvoicePurchaseOrders(document,confirmedFields,nav);check();
-      orderMatches=scan.matches;let createOrder=false;
-      if(orderMatches.length){
+      scan=await api.scanInvoicePurchaseOrders(document,confirmedFields,nav);check();}
+      orderMatches=scan.matches;let createOrder=options.express===true;
+      if(options.express===true){status('NOTA FISCAL — Express: inclusão direta do pedido.');}
+      else if(orderMatches.length){
         status(confirmationPolicy.purchaseDuplicate?'NOTA FISCAL — duplicidade de pedido autorizada automaticamente.':'NOTA FISCAL — possível pedido existente; aguardando decisão.');
         const matchesText=orderMatches.map(x=>x.number+' / '+x.item).join(', ');
         const value=(confirmedFields.netCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -6963,13 +7808,13 @@
         status(confirmationPolicy.purchaseReview?'NOTA FISCAL — validando o pedido preenchido automaticamente.':'NOTA FISCAL — aguardando conferência do pedido preenchido.');
         const reviewedValues=await confirmStep('purchaseReview','Conferir pedido de compra','Confira o pedido na tela. Se faltar armazém, preencha manualmente. Cancelar encerra a automação sem salvar o pedido.','Confirmar e salvar',()=>api.invoiceDraftVerify(document,confirmedFields,draft.product));check();
         status('NOTA FISCAL — salvando pedido autorizado…');
-        orderMatches=await api.saveInvoicePurchaseOrder(document,confirmedFields,draft.product,{...nav,priorScan:scan,reviewedValues,onSaveAttempt:()=>{saveAttempted=true;}});saveConfirmed=true;check();
+        const savedPurchase=await api.saveInvoicePurchaseOrder(document,confirmedFields,draft.product,{...nav,express:options.express===true,priorScan:scan,reviewedValues,onSaveAttempt:()=>{saveAttempted=true;},onSaveConfirmed:()=>{saveConfirmed=true;}});orderMatches=options.express===true?(savedPurchase.matches||[]):savedPurchase;saveConfirmed=true;check();
       }
       await api.closeInvoicePurchaseOrderBrowse(document,nav);check();
       interactiveDebug();
       await stopBackgroundProtection();ownProtection=false;
       status(confirmationPolicy.purchaseApproval?'NOTA FISCAL — confirmação de aprovação dispensada.':'NOTA FISCAL — pedido de compra concluído. Aguardando aprovação.');
-      const approved=await confirmStep('purchaseApproval','Pedido de compra aprovado?','Pedido(s): '+orderMatches.map(x=>x.number).join(', ')+'. Confirme somente após a aprovação no Protheus.','Sim',null,'Aguardar');check();
+      const approved=await confirmStep('purchaseApproval','Pedido de compra aprovado?',(orderMatches.length?'Pedido(s): '+orderMatches.map(x=>x.number).join(', '):'Pedido lançado para '+confirmedFields.issuer+' — '+(confirmedFields.netCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}))+'. Confirme somente após a aprovação no Protheus.','Sim',null,'Aguardar');check();
       const homeReady=()=>invoiceEnvironmentConfirmed()&&api.invoiceHomeReady(document);
       if(confirmationPolicy.purchaseApproval&&!homeReady())throw Error('NF: tela inicial não confirmada após pedido; modo automático interrompido.');
       if(!approved||!homeReady()){
@@ -6986,8 +7831,10 @@
       const entryDate=await api.ensureSantanderProtheusBaseDate(document,confirmedFields.issueDate,nav);check();
       diagnosticLogger.log('NF_COR_ENTRY_BASE_DATE','Data-base conferida antes da entrada.',entryDate);
       await api.openInvoiceEntryDocument(document,nav);check();
-      await api.runIssCorretoraDynamicFilter(document,{...nav,entryDocuments:true,rules:api.invoiceRecentRules(confirmedFields),filterName:'AUTO NF ENTRADA '+confirmedFields.supplierCode+' '+Date.now()});check();
-      const entryScan=await api.scanInvoiceEntryDocuments(document,confirmedFields,nav);check();
+      let entryScan;
+      if(options.express===true){entryScan=invoiceExpressEmptyScan();diagnosticLogger.log('NF_EXPRESS_ENTRY_SKIP','Express: consulta prévia de documentos dispensada.',{supplier:confirmedFields.supplierCode,number:confirmedFields.number});}
+      else{await api.runIssCorretoraDynamicFilter(document,{...nav,entryDocuments:true,rules:api.invoiceRecentRules(confirmedFields),filterName:'AUTO NF ENTRADA '+confirmedFields.supplierCode+' '+Date.now()});check();
+      entryScan=await api.scanInvoiceEntryDocuments(document,confirmedFields,nav);check();}
       let entryFields=confirmedFields,entryPriorScan=entryScan;
       const historicalCandidate=api.invoiceEntryHistoricalNumber(confirmedFields);
       if(historicalCandidate&&entryScan.occupiedNumbers.includes(historicalCandidate))throw Error('NF: número alternativo '+historicalCandidate+' já consta no histórico recente. Confira se a nota já foi lançada.');
@@ -7001,19 +7848,20 @@
         entryPriorScan={...entryScan,matches:[]};
         diagnosticLogger.log('NF_COR_ENTRY_DUPLICATE_RENUMBER','Novo número autorizado, livre na consulta do fornecedor.',{originalNumber:confirmedFields.number,newNumber:nextNumber,species:confirmedFields.species,occupiedCount:entryScan.occupiedNumbers.length,automatic:confirmationPolicy.entryDuplicate});
       }
-      if(!entryScan.matches.length){
+      if(options.express!==true&&!entryScan.matches.length){
         status(confirmationPolicy.entryMissing?'NOTA FISCAL — inclusão do documento autorizada automaticamente.':'NOTA FISCAL — nenhum documento encontrado; aguardando autorização.');
         await confirmStep('entryMissing','Documento de Entrada não encontrado','Nenhum documento com o número '+confirmedFields.number+' foi localizado nos '+entryScan.count+' registros recentes do fornecedor '+confirmedFields.supplierCode+' (desde '+api.invoiceRecentRules(confirmedFields)[1].value+'). Deseja continuar com a inclusão?','Continuar');check();
       }
-      await api.beginInvoiceEntryDocument(document,entryFields,nav);entryDraftStarted=true;check();
+      await api.beginInvoiceEntryDocument(document,entryFields,{...nav,batchPrechecked:options.express===true});entryDraftStarted=true;check();
       status('NOTA FISCAL — preenchendo número, série, fornecedor e espécie do documento…');
-      const completeEntry=()=>api.completeInvoiceEntryDraft(document,entryFields,orderMatches,{...nav,chooseOrder:rows=>{check();if(!confirmationPolicy.chooseOrder)return chooseInvoiceEntryPurchase(controller,rows);if(!rows.length)throw Error('NF: nenhum pedido compatível.');const selected=rows[0];diagnosticLogger.log('NF_COR_CONFIRMATION_SKIPPED','Escolha automática do primeiro pedido compatível.',{key:'chooseOrder',selected,candidates:rows.length});return selected.number+'|'+selected.item;}});
+      const completeEntry=()=>api.completeInvoiceEntryDraft(document,entryFields,orderMatches,{...nav,chooseOrder:rows=>{check();if(options.express===true||!confirmationPolicy.chooseOrder)return chooseInvoiceEntryPurchase(controller,rows);if(!rows.length)throw Error('NF: nenhum pedido compatível.');const selected=rows[0];diagnosticLogger.log('NF_COR_CONFIRMATION_SKIPPED','Escolha automática do primeiro pedido compatível.',{key:'chooseOrder',selected,candidates:rows.length});return selected.number+'|'+selected.item;}});
       let entryReview;
       try{
         await api.fillInvoiceEntryHeader(document,entryFields,nav);check();entryReview=await completeEntry();check();
       }catch(error){
         check();
         if(!api.invoiceEntryExistNFDialog(document))throw error;
+        if(options.express===true)throw Error('NF Express: ERP informou documento existente. Não renumerar automaticamente; confira antes de repetir.');
         const alternative=api.invoiceEntryHistoricalNumber(entryFields);
         if(!alternative||entryScan.occupiedNumbers.includes(alternative))throw Error('NF: EXISTNF sem número alternativo seguro. Confira manualmente.');
         status('NOTA FISCAL — EXISTNF: conferindo possível numeração histórica.');
@@ -7034,13 +7882,14 @@
       await startBackgroundProtection();ownProtection=true;check();
       const entrySaved=await api.saveInvoiceEntryDocument(document,entryFields,entryReview,{...nav,priorScan:entryPriorScan,onSaveAttempt:()=>{entrySaveAttempted=true;},onSaveConfirmed:()=>{entrySaveConfirmed=true;}});check();
       status('NOTA FISCAL — Documento de Entrada salvo; iniciando anexo do PDF.');
+      if(options.express===true){diagnosticLogger.log('NF_EXPRESS_ATTACHMENT_FILTER','Filtro somente após gravação, para localizar o documento e anexar o PDF.',{number:entryFields.number});await api.runIssCorretoraDynamicFilter(document,{...nav,entryDocuments:true,rules:api.invoiceRecentRules(entryFields),filterName:'AUTO NF ANEXO '+entryFields.supplierCode+' '+Date.now()});check();}
       const attachment=await api.attachInvoiceEntryPdf(document,entryFields,entryPriorScan,{...nav,fileName:options.fileName,waitManualAttachment:async(readState,clicked)=>{check();interactiveDebug();await stopBackgroundProtection();ownProtection=false;check();status('NOTA FISCAL — documento salvo. Selecione o PDF manualmente e clique em Continuar.');await waitInvoiceManualAttachment(controller,options.fileName,readState,clicked);check();passiveDebug();await startBackgroundProtection();ownProtection=true;check();},choosePayment:async(initial,wanted)=>{check();interactiveDebug();await stopBackgroundProtection();ownProtection=false;check();status('NOTA FISCAL — documento e anexo salvos. Aguardando dados de pagamento.');const chosen=await chooseInvoicePayment(controller,initial,wanted);check();await invoiceEntryDefaultsSave(entryFields.supplierKey,{paymentType:chosen.paymentType});check();passiveDebug();await startBackgroundProtection();ownProtection=true;check();return chosen;},onAttachmentSaveAttempt:()=>{attachmentSaveAttempted=true;},onAttachmentSaved:()=>{attachmentSaved=true;},onPaymentConfirmAttempt:()=>{paymentConfirmAttempted=true;},onPaymentConfirmed:()=>{paymentConfirmed=true;}});check();
       status('NOTA FISCAL — Documento de Entrada salvo, PDF anexado, Forma Pagto '+attachment.payment.paymentType+' confirmada e rotina encerrada.');
       await diagnosticLogger.stopRun('concluida',{model:analysis.model,media:analysis.media,reviewConfirmed:!confirmationPolicy.initialReview,confirmations:confirmationPolicy,supplierCode:confirmedFields.supplierCode,visibleRows:purchaseResult?.renderedRows,recentCount:scan?.recent.length,orderMatches,saveAttempted,saveConfirmed,skipPurchase:options.skipPurchase===true||confirmedFields.commission===true,commission:confirmedFields.commission===true,entryOpened:true,entryDraftOpened:true,entryHeaderFilled:true,entryReview,entrySaved,entrySaveAttempted,entrySaveConfirmed,attachment,attachmentSaveAttempted,attachmentSaved,paymentConfirmAttempted,paymentConfirmed,species:confirmedFields.species,entryRecords:entryScan.count,entryMatches:entryScan.matches.length,originalNumber:confirmedFields.number,entryNumber:entryFields.number});success=true;
     }catch(e){
-      const message=controller.signal.aborted?'Rotina cancelada.':String(e.message||e);const state=entrySaveConfirmed?(attachmentSaved?(paymentConfirmed?'Documento, anexo e Forma Pagto processados; confira o encerramento.':paymentConfirmAttempted?'Documento e anexo salvos; confirmação da Forma Pagto não verificada. Não relance a nota.':'Documento e anexo salvos; Forma Pagto pendente. Não relance a nota.'):attachmentSaveAttempted?'Documento salvo; salvamento do anexo não confirmado. Não relance a nota.':'Documento salvo; anexo não concluído. Não relance a nota; confira Conhecimento.'):entrySaveAttempted?'Salvar solicitado; resultado não confirmado. Confira no Protheus antes de repetir.':entryDraftStarted?'Documento de Entrada não gravado; confira o formulário aberto.':saveConfirmed?'Pedido localizado após Salvar.':saveAttempted?'Salvar foi solicitado; resultado não confirmado. Confira no Protheus antes de repetir.':draftStarted?'Pedido não salvo pela automação; confira o formulário aberto.':queryStarted?'Consulta interrompida; confira a data-base e o filtro no Protheus.':'Nenhuma alteração no Protheus.';subtitle.textContent=message;results.textContent=state;status(message+' '+state);if(ownProtection){await stopBackgroundProtection().catch(()=>{});ownProtection=false;}
-      await diagnosticLogger.stopRun(controller.signal.aborted?'interrompida':'erro',{message,draftStarted,saveAttempted,saveConfirmed,entryDraftStarted,entrySaveAttempted,entrySaveConfirmed,attachmentSaveAttempted,attachmentSaved,paymentConfirmAttempted,paymentConfirmed});
-    }finally{interactiveDebug();if(ownProtection)await stopBackgroundProtection().catch(()=>{});await callInvoiceNative('finish').catch(()=>{});done=true;if(controller.signal.aborted)backdrop.remove();close.textContent='Fechar';invoiceButtonEnabled(close,true);if(runningController===controller){runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}item.disabled=false;if(success)hideDebugPanel();}
+      const message=controller.signal.aborted?'Rotina cancelada.':String(e.message||e);diagnosticLogger.log('NF_RUN_EXCEPTION','Exceção da rotina de nota fiscal.',{message,lastStatus:lastInvoiceStatus,stack:controller.signal.aborted?null:String(e?.stack||''),state:runtimeState()});const state=entrySaveConfirmed?(attachmentSaved?(paymentConfirmed?'Documento, anexo e Forma Pagto processados; confira o encerramento.':paymentConfirmAttempted?'Documento e anexo salvos; confirmação da Forma Pagto não verificada. Não relance a nota.':'Documento e anexo salvos; Forma Pagto pendente. Não relance a nota.'):attachmentSaveAttempted?'Documento salvo; salvamento do anexo não confirmado. Não relance a nota.':'Documento salvo; anexo não concluído. Não relance a nota; confira Conhecimento.'):entrySaveAttempted?'Salvar solicitado; resultado não confirmado. Confira no Protheus antes de repetir.':entryDraftStarted?'Documento de Entrada não gravado; confira o formulário aberto.':saveConfirmed?'Pedido localizado após Salvar.':saveAttempted?'Salvar foi solicitado; resultado não confirmado. Confira no Protheus antes de repetir.':draftStarted?'Pedido não salvo pela automação; confira o formulário aberto.':queryStarted?'Fluxo interrompido antes de gravar a entrada; consulte o motivo específico acima e o log.':'Nenhuma alteração no Protheus.';subtitle.textContent=message;results.textContent=state;status(message+' '+state);if(ownProtection){await stopBackgroundProtection().catch(()=>{});ownProtection=false;}
+      await waitEmergencyStop(controller);await diagnosticLogger.stopRun(controller.signal.aborted?'interrompida':'erro',{message,origin:runningAbortOrigin,draftStarted,saveAttempted,saveConfirmed,entryDraftStarted,entrySaveAttempted,entrySaveConfirmed,attachmentSaveAttempted,attachmentSaved,paymentConfirmAttempted,paymentConfirmed});
+    }finally{interactiveDebug();if(ownProtection)await stopBackgroundProtection().catch(()=>{});await callInvoiceNative('finish').catch(()=>{});done=true;if(controller.signal.aborted)backdrop.remove();close.textContent='Fechar';invoiceButtonEnabled(close,true);if(runningController===controller){await waitEmergencyStop(runningController);runningController=null;runningAbortOrigin='none';setCancelEnabled(false);}item.disabled=false;if(success)hideDebugPanel();}
   }
 
   async function runMonthlyBankStatementRoutine(item,routine) {
@@ -7059,7 +7908,7 @@
     const reference=new Date();
     const expected=api.getMonthlyStatementPreviousPeriod(reference,env);
     runningAbortOrigin='none';runningController=new AbortController();setCancelEnabled(true);
-    item.disabled=true;item.style.cursor='default';item.style.background='#eef6fb';
+    item.disabled=true;item.style.cursor='default';item.style.background='var(--pos-ui-bg-eef6fb, #eef6fb)';
     showDebugPanel();
     let ownProtection=false,completed=false;
     await diagnosticLogger.startRun({
@@ -7127,7 +7976,7 @@
       }
     }finally{
       if(ownProtection)try{await stopBackgroundProtection();}catch(_){}
-      runningController=null;runningAbortOrigin='none';setCancelEnabled(false);
+      await waitEmergencyStop(runningController);runningController=null;runningAbortOrigin='none';setCancelEnabled(false);
       item.textContent=original;item.disabled=false;item.style.cursor='pointer';
       item.style.background='transparent';
       closeMenu();
@@ -7142,7 +7991,7 @@
     let keepDebugOpenForRecorder = false;
     item.disabled = true;
     item.style.cursor = 'default';
-    item.style.background = '#eef6fb';
+    item.style.background = 'var(--pos-ui-bg-eef6fb, #eef6fb)';
     showDebugPanel();
     runningAbortOrigin = 'none';
     runningController = new AbortController();
@@ -7446,7 +8295,7 @@
     } catch (error) {
       if (error && error.name === 'AbortError') {
         item.textContent = original;
-        item.style.color = '#1a1a1a';
+        item.style.color = 'var(--pos-ui-text-1a1a1a, #1a1a1a)';
         item.disabled = false;
         item.style.cursor = 'pointer';
         item.style.background = 'transparent';
@@ -7463,7 +8312,7 @@
       } else {
         const message = String(error && error.message || 'Falha na rotina ISS Corretora');
         item.textContent = message;
-        item.style.color = '#a12622';
+        item.style.color = 'var(--pos-ui-text-a12622, #a12622)';
         setDebugStatus('ERRO: ' + message);
         diagnosticLogger.log('ERROR', 'Falha na rotina ISS Corretora.', {
           message,
@@ -7472,14 +8321,14 @@
         await diagnosticLogger.stopRun('erro', { message });
         window.setTimeout(() => {
           item.textContent = original;
-          item.style.color = '#1a1a1a';
+          item.style.color = 'var(--pos-ui-text-1a1a1a, #1a1a1a)';
           item.disabled = false;
           item.style.cursor = 'pointer';
           item.style.background = 'transparent';
         }, 4500);
       }
     } finally {
-      runningController = null;
+      await waitEmergencyStop(runningController);runningController=null;
       runningAbortOrigin = 'none';
       setCancelEnabled(false);
       if (!keepDebugOpenForRecorder) hideDebugPanel();
@@ -7493,8 +8342,8 @@
   menuRecorderButton.title = 'Grava um fluxo manual do Protheus para ajudar a criar automações futuras.';
   menuRecorderButton.classList.add('pos-ui-routine');
   Object.assign(menuRecorderButton.style, {
-    display: 'block', width: '100%', padding: '10px 11px', marginBottom: '5px', border: '1px solid #c7dce8',
-    borderRadius: '7px', background: '#f3f9fc', color: '#00659a', textAlign: 'left',
+    display: 'block', width: '100%', padding: '10px 11px', marginBottom: '5px', border: '1px solid var(--pos-ui-border-c7dce8, #c7dce8)',
+    borderRadius: '7px', background: 'var(--pos-ui-bg-f3f9fc, #f3f9fc)', color: 'var(--pos-ui-text-00659a, #00659a)', textAlign: 'left',
     fontFamily: 'Arial, sans-serif', fontSize: '13px', fontWeight: '700', cursor: 'pointer'
   });
   menuRecorderButton.addEventListener('click', (event) => {
@@ -7519,7 +8368,7 @@
       border: '0',
       borderRadius: '7px',
       background: 'transparent',
-      color: '#1a1a1a',
+      color: 'var(--pos-ui-text-1a1a1a, #1a1a1a)',
       textAlign: 'left',
       fontFamily: 'Arial, sans-serif',
       fontSize: '13px',
@@ -7534,16 +8383,8 @@
         if(options){if(options.files?.length>1)await runInvoiceBatchRoutine(item,routine,options);else await runInvoiceCorRoutine(item,routine,options);}
         return;
       }
-      if (routine.id === 'soomar-despesas') {
-        const runOptions = await showSoomarRunOptions('Soomar – Despesas');
-        if (!runOptions) return;
-        await runSoomarRoutine(item, routine, runOptions);
-        return;
-      }
-      if (routine.id === 'reembolso-plano-jorge') {
-        const runOptions = await showSoomarRunOptions('Reembolso Plano Jorge');
-        if (!runOptions) return;
-        await runJorgeReimbursementRoutine(item, routine, runOptions);
+      if (routine.id === 'reembolso-manual') {
+        await showManualReimbursementRoutine(item,routine);
         return;
       }
       if (routine.id === 'extrato-bancario-mensal') {
@@ -7590,7 +8431,7 @@
       setCancelEnabled(true);
       item.disabled = true;
       item.style.cursor = 'default';
-      item.style.background = '#eef6fb';
+      item.style.background = 'var(--pos-ui-bg-eef6fb, #eef6fb)';
       const original = routine.label;
 
       try {
@@ -7648,7 +8489,7 @@
       } catch (error) {
         if (error && error.name === 'AbortError') {
           item.textContent = original;
-          item.style.color = '#1a1a1a';
+          item.style.color = 'var(--pos-ui-text-1a1a1a, #1a1a1a)';
           item.disabled = false;
           item.style.cursor = 'pointer';
           item.style.background = 'transparent';
@@ -7673,10 +8514,10 @@
           });
           await stopBackgroundProtection();
           await diagnosticLogger.stopRun('erro', { message: String(error && error.message || 'Falha na rotina') });
-          item.style.color = '#a12622';
+          item.style.color = 'var(--pos-ui-text-a12622, #a12622)';
           window.setTimeout(() => {
             item.textContent = original;
-            item.style.color = '#1a1a1a';
+            item.style.color = 'var(--pos-ui-text-1a1a1a, #1a1a1a)';
             item.disabled = false;
             item.style.cursor = 'pointer';
             item.style.background = 'transparent';
@@ -7686,7 +8527,7 @@
         if (backgroundProtectionActive) {
           try { await stopBackgroundProtection(); } catch (_) {}
         }
-        runningController = null;
+        await waitEmergencyStop(runningController);runningController=null;
         runningAbortOrigin = 'none';
         setCancelEnabled(false);
         hideDebugPanel();
@@ -7714,9 +8555,9 @@
     width: LAUNCHER_SIZE_PX + 'px',
     height: LAUNCHER_SIZE_PX + 'px',
     padding: '9px',
-    border: '1px solid #b9c3ca',
+    border: '1px solid var(--pos-ui-border-b9c3ca, #b9c3ca)',
     borderRadius: '7px',
-    background: '#ffffff',
+    background: 'var(--pos-ui-bg-ffffff, #ffffff)',
     cursor: 'pointer',
     boxShadow: '0 4px 14px rgba(0,0,0,.20)'
   });
@@ -7729,7 +8570,7 @@
       height: '4px',
       margin: i === 1 ? '5px 0' : '0',
       borderRadius: '2px',
-      background: '#263238',
+      background: 'var(--pos-ui-bg-263238-icon, #263238)',
       pointerEvents: 'none'
     });
     launcher.appendChild(line);
@@ -7757,6 +8598,7 @@
   }
 
   function openMenu() {
+    refreshProtheusUiTheme();
     panel.classList.add('pos-ui-panel-open');
     launcher.setAttribute('aria-expanded', 'true');
     syncLauncherExpandedState();
@@ -7782,8 +8624,8 @@
   document.addEventListener('pointermove', onLauncherPointerMove, { passive: true });
   document.documentElement.addEventListener('mouseleave', onLauncherPointerLeaveViewport);
 
-  document.body.appendChild(panel);
-  document.body.appendChild(launcher);
+  (panel.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(panel));
+  (launcher.setAttribute("data-pos-ui-theme-root", ""), document.body.appendChild(launcher));
 
   window.__PosProtheusUiCleanup = (origin) => {
     try { if (generalRecorderActive) chrome.runtime.sendMessage({ type: 'pos-protheus-recorder-stop', keepProtection: backgroundProtectionActive === true }); } catch (_) {}
@@ -7834,6 +8676,7 @@
     try { panel.remove(); } catch (_) {}
     try { launcher.remove(); } catch (_) {}
     try { debugPanel.remove(); } catch (_) {}
+    try { if (uiThemeProbeTimer !== null) window.clearInterval(uiThemeProbeTimer); themeRoot.removeAttribute('data-pos-protheus-theme'); } catch (_) {}
     try { motionStyle.remove(); } catch (_) {}
     runtimeHandle.initialized = false;
     if (window.__PosProtheusContentRuntime === runtimeHandle) window.__PosProtheusContentRuntime = null;

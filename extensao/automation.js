@@ -113,6 +113,7 @@
     if (native && native !== el) {
       try { data.nativeTag = String(native.tagName || '').toLowerCase(); } catch (_) {}
     }
+    try{const d=typeof window!=='undefined'?window.PosProtheusDiagnostic:null;if(d?.describeElement){data.html=d.describeElement(el);if(native&&native!==el)data.nativeHtml=d.describeElement(native);}}catch(_){}
     return data;
   }
 
@@ -179,15 +180,15 @@
   function getRoutineDefinitions(environment) {
     const all = [
       { id: 'emissao-comissoes', label: 'Emissão de comissões', environment: 'administradora' },
-      { id: 'soomar-despesas', label: 'Soomar – Despesas', environment: 'corretora' },
-      { id: 'reembolso-plano-jorge', label: 'Reembolso Plano Jorge', environment: 'corretora' },
-      { id: 'nota-fiscal-cor', label: 'Lançamento de Notas – Corretora', environment: 'corretora' },
-      { id: 'nota-fiscal-adm', label: 'Lançamento de Notas – Administradora', environment: 'administradora' },
-      { id: 'iss-corretora', label: 'ISS Corretora', environment: 'corretora' },
-      { id: 'santander-cor', label: 'Conciliação Santander – Corretora', environment: 'corretora' },
-      { id: 'santander-adm', label: 'Conciliação Santander – Administradora', environment: 'administradora' },
-      { id: 'extrato-bancario-mensal', label: 'Extrato Bancário Mensal – Imprimir mês anterior', environment: 'corretora' },
-      { id: 'extrato-bancario-mensal', label: 'Extrato Bancário Mensal – Imprimir mês anterior', environment: 'administradora' }
+      { id: 'reembolso-manual', label: 'Reembolso', environment: 'corretora' },
+      { id: 'reembolso-manual', label: 'Reembolso', environment: 'administradora' },
+      { id: 'nota-fiscal-cor', label: 'Lançamento de Notas', environment: 'corretora' },
+      { id: 'nota-fiscal-adm', label: 'Lançamento de Notas', environment: 'administradora' },
+      { id: 'iss-corretora', label: 'ISS', environment: 'corretora' },
+      { id: 'santander-cor', label: 'Conciliação Santander', environment: 'corretora' },
+      { id: 'santander-adm', label: 'Conciliação Santander', environment: 'administradora' },
+      { id: 'extrato-bancario-mensal', label: 'Extratos Bancários Fechamento', environment: 'corretora' },
+      { id: 'extrato-bancario-mensal', label: 'Extratos Bancários Fechamento', environment: 'administradora' }
     ];
     if (environment == null || environment === '') return all;
     return all.filter((routine) => routine.environment === environment);
@@ -225,7 +226,7 @@
     delete fields.reviewFields.issueDate;
     if(fields.competenceConflict){
       fields.warnings.push('Competência inválida ou divergente. Confira a data de emissão no ERP manualmente.');
-    }else{
+    }else if(fields.printedIssueDate&&fields.competenceDate!==fields.printedIssueDate){
       fields.reviewFields.issueDate='Competência da nota'+(fields.printedIssueDate?' · Emissão no PDF: '+fields.printedIssueDate:'');
     }
     return fields;
@@ -239,6 +240,7 @@
     const digits = s => String(s||'').replace(/\D/g,'');
     const cnpjRe = /(?<!\d)(?:\d{2}\s*\.?\s*\d{3}\s*\.?\s*\d{3}\s*\/?\s*\d{4}\s*-?\s*\d{2})(?!\d)/g;
     const names = s => fold(s).replace(/[^a-z0-9]+/g,' ').trim();
+    const companyName = s => names(s).replace(/ (?:ltda|limitada)$/,'');
     const buckets = {number:new Set(),date:new Set(),net:new Set(),issuer:new Set(),issuerCnpj:new Set(),recipient:new Set(),recipientCnpj:new Set()};
     const warnings = new Set();
     const payableCandidates=new Set(), dateCandidates=new Set(), spGross=new Set(), spCharged=new Set();
@@ -467,10 +469,10 @@
     // Never classify ADM/COR from a name in a filename, description or unrelated party.
     const company=companies[out.recipientCnpj];
     if(company){
-      if(out.recipient&&names(out.recipient)!==names(company.name))warnings.add('Nome do tomador diverge do CNPJ cadastrado.');
+      if(out.recipient&&companyName(out.recipient)!==companyName(company.name))warnings.add('Nome do tomador diverge do CNPJ cadastrado.');
       else if(new Set([...buckets.recipient].map(names)).size<=1){out.environment=company.environment;if(!out.recipient){out.recipient=company.name;reviewFields.recipient='Nome obtido pelo CNPJ cadastrado; confira';}}
     } else if(out.recipient){
-      const byName=Object.values(companies).find(c=>names(c.name)===names(out.recipient));
+      const byName=Object.values(companies).find(c=>companyName(c.name)===companyName(out.recipient));
       if(byName)warnings.add('Nome da Positiva encontrado, mas CNPJ do tomador não confirmado.');
     }
     if(!out.environment)warnings.add('Empresa destinatária não confirmada pelo CNPJ do tomador.');
@@ -536,7 +538,7 @@
     if(ids.size===1)propose('number',[...ids][0],'Número interpretado pelo título do documento; confira');
     for(const [k,set] of Object.entries(parties)){const unique=k.endsWith('Cnpj')?[...set]:[...new Map([...set].map(v=>[nameKey(v),v])).values()];if(unique.length===1)propose(k,unique[0],'Dado interpretado no bloco da parte; confira');}
     const recipient=fields.recipient??suggestions.recipient?.value,cnpj=fields.recipientCnpj??suggestions.recipientCnpj?.value;
-    const byName=companies.find(c=>recipient&&nameKey(recipient)===nameKey(c.name)),byId=companies.find(c=>c.id===cnpj);
+    const byName=companies.find(c=>recipient&&nameKey(recipient.replace(/\s+(?:ltda\.?|limitada)\s*$/i,''))===nameKey(c.name.replace(/\s+(?:ltda\.?|limitada)\s*$/i,''))),byId=companies.find(c=>c.id===cnpj);
     if(byName&&!cnpj)propose('recipientCnpj',byName.id,'CNPJ sugerido pelo nome cadastrado; confira');
     if(byId&&!recipient)propose('recipient',byId.name,'Nome sugerido pelo CNPJ cadastrado; confira');
     if((byId||byName)&&(!recipient||byName)&&(!cnpj||byId)&&(!byId||!byName||byId===byName))propose('environment',(byId||byName).environment,'Empresa sugerida pelos dados do tomador; confira');
@@ -581,63 +583,91 @@
     return {model,media:hasText&&hasOcr?'Misto — texto e imagem/OCR':hasOcr?'Imagem / OCR':'Texto',pageCount:source.pages.length,fields:invoiceSuggestions(source,extractInvoiceFields(source,model))};
   }
 
-  // Comissão: nunca utilizar líquido, retenções, base de cálculo ou total a pagar como bruto.
+  // Comissão: maior valor monetário do documento, independente do rótulo.
+  // OCR é complemento: uma lista da leitura inicial nunca é substituída pelo OCR.
   function invoiceGrossAmount(sources) {
-    const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
-    const token='(?:r\\s*\\$\\s*)?(?:\\d{1,3}(?:[.,]\\d{3})+|\\d+)[.,]\\d{2}';
-    const labels=[
-      '(?:valor bruto(?: (?:d[aoe] )?(?:nota(?: fiscal)?|nfs[- ]?e|nf[- ]?e|recibo|servicos?|comiss(?:ao|oes)))?|total bruto|comiss(?:ao|oes) brut[ao]s?)',
-      '(?:valor (?:total )?d[oe]s? servicos?|valor (?:total )?da comissao|total d[ae]s? comiss(?:ao|oes)|valor (?:total )?d[aoe] (?:nota(?: fiscal)?|nfs[- ]?e|nf[- ]?e|recibo))',
-      '(?:valor total|total geral|total)'];
-    const patterns=labels.map(l=>new RegExp('^'+l+'(?:\\s*\\(r\\$\\))?\\s*[:= -]*('+token+')?\\s*$','i'));
-    const parse=v=>{const t=norm(v).replace(/^r\s*\$\s*/,'');if(!new RegExp('^'+token+'$','i').test(t))return null;const i=Math.max(t.lastIndexOf('.'),t.lastIndexOf(','));const n=Number(t.slice(0,i).replace(/[.,]/g,'')+t.slice(i+1));return Number.isSafeInteger(n)&&n>0?n:null;};
-    const sets=labels.map(()=>new Map());
-    function add(rank,v,method){const n=parse(v);if(n==null)return;const prior=sets[rank].get(n)||false;sets[rank].set(n,prior||method==='text');}
-    for(const source of sources||[])for(const page of source.pages||[]){
-      const lines=String(page.text||'').split(/\r\n|\r|\n/).map(norm).filter(Boolean);
-      for(let i=0;i<lines.length;i++)for(let rank=0;rank<patterns.length;rank++){const m=patterns[rank].exec(lines[i]);if(m)add(rank,m[1]||lines[i+1],page.method);}
-      const runs=(page.layout||[]).filter(r=>Array.isArray(r)&&r.length>=4&&r.slice(0,3).every(Number.isFinite)&&r[2]>=r[0]&&typeof r[3]==='string').map(r=>({x:r[0],y:r[1],right:r[2],text:norm(r[3])})).filter(r=>r.text);
-      for(const r of runs)for(let rank=0;rank<patterns.length;rank++){
-        const m=patterns[rank].exec(r.text);if(!m)continue;if(m[1]){add(rank,m[1],page.method);continue;}
-        const right=runs.filter(q=>q!==r&&Math.abs(q.y-r.y)<=2.5&&q.x>=r.right-1&&q.x-r.right<=350).sort((a,b)=>a.x-b.x);
-        if(right.length&&parse(right[0].text)!=null){add(rank,right[0].text,page.method);continue;}
-        const below=runs.filter(q=>r.y-q.y>2.5&&r.y-q.y<=24&&q.x>=r.x-12&&q.x<=r.right+10&&q.right>=r.x-4).sort((a,b)=>b.y-a.y||a.x-b.x);
-        if(below.length&&below.filter(q=>Math.abs(q.y-below[0].y)<=2.5).length===1)add(rank,below[0].text,page.method);
+    const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\S\r\n]+/g,' ').trim();
+    const token=/(?<![\p{L}\d.,/-])(?:r\s*\$\s*)?((?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?![\p{L}\d.,/:-]|\s*%)/giu;
+    const bank=/\b(?:agencia|ag\.?\s*[:\-]|conta(?:\s+(?:corrente|bancaria|poupanca))?|c\s*\/\s*c|chave\s+pix|pix|iban|swift|dados\s+bancarios|codigo\s+do\s+banco)\b/gi;
+    const identity=/\b(?:cnpj|cpf|cep|telefone|fone|inscricao\s+(?:municipal|estadual)|codigo\s+(?:ibge|de\s+tributacao|do\s+servico|nbs|de\s+verificacao)|n[úu]mero\s+(?:da\s+nota|da\s+nfs[ -]?e|da\s+dps)|serie\s+da\s+dps|aliquota|percentual)\b/gi;
+    const historical=/\b(?:saldo\s+(?:anterior|acumulado|historico)|(?:valor|total|comissao|fatura|nota|pagamento)\s+(?:do\s+|da\s+|de\s+)?(?:mes\s+anterior|periodo\s+anterior|competencia\s+anterior|anterior(?:es)?|historico|acumulad[oa])|historico\s+de\s+(?:pagamentos|comissoes|faturas)|(?:valor|total)\s+(?:ja\s+pago|de\s+outra\s+nota))\b/gi;
+    const fiscal=/\b(?:valor\s+(?:bruto|liquido|total|d[oa]s?\s+(?:servicos?|nota|comissao|operacao)|a\s+pagar)|total\s+(?:bruto|liquido|geral|d[oa]s?\s+(?:servicos?|nota|comissao))|comissao\s+bruta|base\s+de\s+calculo|retenc(?:ao|oes)|desconto|issqn|irrf|inss|cofins|csll|pis|ibs|cbs)\b/gi;
+    const grossLabel=/^(?:valor\s+bruto|total\s+bruto|comissao\s+bruta)\b/;
+    const labels=line=>[...[[bank,'bank'],[identity,'identity'],[historical,'history'],[fiscal,'fiscal']].flatMap(([re,kind])=>[...line.matchAll(re)].map(m=>({kind,text:m[0],index:m.index,end:m.index+m[0].length})))].sort((a,b)=>a.index-b.index||b.end-a.end);
+    const parse=t=>{const i=Math.max(t.lastIndexOf('.'),t.lastIndexOf(','));const n=Number(t.slice(0,i).replace(/[.,]/g,'')+t.slice(i+1));return Number.isSafeInteger(n)&&n>0?n:null;};
+    for(const source of sources||[]){
+      const values=new Map(),excluded=new Set(),histories=new Set(),explicitGross=new Set();
+      let partial=false;
+      for(const page of source?.pages||[]){
+        const text=String(page.text||'');if(text.length>=8000)partial=true;
+        const native=page.method==='text';
+        function scan(lines,layout=false){
+          let previous=null;
+          for(const line of lines){
+            const tags=labels(line),matches=[...line.matchAll(token)];
+            for(const m of matches){
+              const n=parse(m[1]);if(n==null)continue;
+              const currency=/^r\s*\$/i.test(m[0]);
+              const before=line.slice(0,m.index),after=line.slice(m.index+m[0].length);
+              const tag=tags.filter(x=>x.end<=m.index).pop()||(!before.trim()&&previous?previous:null);
+              // Não interpretar fragmentos de identificadores, versões, datas ou negativos como dinheiro.
+              if(/\d:\s*$/.test(before)||(/[-−–]\s*$/.test(before)&&!/[\d\p{L}]\s+[-−–]\s*$/u.test(before))||/\b(?:danf\s*se\s+)?v\s*$/i.test(before)||/^\s*%/.test(after)||/^\s*[-/]\d/.test(after))continue;
+              if(tag?.kind==='history'){histories.add(n);excluded.add(n);continue;}
+              if(tag?.kind==='bank'||tag?.kind==='identity'&&!currency){excluded.add(n);continue;}
+              // Texto original é preferido à repetição isolada do mesmo dado no layout.
+              if(layout&&excluded.has(n)&&!values.has(n))continue;
+              if(tag?.kind==='fiscal'&&grossLabel.test(tag.text))explicitGross.add(n);
+              values.set(n,(values.get(n)||false)||native);
+            }
+            // Rótulo único em uma linha e valor logo abaixo, sem espalhar o contexto pela nota.
+            previous=!matches.length&&tags.length===1&&line.slice(tags[0].end).replace(/[:=\-\s()r$]/gi,'')===''?tags[0]:null;
+          }
+        }
+        const lines=text.split(/\r\n|\r|\n/).map(norm).filter(Boolean);
+        scan(lines);
+        // Usa o layout apenas como resgate quando o texto não contém valores aproveitáveis nesta página.
+        // Evita que um código bancário isolado em uma célula volte à lista de candidatos.
+        if(!lines.some(line=>[...line.matchAll(token)].some(m=>values.has(parse(m[1]))))){
+          const runs=(page.layout||[]).filter(r=>Array.isArray(r)&&r.length>=4&&r.slice(0,3).every(Number.isFinite)&&typeof r[3]==='string').sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
+          const rows=[];for(const r of runs){const last=rows[rows.length-1];if(last&&Math.abs(last.y-r[1])<=2.5)last.runs.push(r);else rows.push({y:r[1],runs:[r]});}
+          scan(rows.map(row=>norm(row.runs.sort((a,b)=>a[0]-b[0]).map(r=>r[3]).join(' '))),true);
+        }
       }
+      const ordered=[...values.keys()].sort((a,b)=>b-a);if(!ordered.length)continue;
+      const value=ordered[0],native=values.get(value),conflict=[...explicitGross].some(n=>n!==value),history=histories.size>0;
+      const requiresReview=!native||history||conflict||partial;
+      let reason=requiresReview?'Maior valor monetário identificado na nota — confira.':'';
+      if(!native)reason+=' Leitura por OCR.';
+      if(history)reason+=' Valores históricos desconsiderados.';
+      if(conflict)reason+=' Diverge de valor explicitamente rotulado como bruto.';
+      if(partial)reason+=' Limite da leitura textual atingido.';
+      return {value,confirmed:!requiresReview,reason,requiresReview,method:'max-money',candidateCount:ordered.length,topCandidates:ordered.slice(0,5)};
     }
-    const receipts=(sources||[]).filter(s=>s?.pages?.length===1).map(s=>invoiceAbrigoReceipt(s.pages[0])).filter(Boolean);
-    if(receipts.length){
-      const values=new Set(receipts.map(r=>r.netCents));
-      if(values.size!==1||sets.some(s=>[...s.keys()].some(v=>!values.has(v))))return {value:null,reason:'Valores brutos conflitantes — confira e preencha manualmente.',confirmed:false};
-      return {value:receipts[0].netCents,reason:'Valor de contribuição corroborado no recibo — confira.',confirmed:false};
-    }
-    const rank=sets.findIndex(m=>m.size);if(rank<0)return {value:null,reason:'Valor bruto não identificado — preencha pelo PDF.',confirmed:false};
-    if(sets[rank].size!==1)return {value:null,reason:'Valores brutos conflitantes — confira e preencha manualmente.',confirmed:false};
-    const [value,native]=[...sets[rank]][0];const confirmed=rank===0&&native;
-    return {value,confirmed,reason:confirmed?'':rank===0?'Valor bruto lido por OCR — confira.':rank===1?'Total do serviço/nota/comissão utilizado como bruto — confira.':'Total sem indicação explícita de bruto — confira.'};
+    return {value:null,reason:'Nenhum valor monetário identificado — preencha pelo PDF.',confirmed:false,requiresReview:true,method:'max-money',candidateCount:0,topCandidates:[]};
   }
 
   function invoiceNeedsVisual(analysis) {
     const f=analysis.fields;
     return analysis.media.includes('Texto')||analysis.media.includes('texto') ?
-      /não identificado|não mapeado|não confirmada/i.test(analysis.model)||['number','issueDate','netCents','issuer','issuerCnpj','recipient','recipientCnpj','environment'].some(k=>f[k]==null) : false;
+      ['number','issueDate','netCents','issuer','issuerCnpj','recipient','recipientCnpj','environment'].some(k=>f[k]==null) : false;
   }
   function mergeInvoiceVisual(primary, visual) {
     const a=primary.fields,b=visual.fields,fields={...a,suggestions:{},reviewFields:{...a.reviewFields}};
     const warnings=new Set([...a.warnings.filter(w=>!w.startsWith('Conferência manual:'))]);
     const labels={number:'número',issueDate:'data de emissão',netCents:'valor líquido',issuer:'emitente',issuerCnpj:'CNPJ do emitente',recipient:'tomador',recipientCnpj:'CNPJ do tomador',environment:'empresa destinatária'};
     const canonical=(k,v)=>typeof v==='string'&&['issuer','recipient'].includes(k)?v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,''):v;
-    for(const [k,label] of Object.entries(labels)){
-      if(k==='issueDate'&&(a.competenceDate||b.competenceDate||a.competenceConflict||b.competenceConflict))continue;
-      const conflict=[...a.warnings,...b.warnings].some(w=>w.toLowerCase().includes('conflitantes em '+label.toLowerCase()+'.'));
-      if(conflict||(a[k]!=null&&b[k]!=null&&canonical(k,a[k])!==canonical(k,b[k]))){fields[k]=null;delete fields.reviewFields[k];warnings.add('Divergência texto/OCR em '+label+' — conferir.');}
-      else if(a[k]==null&&b[k]!=null){fields[k]=b[k];fields.reviewFields[k]=b.reviewFields?.[k]||'Recuperado por OCR; confira';warnings.add(label+' recuperado por OCR — conferir.');}
-    }
-    // Não juntar partes de pessoas diferentes quando o documento não permite confirmar a identidade.
+    const conflicts=(k,label,source)=>source.warnings.some(w=>w.toLowerCase().includes('conflitantes em '+label.toLowerCase()+'.'));
+    const rejected=new Set();
     for(const [name,id] of [['issuer','issuerCnpj'],['recipient','recipientCnpj']]){
-      if(a[id]&&b[id]&&a[id]!==b[id]){fields[name]=null;fields[id]=null;}
-      if(a[name]&&b[name]&&canonical(name,a[name])!==canonical(name,b[name]))fields[name]=null;
-      if(!a[id]&&b[id]&&a[name]&&!b[name]){fields[id]=null;warnings.add('CNPJ visual sem nome correspondente — conferir.');}
+      if((a[id]&&b[id]&&a[id]!==b[id])||(a[name]&&b[name]&&canonical(name,a[name])!==canonical(name,b[name])&&!(a[id]&&a[id]===b[id]))){rejected.add(name);rejected.add(id);if(name==='recipient')rejected.add('environment');}
+      if(a[name]&&!a[id]&&b[id]&&!b[name])rejected.add(id);
+      if(a[id]&&!a[name]&&b[name]&&!b[id])rejected.add(name);
+    }
+    for(const [k,label] of Object.entries(labels)){
+      if(a[k]!=null){if(b[k]!=null&&canonical(k,a[k])!==canonical(k,b[k]))warnings.add('OCR divergente em '+label+' — texto original preservado.');continue;}
+      if(k==='issueDate'&&(a.competenceConflict||b.competenceConflict))continue;
+      if(rejected.has(k)||conflicts(k,label,a)||conflicts(k,label,b)){rejected.add(k);continue;}
+      if(b[k]!=null){fields[k]=b[k];fields.reviewFields[k]=b.reviewFields?.[k]||'Recuperado por OCR; confira';warnings.add(label+' recuperado por OCR — conferir.');}
     }
     if(!fields.recipientCnpj||!fields.recipient||!({'25006061000197':'ADM','28929873000100':'COR'}[fields.recipientCnpj]===fields.environment))fields.environment=null;
     for(const [k,actual] of [['payableCandidateCents','netCents'],['issueDateCandidate','issueDate']]){
@@ -645,7 +675,7 @@
     }
     // Preserva sugestões coincidentes ou de uma única leitura. Divergências ficam sem valor.
     for(const [k,label] of Object.entries(labels)){
-      if(fields[k]!=null||[...warnings].some(w=>w.includes('Divergência texto/OCR em '+label+' —')||w.includes('Valores conflitantes em '+label+'.')))continue;
+      if(rejected.has(k)||fields[k]!=null||[...warnings].some(w=>w.includes('Divergência texto/OCR em '+label+' —')||w.includes('Valores conflitantes em '+label+'.')))continue;
       if(a[k]!=null||b[k]!=null)continue; // Campo invalidado por inconsistência de identidade.
       const x=a.suggestions?.[k],y=b.suggestions?.[k];
       if(x&&y&&canonical(k,x.value)!==canonical(k,y.value)){warnings.add('Sugestões divergentes em '+label+' — conferir.');continue;}
@@ -661,7 +691,7 @@
     fields.warnings=[...warnings];
     const model=/^Modelo não identificado|^Não identificado/.test(primary.model)&&!/^Modelo não identificado|^Não identificado/.test(visual.model)?visual.model:primary.model;
     fields.printedIssueDate=a.printedIssueDate||b.printedIssueDate||null;
-    applyInvoiceCompetence(fields,[a.competenceDate,b.competenceDate],a.competenceConflict||b.competenceConflict);
+    if(a.issueDate==null&&!a.competenceConflict&&!rejected.has('issueDate')&&!conflicts('issueDate',labels.issueDate,a))applyInvoiceCompetence(fields,[b.competenceDate],b.competenceConflict);
     return {...primary,model,fields,visualStatus:'OCR complementar realizado'};
   }
 
@@ -2997,6 +3027,97 @@
     return { guideNumber, guideTotalCents, barcodeDigits, method: 'damsp-i25-barcode' };
   }
 
+  // 7.1.1 — Cadastro e conferência manual de reembolso. Nenhum acesso de escrita ao ERP.
+  const REIMBURSEMENT_COLLABORATORS = {"administradora":[{"code":"000001","name":"PAULO SAMPAIO"},{"code":"000002","name":"MIGUEL LUONGO"},{"code":"000003","name":"ANA CANEVER"},{"code":"000004","name":"MARISA CAMARGO"},{"code":"000005","name":"RICHARD PETITO GARBUGGIO"},{"code":"000006","name":"GLICIELE SILVA"},{"code":"000007","name":"ADRIANA BRANCO"},{"code":"000008","name":"ALTRUDES FERRELLI LOURES"},{"code":"000009","name":"EDUARDO RAIMO"},{"code":"000010","name":"CLAUDIO HAIDAMUS"},{"code":"000011","name":"BRUNO CHIMINAZZO"},{"code":"000012","name":"CAMILA ROMEIRO QUEIROZ SAMPAIO"},{"code":"000013","name":"MICHELE ANTUNES"},{"code":"000014","name":"MAYRA MITSUE YABUTA"},{"code":"000015","name":"RISIA MARTINS BALDO"},{"code":"000016","name":"JORGE VIDOTE"},{"code":"000017","name":"ANA CAROLINA LUZ BERTOLINE"},{"code":"000018","name":"ADRIANA ASTOPPELLI"},{"code":"000019","name":"RENATO LOPES"},{"code":"000020","name":"LUCAS CIRQUEIRA"},{"code":"000021","name":"RAFAEL CASTELLO BRANCO ROMANO"},{"code":"000022","name":"CARLA CABRAL"},{"code":"000024","name":"NUBIA BORSARI DE LIMA"},{"code":"000025","name":"JONAS TESTE TI"},{"code":"000026","name":"AILTON NEVES BEZERRA"},{"code":"000027","name":"SOLANGE FUENTES"},{"code":"000028","name":"GABRIELLY SILVA"},{"code":"000029","name":"VINICIUS OLIVEIRA DE SOUZA"},{"code":"000030","name":"ALEXANDRE MALLORCA SILVEIRA"},{"code":"000031","name":"PAULO CESAR DOS SANTOS"},{"code":"000032","name":"CECILIA ARRUDA ALTRUDA"},{"code":"000033","name":"CAROLINE PEREIRA ALVES"},{"code":"000034","name":"VICTOR HUGO SOUZA DOS SANTOS"},{"code":"000035","name":"CAROLINA EVANGELISTA"},{"code":"000036","name":"ELISANGELA DA ROCHA PENHA"},{"code":"000037","name":"MARCELO LOPES LOURENÇO"}],"corretora":[{"code":"000001","name":"PAULO SAMPAIO"},{"code":"000002","name":"ANA CANEVER"},{"code":"000003","name":"ANA CAROLINA LUZ BERTOLINE"},{"code":"000004","name":"ADRIANA ASTOPPELLI"},{"code":"000005","name":"RENATO LOPES"},{"code":"000006","name":"LUCAS CIRQUEIRA"},{"code":"000007","name":"JORGE GERALDO"},{"code":"000008","name":"SOOMAR"},{"code":"000009","name":"JORGE VIDOTE"},{"code":"000010","name":"ASSURE ADMINISTRACAO"},{"code":"000011","name":"AVIDA CORRETORA DE SEGUROS LTDA"},{"code":"000012","name":"JONAS TESTE"},{"code":"000013","name":"HENRIQUE JORGE DUARTE BRANDÃO JUNIOR"},{"code":"000014","name":"ALEXANDRE MALLORCA SILVEIRA"},{"code":"000015","name":"CAROLINA DE SOUZA EVANGELISTA"},{"code":"000016","name":"TIAGO C. CARVALHO"},{"code":"000017","name":"ADRIANA GOMES"},{"code":"000018","name":"EDSON CAVALCANTE"},{"code":"000019","name":"ALINE SANTOS"},{"code":"000020","name":"CLEDISON REZENDE ALMEIDA"},{"code":"000021","name":"RENATO LUIZ DA SILVA COSTA"},{"code":"000022","name":"ANDERSON SANTOS"},{"code":"000023","name":"ISABELLY PIRES"},{"code":"000024","name":"ROBSON LUIZ VIANA FERREIRA"},{"code":"000025","name":"PRISCILLA PESSANHA BARBOSA"},{"code":"000026","name":"ROBERTO MIGUEL"},{"code":"000027","name":"SIMONE COSTA"},{"code":"000028","name":"LEANDRO RIBEIRO DA FONSECA"},{"code":"000029","name":"FELIPE FREITAS"},{"code":"000030","name":"MARCELO LOPES LOURENÇO"}]};
+  function normalizeReimbursementCollaborators(rows) {
+    if (!Array.isArray(rows)) throw new Error('Lista de colaboradores inválida.');
+    const seen = new Set();
+    return rows.map(row => {
+      const code = String(row?.code ?? '').trim();
+      const name = String(row?.name ?? '').trim();
+      if (!/^\d{6}$/.test(code) || !name || seen.has(code)) throw new Error('Código ou nome inválido/duplicado na lista de colaboradores.');
+      seen.add(code);
+      return {code, name};
+    });
+  }
+  function getReimbursementDefaultCollaborators(environment) {
+    if (!Object.prototype.hasOwnProperty.call(REIMBURSEMENT_COLLABORATORS, environment)) throw new Error('Empresa inválida.');
+    return normalizeReimbursementCollaborators(REIMBURSEMENT_COLLABORATORS[environment]);
+  }
+  // Cadastro compartilhado de tipos de despesa (ADM e COR).
+  const REIMBURSEMENT_EXPENSE_TYPES = [{"code":"001","name":"DIARIAS"},{"code":"002","name":"PASSAGEM AEREA"},{"code":"003","name":"PASSAGEM AEREA (TERCEIROS)"},{"code":"004","name":"PASSAGEM RODOVIARIA"},{"code":"005","name":"PASSAGEM RODOVIARIA (TERCEIROS"},{"code":"006","name":"HOSPEDAGEM"},{"code":"007","name":"HOSPEDAGENS (TERCEIROS)"},{"code":"008","name":"TAXI"},{"code":"009","name":"TAXI (TERCEIROS)"},{"code":"010","name":"TRANSPORTE URBANO PUBLICO"},{"code":"011","name":"REFEICAO"},{"code":"012","name":"REFEICOES DE TERCEIROS"},{"code":"013","name":"REFEICAO RAPIDA (HORAS EXTRAS)"},{"code":"014","name":"ALUGUEL DE VEICULO"},{"code":"015","name":"ALUGUEL DE VEICULO (TERCEIROS)"},{"code":"016","name":"PEDAGIO"},{"code":"017","name":"PEDAGIO DE TERCEIROS"},{"code":"018","name":"COMBUSTIVEL"},{"code":"019","name":"QUILOMETRAGEM"},{"code":"020","name":"COMBUSTIVEL DE TERCEIROS"},{"code":"021","name":"ESTACIONAMENTO"},{"code":"022","name":"REEMBOLSO DE TELEFONIA MOVEL"},{"code":"023","name":"CORREIOS"},{"code":"024","name":"CARTORIO"},{"code":"025","name":"CURSOS"},{"code":"026","name":"SERV. MOTOQUEIRO"},{"code":"027","name":"OUTROS GASTOS"},{"code":"028","name":"OUTROS GASTOS DE TERCEIROS"},{"code":"029","name":"VERBA DE REPRESENTACAO"},{"code":"030","name":"FA - ALUGUEL"},{"code":"031","name":"FA - CONDOMINIO"},{"code":"032","name":"INTERNET"},{"code":"033","name":"EXAME ADMISSIONAL/ DEMISSIONAL"},{"code":"034","name":"HOMOLOGACAO"},{"code":"035","name":"MATERIAL DE USO E CONSUMO"},{"code":"036","name":"MATERIAL DE ESCRITORIO"},{"code":"037","name":"MATERIAL DE INFORMATICA"},{"code":"038","name":"TAXI NA CIDADE DE TRABALHO"},{"code":"039","name":"FA - DIVERSOS"},{"code":"040","name":"FRIGOBAR (AGUA E REFRIGERANTE)"},{"code":"041","name":"FRETES"},{"code":"042","name":"CAMPANHAS PROMOCIONAIS- BRINDE"},{"code":"043","name":"SUPRIMENTOS DE TI"},{"code":"044","name":"DATACENTER"},{"code":"045","name":"LICENÇAS SOFTWARE"},{"code":"047","name":"DESENVOLVIMENTO SOFTWARE"},{"code":"048","name":"REFORMA IMÓVEL"},{"code":"049","name":"FRETES"},{"code":"050","name":"AJUDA DE CUSTO - CLT"},{"code":"051","name":"AJUDA DE CUSTO - PJ"},{"code":"052","name":"TRAFEGO PAGO - GOOGLE E META A"},{"code":"053","name":"PLANO DE SAUDE"}];
+  function normalizeReimbursementExpenseTypes(rows) {
+    if(!Array.isArray(rows))throw Error('Lista de tipos de despesa inválida.');
+    const seen=new Set();return rows.map(row=>{const code=String(row?.code??'').trim(),name=String(row?.name??'').trim();if(!/^\d{3}$/.test(code)||!name||seen.has(code))throw Error('Código ou descrição inválido/duplicado.');seen.add(code);return {code,name};});
+  }
+  function getReimbursementDefaultExpenseTypes(){return normalizeReimbursementExpenseTypes(REIMBURSEMENT_EXPENSE_TYPES);}
+  function buildManualReimbursementBatch(drafts,collaborators,expenseTypes){
+    if(!Array.isArray(drafts)||!drafts.length)throw Error('Inclua ao menos um reembolso.');
+    const types=new Map(normalizeReimbursementExpenseTypes(expenseTypes).map(r=>[r.code,r.name]));
+    const reimbursements=drafts.map((draft,index)=>{try{
+      if(!normalizeReimbursementCollaborators(collaborators).some(r=>r.code===String(draft.collaboratorCode||'')))throw Error('Selecione um colaborador cadastrado.');
+      if(!Array.isArray(draft.rows)||!draft.rows.length)throw Error('Inclua uma despesa.');
+      const rows=draft.rows.map((row,i)=>{const code=String(row.typeCode||'').trim();if(!types.has(code))throw Error('Linha '+(i+1)+': selecione um tipo de despesa cadastrado.');return {...row,typeCode:code,description:types.get(code),receiptNumber:reimbursementReceiptFromDate(row.dateText)};});
+      const preview=buildManualReimbursementPreview({...draft,rows},collaborators);
+      const attachments=(draft.attachments||[]).map(file=>{if(typeof file.path!=='string'||!file.path||typeof file.fileName!=='string'||!file.fileName)throw Error('Comprovante sem caminho válido.');return {path:file.path,fileName:file.fileName};});
+      return {...preview,attachments};
+    }catch(e){throw Error('Reembolso '+(index+1)+': '+String(e.message||e));}});
+    const totalCents=reimbursements.reduce((sum,r)=>sum+r.totalCents,0);if(!Number.isSafeInteger(totalCents))throw Error('Valor total excede o limite numérico.');return {reimbursements,totalCents};
+  }
+
+  function reimbursementReceiptFromDate(value) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value ?? '').trim());
+    if (!m) return '';
+    const d = new Date(Number(m[3]), Number(m[2])-1, Number(m[1]));
+    if (d.getFullYear() !== Number(m[3]) || d.getMonth()+1 !== Number(m[2]) || d.getDate() !== Number(m[1])) return '';
+    return m[3]+m[2]+m[1];
+  }
+  function parseManualReimbursementMoney(value) {
+    const text = String(value ?? '').trim();
+    if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) return null;
+    const [integer, fraction=''] = text.split(',');
+    const cents = Number(integer.replace(/\./g,'')+fraction.padEnd(2,'0'));
+    return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+  }
+  function buildManualReimbursementSinglePreview(input, collaborators) {
+    const fields = input || {};
+    const collaborator = normalizeReimbursementCollaborators(collaborators).find(row=>row.code===String(fields.collaboratorCode||''));
+    if (!collaborator) throw new Error('Selecione um colaborador cadastrado.');
+    const dateText = String(fields.dateText||'').trim(), autoReceipt = reimbursementReceiptFromDate(dateText);
+    if (!autoReceipt) throw new Error('Informe uma data de despesa válida (DD/MM/AAAA).');
+    const typeCode = String(fields.typeCode||'').trim();
+    if (!/^\d{3}$/.test(typeCode)) throw new Error('Informe o código de Tipo Despesa com 3 dígitos.');
+    const description = String(fields.description||'').replace(/\s+/g,' ').trim();
+    if (!description) throw new Error('Informe a descrição correspondente ao tipo de despesa.');
+    const valueCents = parseManualReimbursementMoney(fields.value);
+    if (valueCents === null) throw new Error('Informe um valor positivo válido (ex.: 1.234,56).');
+    const receiptNumber = String(fields.receiptNumber||'').trim();
+    if (!/^\d{8}$/.test(receiptNumber)) throw new Error('Informe o número do recibo com 8 dígitos.');
+    const observation = String(fields.observation||'').replace(/\s+/g,' ').trim();
+    if (!observation) throw new Error('Informe a observação da despesa.');
+    // O formato mantém compatibilidade com buildSoomarFirstExpenseCellPlan; a descrição ainda não foi validada no ERP.
+    return {collaboratorCode:collaborator.code, collaboratorName:collaborator.name,
+      period:autoReceipt.slice(0,6), dateText, receiptNumber,
+      rows:[{dateText,typeCode,description,valueCents,receiptNumber,observation,quantityKm:0,valueKmCents:0,mappingFound:false}]};
+  }
+
+  // 7.1.2 — um colaborador, várias despesas; nenhuma gravação no ERP nesta etapa.
+  function buildManualReimbursementPreview(input, collaborators) {
+    const fields=input||{};
+    if (!Object.prototype.hasOwnProperty.call(fields,'rows')) return buildManualReimbursementSinglePreview(fields,collaborators);
+    if (!Array.isArray(fields.rows)||!fields.rows.length) throw Error('Inclua ao menos uma despesa.');
+    const roster=normalizeReimbursementCollaborators(collaborators);
+    const collaborator=roster.find(row=>row.code===String(fields.collaboratorCode||''));
+    if(!collaborator)throw Error('Selecione um colaborador cadastrado.');
+    const rows=fields.rows.map((row,index)=>{
+      try {return buildManualReimbursementSinglePreview({...row,collaboratorCode:collaborator.code},roster).rows[0];}
+      catch(error){throw Error('Linha '+(index+1)+': '+String(error.message||error));}
+    });
+    const totalCents=rows.reduce((sum,row)=>sum+row.valueCents,0);
+    if(!Number.isSafeInteger(totalCents))throw Error('Valor total excede o limite numérico.');
+    return {collaboratorCode:collaborator.code,collaboratorName:collaborator.name,rows,totalCents};
+  }
+
   function buildJorgeReimbursementPreview(sourceData, date) {
     const source = sourceData || {};
     const paymentDateText = String(source.paymentDate || '').trim();
@@ -3168,12 +3289,16 @@
     const onLog = typeof opts.onLog === 'function' ? opts.onLog : function () {};
     const stepDelayMs = normalizeSoomarStepDelayMs(opts.stepDelayMs);
     const parameterValue = '96';
+    const company=opts.manualEnvironment==='administradora'?'Positiva / Administradora':opts.manualEnvironment==='corretora'?'Positiva / Corretora':null;
+    const findCompany=company?currentDoc=>findUniqueSoomarSemanticElement(currentDoc,'wa-button',company):findSoomarEntryOpenButton;
+    opts.checkEnvironment?.();
+    if(company&&!findCompany(source))throw Error('Reembolso: botão do ambiente original não identificado.');
 
     throwIfAborted(signal);
     onStatus('SOOMAR — abrindo parâmetros do lançamento...');
     const opened = await performConfirmedClick(source, {
       label: 'Soomar — abrir parâmetros',
-      findTarget: findSoomarEntryOpenButton,
+      findTarget: findCompany,
       isSuccess: (currentDoc) => !!findSoomarParametersDialog(currentDoc),
       triggerTarget: dispatchWaButtonGesture,
       onStatus,
@@ -3549,101 +3674,209 @@
     return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? text : '';
   }
 
-  // A data da barra superior pode ficar fora da lista generica de controles
-  // "ativos" do WebApp. Busque o WA-BUTTON DIRETAMENTE nos DOMs/shadow DOMs,
-  // usando sua posicao visivel e identificacao, sem depender da heuristica de
-  // isElementActive aplicada a controles de grade/formulario.
-  function readSantanderProtheusBaseDateButtonText(node) {
-    if (!node) return '';
-    const values = [];
-    for (const key of ['caption', 'title', 'aria-label']) {
-      try { values.push(node.getAttribute(key) || ''); } catch (_) {}
+  // Data-base: leitura e clique possuem critérios diferentes. Um diálogo de
+  // inclusão pode bloquear a barra global (inert/aria-hidden/blocked), sem
+  // ocultá-la visualmente. Isso não torna sua data ilegível nem autoriza clique.
+  function santanderBaseDateRendered(node, allowOffscreen=false) {
+    if(!node||node.isConnected===false)return false;
+    for(let p=node,i=0;p&&i<60;p=getComposedParentForState(p),i++){
+      if(p.hidden===true||p.hasAttribute?.('hidden'))return false;
+      const st=getElementView(p)?.getComputedStyle?.(p)||p.style||{};
+      if(st.display==='none'||['hidden','collapse'].includes(st.visibility)||st.contentVisibility==='hidden'||(st.opacity!==undefined&&st.opacity!==''&&Number(st.opacity)<=0.001))return false;
     }
-    try { values.push(node.innerText || node.textContent || ''); } catch (_) {}
-    try {
-      if (node.shadowRoot) {
-        const inner = node.shadowRoot.querySelector('button');
-        if (inner) values.push(inner.innerText || inner.textContent || '');
-      }
-    } catch (_) {}
-    for (const value of values) {
-      const text = String(value || '').replace(/<[^>]*>/g, ' ').trim();
-      const match = text.match(/(?:^|\D)(\d{2}\/\d{2}\/\d{4})(?!\d)/);
-      if (match) {
-        const date = parseSantanderProtheusBaseDate(match[1]);
-        if (date) return date;
-      }
-    }
-    return '';
+    // O host e seu botão nativo podem ter retângulos diferentes. Basta que
+    // um esteja renderizado na viewport, sem coordenadas/medidas predefinidas.
+    return [node,node.shadowRoot?.querySelector('button')].some(n=>{
+      if(!n?.getBoundingClientRect)return false;
+      const r=n.getBoundingClientRect(),v=getElementView(node);
+      if(!r||r.width<=0||r.height<=0)return false;
+      return allowOffscreen || !(v?.innerWidth>0&&(r.right<=0||r.left>=v.innerWidth)||v?.innerHeight>0&&(r.bottom<=0||r.top>=v.innerHeight));
+    });
   }
-
-  function listSantanderProtheusHeaderDateButtons(doc, readOnly = false) {
-    const source = doc || document;
-    const seen = new Set();
-    const candidates = [];
-    for (const root of collectRoots(source)) {
-      let nodes = [];
-      try { nodes = Array.from(root.querySelectorAll('wa-button')); } catch (_) {}
-      for (const node of nodes) {
-        if (!node || seen.has(node)) continue;
-        seen.add(node);
-        try {
-          if (String(node.getAttribute('data-advpl') || '').toLowerCase() !== 'tbutton') continue;
-          const date = readSantanderProtheusBaseDateButtonText(node);
-          if (!date || node.isConnected === false) continue;
-          // Gravacao real (12/11): a BARRA SUPERIOR faz parte de
-          // wa-dialog[data-advpl="twindow"]#COMP3000 (janela principal).
-          // Nao confundir essa janela-raiz com um modal de formulario:
-          // aceitar o TWINDOW principal e rejeitar qualquer dialogo modal filho.
-          let parent = node.parentElement || (node.getRootNode && node.getRootNode().host);
-          let insideModalDialog = false, hidden = false, hasMainWindow = false;
-          for (let depth = 0; parent && depth < 40; depth++) {
-            if (parent.hidden === true || (parent.hasAttribute &&
-                (parent.hasAttribute('hidden') || parent.hasAttribute('inert') ||
-                 parent.getAttribute('aria-hidden') === 'true'))) { hidden = true; break; }
-            if (String(parent.tagName || '').toUpperCase() === 'WA-DIALOG') {
-              const advpl = String(parent.getAttribute && parent.getAttribute('data-advpl') || '').toLowerCase();
-              // Apenas a janela-raiz maximizada e aberta serve para esta busca.
-              if (advpl === 'twindow' && parent.hasAttribute('opened') &&
-                  (readOnly || parent.getAttribute('state') === 'maximized')) hasMainWindow = true;
-              else { insideModalDialog = true; break; }
-            }
-            parent = parent.parentElement || (parent.getRootNode && parent.getRootNode().host);
-          }
-          if (!hasMainWindow || insideModalDialog || hidden || !(readOnly ? isElementActive(node) : isElementStateActive(node)) ||
-              node.hidden === true ||
-              (node.hasAttribute && (node.hasAttribute('hidden') || node.hasAttribute('inert')))) continue;
-          if (typeof node.getBoundingClientRect === 'function') {
-            const rect = node.getBoundingClientRect();
-            if (!rect || rect.width <= 0 || rect.height <= 0 || (!readOnly && rect.top > 155)) continue;
-            // COMP3078 pode ficar parcialmente recortado ao fechar o browse (ex.: y=-13, h=33).
-            // Apenas o componente conhecido, com centro ainda visível, pode usar esta exceção.
-            if (!readOnly && rect.top < -10 && !(node.id === 'COMP3078' && rect.top + rect.height / 2 >= 0)) continue;
-            // Uma copia oculta, renderizada fora da viewport, nao e candidata.
-            const view = node.ownerDocument && node.ownerDocument.defaultView;
-            if (!readOnly && view && view.innerWidth > 0 && (rect.right <= 0 || rect.left >= view.innerWidth)) continue;
-          }
-          candidates.push({ node, date });
-        } catch (_) {}
+  // Cabeçalho clássico e cabeçalho do workspace usam a mesma data operacional.
+  // Abas de negócio, grades e diálogos de formulário nunca são cabeçalhos.
+  function inspectSantanderBaseDateContext(node) {
+    let main=null;const workspaces=[];
+    const reject=(reason,p)=>({main:null,reason,ancestor:p?{id:p.id,tag:p.tagName,advpl:p.getAttribute('data-advpl')}:null,workspaces});
+    let p=getComposedParentForState(node),i=0;
+    for(;p&&i<60;p=getComposedParentForState(p),i++){
+      const advpl=String(p.getAttribute?.('data-advpl')||'').toLowerCase();
+      if(['WA-DIALOG','WA-WINDOW'].includes(p.tagName)){
+        if(advpl!=='twindow'||!p.hasAttribute('opened')||main)return reject('nested-or-closed-dialog',p);
+        main=p;
+      }
+      if(['WA-TAB-PAGE','WA-TAB-VIEW'].includes(p.tagName)){
+        const expected=p.tagName==='WA-TAB-PAGE'?'tworkspace':'tworkspacefolder';
+        if(main||advpl!==expected)return reject('business-tab-not-header',p);
+        workspaces.push({id:p.id,tag:p.tagName,advpl});
+      }
+      if(['WA-TGRID','WA-TGETDADOS','WA-GRID','WA-TEXT-INPUT','WA-TCBROWSE','WA-TBROWSE'].includes(p.tagName))return reject('form-or-grid-not-header',p);
+    }
+    if(p)return reject('ancestor-depth-limit',p);
+    if(!main)return reject('main-window-missing');
+    return {main,reason:'',ancestor:null,workspaces};
+  }
+  function santanderBaseDateMain(node) {
+    return inspectSantanderBaseDateContext(node).main;
+  }
+  function santanderBaseDateMainVisible(main){
+    if(!main||main.isConnected===false)return false;
+    // Contêineres podem ter display:contents/retângulo vazio com filhos visíveis.
+    // Não exigir área do pai; a área e visibilidade do próprio botão são conferidas.
+    for(let p=main,i=0;p&&i<60;p=getComposedParentForState(p),i++){
+      if(p.hidden===true||p.hasAttribute?.('hidden'))return false;
+      const st=getElementView(p)?.getComputedStyle?.(p)||p.style||{};
+      if(st.display==='none'||['hidden','collapse'].includes(st.visibility)||st.contentVisibility==='hidden'||(st.opacity!==undefined&&st.opacity!==''&&Number(st.opacity)<=0.001))return false;
+    }
+    return true;
+  }
+  function inspectSantanderBaseDateHeader(node){
+    const result={identity:'',anchors:[],labels:[]};
+    try{
+      if(!node||node.tagName!=='WA-BUTTON'||String(node.getAttribute('data-advpl')||'').toLowerCase()!=='tbutton')return result;
+      const main=santanderBaseDateMain(node);
+      if(!main||!santanderBaseDateMainVisible(main))return result;
+      if(['COMP3078','COMP3007'].includes(node.id)){result.identity='known-id';return result;}
+      // A barra da Corretora pode não expor F12/Sair. Reconhecer também empresa,
+      // usuário e servidor na MESMA barra, sem fixar outro COMP nem aceitar datas de formulários.
+      for(let p=getComposedParentForState(node),depth=0;p&&p!==main&&depth<12;p=getComposedParentForState(p),depth++){
+        if(['WA-TAB-PAGE','WA-TAB-VIEW'].includes(p.tagName))break;
+        if(!p.querySelectorAll)continue;
+        const peers=Array.from(p.querySelectorAll('wa-button,wa-text-view')).filter(n=>n!==node&&santanderBaseDateMain(n)===main&&santanderBaseDateRendered(n));
+        const labels=[...new Set(peers.flatMap(n=>[n.getAttribute('caption'),n.getAttribute('title'),n.shadowRoot?.querySelector('button')?.textContent,n.shadowRoot?.querySelector('label')?.textContent]).map(normalizeSantanderBankProtheusCaption).filter(Boolean))];
+        const anchors=[];
+        if(labels.includes('f12'))anchors.push('f12');
+        if(labels.some(v=>/(?:^|\s)sair$/.test(v)))anchors.push('sair');
+        if(labels.some(v=>/\bpositiva\b.*\b(?:corretora|administradora)\b/.test(v)))anchors.push('company');
+        if(labels.some(v=>/(?:totvs|protheus).*(?:mssql|positiva)/.test(v)))anchors.push('server');
+        if(peers.some(n=>n.tagName==='WA-BUTTON'&&String(n.getAttribute('data-advpl')||'').toLowerCase()==='tbutton'&&/^[a-z0-9]+(?:[._-][a-z0-9]+)+$/.test(normalizeSantanderBankProtheusCaption(n.getAttribute('caption')))))anchors.push('user');
+        if(anchors.length>result.anchors.length){result.anchors=anchors;result.labels=labels.slice(0,30);}
+        if(anchors.length>=2){result.identity='header-peers';return result;}
+        // Algumas barras expõem apenas usuário e data. Exigir o botão de
+        // usuário nessa barra, fora de diálogos/grades. A leitura abaixo exige
+        // concordância entre todas as datas; o clique exige controle único.
+        if(anchors.includes('user')&&isSantanderBaseDateCandidate(node)){result.identity='header-user-date';return result;}
+      }
+    }catch(e){result.error=String(e.message||e);}
+    return result;
+  }
+  function santanderBaseDateHeaderIdentity(node){return inspectSantanderBaseDateHeader(node).identity;}
+  function readSantanderProtheusBaseDateButtonText(node) {
+    try {
+      const caption=parseSantanderProtheusBaseDate(node.getAttribute('caption'));
+      const inner=node.shadowRoot?.querySelector('button');
+      const native=parseSantanderProtheusBaseDate(inner?.textContent||inner?.innerText);
+      return caption&&native===caption?caption:'';
+    }catch(_){return '';}
+  }
+  function isSantanderBaseDateCandidate(node){
+    // IDs COMP são reutilizados pelo WebApp. Um ID conhecido pode passar a
+    // representar empresa, usuário etc.; só texto com formato de data é candidato.
+    // Datas inválidas ou divergentes ainda entram na validação e bloqueiam.
+    const shape=v=>/^\d{2}\/\d{2}\/\d{4}$/.test(String(v||'').trim());
+    return shape(node.getAttribute('caption'))||shape(node.shadowRoot?.querySelector('button')?.textContent);
+  }
+  function listSantanderProtheusHeaderDateButtons(doc) {
+    const seen=new Set(),candidates=[];
+    for(const root of collectRoots(doc||document)){
+      let nodes=[];try{nodes=Array.from(root.querySelectorAll('wa-button'));}catch(_){}
+      for(const node of nodes){
+        if(seen.has(node))continue;seen.add(node);
+        if(!isSantanderBaseDateCandidate(node))continue;
+        const identity=santanderBaseDateHeaderIdentity(node);
+        if(!identity)continue;
+        // Não se exige que a barra esteja interativa durante um diálogo.
+        // Renderização real, identidade e concordância caption/nativo são
+        // suficientes para LEITURA; qualquer divergência permanece bloqueada.
+        candidates.push({node,date:readSantanderProtheusBaseDateButtonText(node),identity,active:isElementStateActive(node),rendered:santanderBaseDateRendered(node,identity==='known-id')});
       }
     }
     return candidates;
   }
-
-  function findSantanderProtheusBaseDateButton(doc) {
-    const candidates = listSantanderProtheusHeaderDateButtons(doc);
-    const known = candidates.filter((item) => item.node.id === 'COMP3078');
-    // Priorize o componente conhecido. Caso o id seja dinamico, a data unica
-    // da barra superior pode ser usada; em caso de ambiguidade, nao clicar.
-    return known.length === 1 ? known[0].node :
-      (candidates.length === 1 ? candidates[0].node : null);
+  function santanderCurrentHeaderDateCandidates(doc){
+    return listSantanderProtheusHeaderDateButtons(doc).filter(x=>x.rendered);
   }
-
+  function findSantanderProtheusBaseDateButton(doc) {
+    const candidates=santanderCurrentHeaderDateCandidates(doc);
+    // Clique para alterar continua restrito à barra ativa e inequívoca.
+    return candidates.length===1&&candidates[0].date&&candidates[0].active&&santanderBaseDateRendered(candidates[0].node)&&!isControlLocked(candidates[0].node)?candidates[0].node:null;
+  }
   function readSantanderProtheusBaseDate(doc) {
-    // Ler não é clicar: o cabeçalho pode sair da viewport após aplicar um filtro vazio.
-    // Sempre reler o controle atual da janela principal, sem usar a última data conhecida.
-    const candidates=listSantanderProtheusHeaderDateButtons(doc,true);
-    return candidates.length===1?candidates[0].date:'';
+    const candidates=santanderCurrentHeaderDateCandidates(doc);
+    return candidates.length&&candidates.every(x=>x.date&&x.date===candidates[0].date)?candidates[0].date:'';
+  }
+  // Diagnóstico separado: nunca participa da autorização de clique ou gravação.
+  function diagnoseSantanderBaseDate(doc){
+    const rows=[],seen=new Set();
+    const view=n=>{
+      const r=n.getBoundingClientRect(),st=getElementView(n)?.getComputedStyle?.(n)||{};
+      return {id:n.id,tag:n.tagName,advpl:n.getAttribute('data-advpl'),connected:n.isConnected,
+        rect:[r.left,r.top,r.width,r.height].map(Math.round),display:st.display,visibility:st.visibility,
+        opacity:st.opacity,contentVisibility:st.contentVisibility,hidden:n.hasAttribute('hidden'),
+        opened:n.hasAttribute('opened'),inert:n.hasAttribute('inert'),ariaHidden:n.getAttribute('aria-hidden'),
+        blocked:n.hasAttribute('blocked'),state:n.getAttribute('state')};
+    };
+    for(const root of collectRoots(doc||document))for(const node of root.querySelectorAll('wa-button')){
+      if(seen.has(node))continue;seen.add(node);
+      if(!['COMP3078','COMP3007'].includes(node.id)&&!isSantanderBaseDateCandidate(node))continue;
+      try{
+        const identity=santanderBaseDateHeaderIdentity(node),active=isElementStateActive(node),rendered=santanderBaseDateRendered(node,identity==='known-id'),date=readSantanderProtheusBaseDateButtonText(node);
+        const context=inspectSantanderBaseDateContext(node),main=context.main,mainRendered=santanderBaseDateMainVisible(main),parents=[],reasons=[];
+        if(node.tagName!=='WA-BUTTON')reasons.push('wrong-tag');
+        if(String(node.getAttribute('data-advpl')||'').toLowerCase()!=='tbutton')reasons.push('wrong-advpl');
+        if(!main)reasons.push(context.reason||'main-window-not-identified');
+        else if(!mainRendered)reasons.push('main-window-not-rendered');
+        if(!identity)reasons.push('header-identity-rejected');
+        if(!rendered)reasons.push('button-not-rendered');
+        if(!isSantanderBaseDateCandidate(node))reasons.push('not-a-date-control');
+        else if(!date)reasons.push('caption-native-invalid-or-disagree');
+        for(let n=node,i=0;n&&i<60;n=getComposedParentForState(n),i++){
+          const st=getElementView(n)?.getComputedStyle?.(n)||{};
+          const obstacle=n.hidden||n.hasAttribute?.('hidden')||st.display==='none'||['hidden','collapse'].includes(st.visibility)||st.contentVisibility==='hidden'||(st.opacity!==undefined&&st.opacity!==''&&Number(st.opacity)<=0.001);
+          if(i===0||n===main||['WA-DIALOG','WA-WINDOW','WA-TAB-PAGE','WA-TAB-VIEW','WA-TGRID','WA-TGETDADOS','WA-GRID','WA-TEXT-INPUT','WA-TCBROWSE','WA-TBROWSE'].includes(n.tagName)||obstacle){
+            if(parents.length<16)parents.push({...view(n),depth:i,renderObstacle:!!obstacle});
+          }
+        }
+        rows.push({...view(node),caption:parseSantanderProtheusBaseDate(node.getAttribute('caption')),
+          native:parseSantanderProtheusBaseDate(node.shadowRoot?.querySelector('button')?.textContent),
+          nativeButton:node.shadowRoot?.querySelector('button')?view(node.shadowRoot.querySelector('button')):null,
+          context:{reason:context.reason,ancestor:context.ancestor,workspaces:context.workspaces},headerEvidence:inspectSantanderBaseDateHeader(node),active,rendered,viewportVisible:santanderBaseDateRendered(node),identity,eligible:isSantanderBaseDateCandidate(node)&&!!identity&&rendered&&!!date,reasons,rawCaption:String(node.getAttribute('caption')||'').slice(0,100),rawNative:String(node.shadowRoot?.querySelector('button')?.textContent||'').slice(0,100),main:main?{...view(main),rendered:mainRendered}:null,parents});
+      }catch(e){rows.push({id:node.id,diagnosticError:String(e.message||e)});}
+      if(rows.length>=20)return rows;
+    }
+    return rows;
+  }
+  function diagnoseInvoiceControls(doc){
+    const out={dialogs:[],buttons:[],grids:[],viewport:{width:doc.documentElement?.clientWidth,height:doc.documentElement?.clientHeight,scrollX:doc.defaultView?.scrollX,scrollY:doc.defaultView?.scrollY}};
+    const seen=new Set();
+    const brief=n=>{if(!n)return null;const r=n.getBoundingClientRect?.(),st=getElementView(n)?.getComputedStyle?.(n)||{};return {id:n.id||null,tag:n.tagName,advpl:n.getAttribute?.('data-advpl'),caption:n.getAttribute?.('caption'),title:n.getAttribute?.('title'),rect:r?[r.left,r.top,r.width,r.height].map(Math.round):null,connected:n.isConnected,display:st.display,visibility:st.visibility,opacity:st.opacity,pointerEvents:st.pointerEvents,blocked:n.hasAttribute?.('blocked'),opened:n.hasAttribute?.('opened'),hidden:n.hasAttribute?.('hidden'),inert:n.hasAttribute?.('inert'),disabled:isControlLocked(n)};};
+    for(const root of collectRoots(doc))for(const n of root.querySelectorAll('wa-dialog,wa-window,wa-button,wa-tgrid,wa-tgetdados,wa-tbrowse,wa-tcbrowse')){
+      if(seen.has(n))continue;seen.add(n);
+      try{
+        if(['WA-DIALOG','WA-WINDOW'].includes(n.tagName)){if(out.dialogs.length<40)out.dialogs.push({...brief(n),active:isElementStateActive(n)});continue;}
+        if(n.tagName!=='WA-BUTTON'){if(out.grids.length<30)out.grids.push({...brief(n),active:isElementStateActive(n),headers:[...n.shadowRoot?.querySelectorAll('thead th')||[]].map(h=>h.textContent.trim()),rows:n.shadowRoot?.querySelectorAll('tbody tr').length||0});continue;}
+        const caption=invoiceOrderNorm(n.getAttribute('caption'));
+        if(!['incluir','filtrar','filtro','filtros','atualizacoes','cancelar','salvar','confirmar','ok','outrasacoes'].includes(caption)||out.buttons.length>=60)continue;
+        const native=getNativeActionTarget(n),r=native?.getBoundingClientRect?.();let hit=null;
+        if(r){const x=r.left+r.width/2,y=r.top+r.height/2;hit=doc.elementFromPoint(x,y);while(hit?.shadowRoot&&typeof hit.shadowRoot.elementFromPoint==='function'){const inner=hit.shadowRoot.elementFromPoint(x,y);if(!inner||inner===hit)break;hit=inner;}}
+        const parents=[];for(let p=n,i=0;p&&i<60;p=getComposedParentForState(p),i++)if(['WA-DIALOG','WA-WINDOW'].includes(p.tagName)||p.hasAttribute?.('blocked')||p.hasAttribute?.('hidden')||p.hasAttribute?.('inert'))parents.push(brief(p));
+        out.buttons.push({...brief(n),active:isElementStateActive(n),ready:isIssControlReady(n),exposed:invoiceOrderExposed(n),native:brief(native),hit:brief(hit),parents,html:describeActionTarget(n)});
+      }catch(e){out.error=String(e.message||e);}
+    }
+    return out;
+  }
+  function logInvoiceScreenSnapshot(doc,opts,phase,extra={}){
+    // Apenas metadados dos controles relevantes; sem HTML completo ou conteúdo de PDFs.
+    try{emitDiagnostic(opts.onLog,'NF_SCREEN_SNAPSHOT','Estado da tela e critérios de identificação.',{
+      phase,...extra,visibility:doc.visibilityState,focus:doc.hasFocus?.(),
+      baseDate:readSantanderProtheusBaseDate(doc),candidates:diagnoseSantanderBaseDate(doc),
+      entryReady:invoiceEntryReady(doc),entryBrowseReady:invoiceEntryBrowseReady(doc),
+      entryGrid:!!invoiceEntryGrid(doc),entryEmpty:invoiceEntryEmpty(doc),
+      entryMarker:!!findInvoiceEntryMarker(doc),include:!!invoiceEntryIncludeButton(doc),
+      draft:invoiceEntryDraftVisible(doc),picker:invoiceEntryPickerOpening(doc),payment:!!invoicePaymentScope(doc),
+      filterManager:!!findIssFilterManagerMarker(doc),filterCreate:!!findIssFilterCreateDialog(doc),
+      blockingAlert:hasSantanderBankBlockingAlert(doc),entryOption:describeActionTarget(findInvoiceEntryOption(doc)),controls:diagnoseInvoiceControls(doc)
+    });}catch(e){emitDiagnostic(opts.onLog,'NF_DIAGNOSTIC_ERROR','Falha isolada no diagnóstico.',{phase,error:String(e.message||e)});}
   }
 
   function findSantanderProtheusBaseDateDialog(doc) {
@@ -3689,38 +3922,25 @@
     const state = getSantanderBankMovementReadiness(source);
     if (state.bankReady || state.accountsPayableOpen)
       throw new Error('Santander COR: volte à página inicial antes de ajustar a data-base.');
-    const dateVisible = await waitForCondition(() => !!findSantanderProtheusBaseDateButton(source),
-      6000, 120, signal);
+    const dateVisible = await waitForStableCondition(() => !!readSantanderProtheusBaseDate(source),
+      6000, 120, 200, signal);
     if (!dateVisible) {
-      // Diagnostico compacto para diferenciar controle ausente de seletor antigo.
-      const found = listSantanderProtheusHeaderDateButtons(source);
-      const raw = [];
-      try {
-        for (const root of collectRoots(source)) {
-          for (const node of Array.from(root.querySelectorAll('wa-button')).filter((el) =>
-            el.id === 'COMP3078' || /\d{2}\/\d{2}\/\d{4}/.test(String(el.getAttribute('caption') || ''))).slice(0, 5)) {
-            raw.push({ id: node.id || '', caption: String(node.getAttribute('caption') || '').slice(0, 40),
-              advpl: node.getAttribute('data-advpl') || '',
-              rect: typeof node.getBoundingClientRect === 'function' ?
-                (() => { const r = node.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() : null });
-          }
-        }
-      } catch (_) {}
       emitDiagnostic(onLog, 'SANTANDER_BASE_DATE_NOT_FOUND',
-        'Botao da data-base nao encontrado; verificando WA-BUTTON real da barra superior.',
-        { eligibleCount: found.length, rawCandidates: raw.slice(0, 10) });
-      throw new Error('Santander COR: data-base da barra superior não localizada na página inicial.');
+        'Data-base nao confirmada na barra superior.',{candidates:diagnoseSantanderBaseDate(source)});
+      throw new Error('Santander COR: data-base da barra superior não localizada ou divergente na página inicial.');
     }
     const current = readSantanderProtheusBaseDate(source);
     emitDiagnostic(onLog, 'SANTANDER_BASE_DATE_CHECK', 'Conferindo data-base do Protheus antes das duas etapas.',
-      {currentDate:current,expectedDate:wanted});
-    if (current === wanted) return {ok:true,changed:false,date:wanted};
+      {currentDate:current,expectedDate:wanted,candidates:diagnoseSantanderBaseDate(source)});
     if (findSantanderProtheusBaseDateDialog(source))
       throw new Error('Santander COR: janela de data-base já estava aberta; confira manualmente antes de continuar.');
+    if (current === wanted) return {ok:true,changed:false,date:wanted};
+    if (!current) throw new Error('Santander COR: data-base deixou de estar confirmada; alteração bloqueada.');
     onStatus('SANTANDER COR — ajustando data-base do Protheus para '+wanted+'...');
     const button = findSantanderProtheusBaseDateButton(source);
-    if (!button || !await Promise.resolve(trustedClick(button)))
-      throw new Error('Santander COR: clique no botão da data-base recusado.');
+    if (!button || readSantanderProtheusBaseDateButtonText(button)!==current ||
+        readSantanderProtheusBaseDate(source)!==current || !await Promise.resolve(trustedClick(button)))
+      throw new Error('Santander COR: clique no botão da data-base recusado ou alvo ambíguo.');
     const opened = await waitForCondition(() =>
       !!findSantanderProtheusBaseDateField(source) && !!findSantanderProtheusBaseDateConfirm(source),
       8500, 100, signal);
@@ -3865,12 +4085,66 @@
     return rows;
   }
 
+  // Atalho conservador: uma grade curta só é completa quando início, fim
+  // e retorno ao início coincidem integralmente. Caso contrário, paginação original.
   async function collectSantanderBankGridRecords(doc,options) {
-    const source=doc||document,opts=options||{};
-    const first=readSantanderBankGridPage(source);
-    if(!first.length)return [];
-    return collectIssProtheusGridRecords(source,{...opts,
-      readPage:()=>readSantanderBankGridPage(source),gridResolver:findSantanderBankGrid});
+    const source=doc||document,opts=options||{},signal=opts.signal;
+    const started=Date.now();
+    const read=()=>readSantanderBankGridPage(source);
+    const fingerprint=rows=>JSON.stringify(rows.map(r=>r.identity));
+    const first=read();
+    if(!first.length){
+      if(!isSantanderBankEmptyFilterState(source))throw Error('Movimento Bancário: grade vazia sem confirmação do filtro.');
+      return [];
+    }
+    const checkPage=()=>{
+      assertIssGridUnblocked(source);
+      if(hasSantanderBankBlockingAlert(source)||findSantanderBankTransferDialog(source))throw Error('Movimento Bancário: janela impede leitura da grade.');
+      const grid=findSantanderBankGrid(source),rows=read();
+      if(!grid||!rows.length||!findIssFilterBanner(source)||
+        (opts.expectedDate&&rows.some(r=>r.date!==opts.expectedDate||r.type==='01')))
+        throw Error('Movimento Bancário: grade ou filtro mudou durante a leitura.');
+      return {grid,rows,fingerprint:fingerprint(rows)};
+    };
+    const stablePage=async()=>{
+      let last=null,since=0;
+      const ok=await waitForCondition(()=>{try{
+        const p=checkPage();if(!last||last.grid!==p.grid||last.fingerprint!==p.fingerprint)since=Date.now();last=p;
+        return Date.now()-since>=350;
+      }catch(_){last=null;since=0;return false;}},8000,80,signal);
+      if(!ok||!last)throw Error('Movimento Bancário: grade não estabilizou.');return last;
+    };
+    const move=async(action,before)=>{
+      const target=findIssGridNavigationButton(source,action,findSantanderBankGrid);
+      if(!target||!isIssControlReady(target)||!invoiceOrderExposed(target))return null;
+      const validate=()=>{const p=checkPage();if(p.grid!==before.grid||p.fingerprint!==before.fingerprint||findIssGridNavigationButton(source,action,findSantanderBankGrid)!==target)throw Error('Grade mudou antes do clique.');};
+      if(!await invoiceOrderGuardedClick(target,validate,opts))return null;
+      // Em uma posição de limite não há mudança de conteúdo: aguardar o ERP
+      // antes de concluir que o extremo é igual. Não repetir cliques de página.
+      await abortableSleep(1800,signal);
+      return stablePage();
+    };
+    if(first.length<=8&&typeof opts.onTrustedClick==='function'){
+      try{
+        const initial=await stablePage();
+        const top=await move('top',initial);
+        const bottom=top&&await move('bottom',top);
+        if(top&&bottom&&top.fingerprint===bottom.fingerprint){
+          const restored=await move('top',bottom);
+          if(restored&&restored.fingerprint===top.fingerprint&&restored.rows.length===new Set(restored.rows.map(r=>r.identity)).size){
+            emitDiagnostic(opts.onLog,'SANTANDER_BANK_GRID_SHORT','Grade curta: início, fim e retorno conferidos.',{rows:restored.rows.length,durationMs:Date.now()-started});
+            return restored.rows;
+          }
+        }
+      }catch(error){throwIfAborted(signal);emitDiagnostic(opts.onLog,'SANTANDER_BANK_GRID_FALLBACK','Atalho não confirmou todos os registros; leitura completa.',{reason:String(error.message||error)});}
+    }
+    // Não alterar a rotina de filtros nem a estratégia original para grades grandes.
+    if(hasSantanderBankBlockingAlert(source)||findSantanderBankTransferDialog(source))throw Error('Movimento Bancário: janela impede leitura completa da grade.');
+    const records=await collectIssProtheusGridRecords(source,{...opts,
+      readPage:read,gridResolver:findSantanderBankGrid});
+    if(opts.expectedDate&&records.some(r=>r.date!==opts.expectedDate||r.type==='01'))throw Error('Movimento Bancário: leitura contém registros fora do filtro.');
+    emitDiagnostic(opts.onLog,'SANTANDER_BANK_GRID_FULL','Leitura completa da grade concluída.',{rows:records.length,durationMs:Date.now()-started});
+    return records;
   }
 
   function correlateSantanderBankWithProtheus(report,records) {
@@ -4500,6 +4774,38 @@
 
   // A última conferência faz uma passada rápida, corrige SOMENTE divergências,
   // relê todos os campos e só então envia UM clique em OK. Não há retry de OK.
+  // Uma transferência confirmada pela grade exige evidência nova dos DOIS
+  // lados, comparada à fotografia anterior e às transferências desta execução.
+  // A mera presença de um documento com a mesma data não comprova gravação.
+  function santanderBankTransferProof(plan,before,after,previousPlans=[]){
+    if(!Array.isArray(before)||!Array.isArray(after))return false;
+    const side=(p,kind)=>kind==='source'?[p.values.cBcoOrig,p.values.cAgenOrig,p.values.cCtaOrig,p.values.cNaturOri]:[p.values.cBcoDest,p.values.cAgenDest,p.values.cCtaDest,p.values.cNaturDes];
+    const sides=['source','target'].map(k=>side(plan,k));
+    if(sides.some(a=>a.some(v=>!v))||JSON.stringify(sides[0])===JSON.stringify(sides[1]))return false;
+    const norm=normalizeSantanderBankHistory;
+    const identity=(p,a)=>JSON.stringify([p.date,p.values.cDocTran,p.valueCents,norm(p.values.cHist100),...a]);
+    const count=(rows,a)=>rows.filter(r=>r.date===plan.date&&norm(r.type)==='TB'&&r.valueCents===plan.valueCents&&norm(r.history)===norm(plan.values.cHist100)&&
+      (String(r.cheque||'').trim()===plan.values.cDocTran||String(r.document||'').trim()===plan.values.cDocTran)&&
+      [r.bank,r.agency,r.account,r.nature].every((v,i)=>String(v||'').trim()===a[i])).length;
+    return sides.every(a=>{
+      const key=identity(plan,a);
+      const earlier=previousPlans.reduce((n,p)=>n+['source','target'].filter(k=>identity(p,side(p,k))===key).length,0);
+      return count(after,a)===count(before,a)+earlier+1;
+    });
+  }
+
+  function inspectSantanderBankCommit(doc,date){
+    const dialogs=listIssActiveNodes(doc,node=>node.tagName==='WA-DIALOG'&&node.hasAttribute('opened'));
+    const transfers=dialogs.filter(n=>normalizeSantanderBankProtheusCaption(n.getAttribute('title'))==='movimentacao bancaria');
+    const alerts=dialogs.filter(n=>/(?:help|erro|error|problema|aviso|atencao|100docexis)/.test(normalizeSantanderBankProtheusCaption(n.getAttribute('title'))));
+    const values=transfers.length===1?getSantanderBankDraftValues(transfers[0]):null;
+    return {transferDialogs:transfers.length,blockingAlert:hasSantanderBankBlockingAlert(doc),
+      alertTitles:alerts.map(n=>String(n.getAttribute('title')||'').slice(0,200)),
+      alertMessages:alerts.flatMap(n=>listIssActiveNodes(n,x=>x.tagName==='WA-TEXT-VIEW').map(x=>String(x.getAttribute('caption')||'').replace(/<[^>]*>/g,'').slice(0,200))).slice(0,8),
+      formReadable:!!values,nonEmptyFields:values?Object.keys(values).filter(k=>k!=='dDataCred'&&(k==='nValorTran'?parseSantanderSettlementFieldCents(values[k])!==0:!!String(values[k]||'').trim())):[],
+      dateMatches:!!values&&parseSantanderProtheusBaseDate(values.dDataCred)===date};
+  }
+
   async function confirmSantanderBankFirstDraft(doc, report, options) {
     const opts=options || {};
     const signal=opts.signal;
@@ -4520,9 +4826,9 @@
     if (!read()) throw new Error('Movimento Bancário COR: campos não encontrados; OK bloqueado.');
     const fixed=[];
     onStatus('MOVIMENTO BANCÁRIO COR — conferência rápida dos campos...');
+    let current=read();
     for (const name of SANTANDER_BANK_CHECK_FIELDS) {
       throwIfAborted(signal);
-      const current=read();
       if (!current || !dialog()) throw new Error('Movimento Bancário COR: formulário mudou durante conferência; OK bloqueado.');
       if (!getSantanderBankDraftMismatches(plan,current).includes(name)) continue;
       const control=field(name);
@@ -4541,7 +4847,7 @@
           throw new Error('Movimento Bancário COR: Valor não confirmado; OK bloqueado.');
       } else {
         await dispatchIssFilterTextControl(control,expected,{
-          signal,onTrustedClick:click,onTrustedText:text,onLog,resolveControl:()=>field(name)
+          signal,onTrustedClick:click,onTrustedText:text,onLog,resolveControl:()=>field(name),bankFast:true
         });
         if (hasIssInputFocus(field(name)) && !await Promise.resolve(key('Tab',field(name))))
           throw new Error('Movimento Bancário COR: '+name+' não confirmado; OK bloqueado.');
@@ -4551,7 +4857,7 @@
         return form && !getSantanderBankDraftMismatches(plan,form).includes(name);
       },1800,65,signal);
       if (!repaired) throw new Error('Movimento Bancário COR: '+name+' continua divergente; OK bloqueado.');
-      fixed.push(name);
+      fixed.push(name);current=read();
     }
     // Conferência INDEPENDENTE após percorrer todos: alterações de um campo
     // podem modificar automaticamente outros campos do formulário.
@@ -4563,6 +4869,7 @@
     const beforeClick=read();
     if (getSantanderBankDraftMismatches(plan,beforeClick).length)
       throw new Error('Movimento Bancário COR: Protheus alterou campos antes do OK; lançamento bloqueado.');
+    if(hasSantanderBankBlockingAlert(doc))throw Error('Movimento Bancário: aviso aberto; OK bloqueado.');
     const ok=findSantanderBankTransferOkButton(dialog());
     if (!ok) throw new Error('Movimento Bancário COR: botão OK não encontrado ou ambíguo; lançamento bloqueado.');
     emitDiagnostic(onLog,'SANTANDER_BANK_FINAL_CHECK','Todos os campos e data/documento confirmados antes do OK.',{
@@ -4579,17 +4886,41 @@
     // O Protheus fecha o formulário e abre outro vazio automaticamente.
     // A baixa só segue para a próxima linha após a limpeza ESTÁVEL de todos
     // os campos — jamais repetir OK num estado incerto.
-    const reset=await waitForStableCondition(
-      ()=>isSantanderBankTransferFormEmpty(doc,plan.date),16000,100,400,signal);
-    if (!reset) throw new Error('Movimento Bancário COR: OK enviado, porém o Protheus não retornou ao formulário zerado (ou apresentou aviso). Confira manualmente; não repita OK.');
+    const started=Date.now();let state='',stableSince=0;
+    const reset=await waitForCondition(()=>{
+      const next=hasSantanderBankBlockingAlert(doc)?'alert':isSantanderBankTransferFormEmpty(doc,plan.date)?'reset':'';
+      if(next!==state){state=next;stableSince=Date.now();}
+      return !!state&&Date.now()-stableSince>=400;
+    },45000,100,signal);
+    if(reset&&state==='alert'){
+      emitDiagnostic(onLog,'SANTANDER_BANK_OK_ALERT','Protheus exibiu aviso após OK; nenhuma repetição.',inspectSantanderBankCommit(doc,plan.date));
+      throw Error('Movimento Bancário: Protheus apresentou aviso após OK; confira a mensagem. Não repita OK.');
+    }
+    let proof='reset';
+    if(!reset){
+      const detail=inspectSantanderBankCommit(doc,plan.date);
+      emitDiagnostic(onLog,'SANTANDER_BANK_OK_TIMEOUT','45 segundos sem reset confirmado.',{...detail,rowNumber:plan.rowNumber});
+      // Não fechar um formulário preenchido nem navegar atrás de um modal.
+      const grid=findSantanderBankGrid(doc),rules=getSantanderBankFilterRules(plan.date);
+      if(detail.transferDialogs||detail.blockingAlert||!grid||!invoiceOrderExposed(grid)||
+        !getSantanderBankMovementReadiness(doc).bankReady||!isSantanderBankFilterApplied(doc,rules)||!Array.isArray(opts.registeredBefore))
+        throw Error('Movimento Bancário: OK enviado; gravação incerta ou formulário ainda aberto. Confira manualmente; não repita OK.');
+      onStatus('MOVIMENTO BANCÁRIO — verificando a transferência na grade, sem repetir OK...');
+      const rows=await collectSantanderBankGridRecords(doc,{...opts,expectedDate:plan.date});
+      const previous=(opts.confirmedBefore||[]).map(entry=>getSantanderBankFirstDraftPlan({...report,identified:[entry]}));
+      if(!santanderBankTransferProof(plan,opts.registeredBefore,rows,previous)||hasSantanderBankBlockingAlert(doc)||findSantanderBankTransferDialog(doc))
+        throw Error('Movimento Bancário: não foi possível comprovar ambos os lados na grade. Confira manualmente; não repita OK.');
+      proof='grid';
+    }
     if (!getSantanderBankMovementReadiness(doc).bankReady)
-      throw new Error('Movimento Bancário COR: formulário zerou, mas a rotina bancária não está confirmada.');
-    emitDiagnostic(onLog,'SANTANDER_BANK_OK_RESET','Após OK, formulário reaberto e 13 campos zerados; próximo movimento liberado.',{
-      rowNumber:plan.rowNumber,repaired:fixed,checked:SANTANDER_BANK_CHECK_FIELDS.length
+      throw new Error('Movimento Bancário COR: rotina bancária não confirmada após OK.');
+    emitDiagnostic(onLog,proof==='grid'?'SANTANDER_BANK_OK_GRID':'SANTANDER_BANK_OK_RESET',
+      proof==='grid'?'Transferência nova comprovada nos dois lados da grade.':'Após OK, formulário reaberto e zerado.',{
+      rowNumber:plan.rowNumber,repaired:fixed,checked:SANTANDER_BANK_CHECK_FIELDS.length,durationMs:Date.now()-started
     });
     return {ok:true,firstRow:plan.rowNumber,documentNumber:plan.values.cDocTran,
       date:plan.date,valueCents:plan.valueCents,fieldsChecked:SANTANDER_BANK_CHECK_FIELDS.length,
-      fieldsRepaired:fixed,saved:true,dialogReset:true};
+      fieldsRepaired:fixed,saved:true,dialogReset:proof==='reset',confirmation:proof};
   }
 
   async function prepareSantanderBankFirstDraft(doc, report, options) {
@@ -4656,14 +4987,14 @@
       if (read() === value) return;
       await dispatchIssFilterTextControl(field, value, {
         signal, onTrustedClick: trustedClick, onTrustedText: trustedText,
-        onLog, resolveControl: resolve
+        onLog, resolveControl: resolve,bankFast:true
       });
-      if (!await waitForCondition(() => read() === value, 2500, 80, signal))
+      if (!await waitForCondition(() => read() === value, 2500, 40, signal))
         throw new Error('Movimento Bancário COR: ' + name + ' não recebeu o valor esperado. OK não acionado.');
       const active = resolve();
       if (active && hasIssInputFocus(active) && !await Promise.resolve(trustedKey('Tab', active)))
         throw new Error('Movimento Bancário COR: falha ao confirmar ' + name + '. OK não acionado.');
-      if (!await waitForStableCondition(() => read() === value, 2500, 80, 160, signal))
+      if (!await waitForStableCondition(() => {const c=resolve();return !!c&&isIssControlReady(c)&&!hasSantanderBankBlockingAlert(doc)&&read()===value;}, 2500, 50, 100, signal))
         throw new Error('Movimento Bancário COR: ' + name + ' mudou após confirmação. OK não acionado.');
       emitDiagnostic(onLog, 'SANTANDER_BANK_DRAFT_FIELD', 'Campo preenchido e conferido.', {field:name});
     }
@@ -4685,9 +5016,11 @@
     if (!moneyControl) throw new Error('Movimento Bancário COR: valor indisponível.');
     if (parseSantanderSettlementFieldCents(readIssSettlementFieldValue(moneyControl)) !== plan.valueCents) {
       const writtenValue = (plan.valueCents / 100).toFixed(2).replace('.', ',');
-      if (!await Promise.resolve(trustedClick(moneyControl)) || !focusIssFilterTextControl(moneyControl))
+      if (!hasIssInputFocus(moneyControl)&&!await Promise.resolve(trustedClick(moneyControl)))
         throw new Error('Movimento Bancário COR: não foi possível focar Valor.');
-      await Promise.resolve(trustedText(writtenValue, moneyControl));
+      const activeMoney=await waitForIssInputReady(moneyControl,{signal,resolveControl:money,bankFast:true},false);
+      if(!activeMoney||!focusIssFilterTextControl(activeMoney))throw Error('Movimento Bancário: Valor indisponível.');
+      await Promise.resolve(trustedText(writtenValue, activeMoney));
       if (!await waitForCondition(() => parseSantanderSettlementFieldCents(readIssSettlementFieldValue(money())) === plan.valueCents, 3000, 80, signal))
         throw new Error('Movimento Bancário COR: Valor divergente. OK não acionado.');
       const current = money();
@@ -5100,20 +5433,29 @@
     return dialog ? findUniqueIssButtonByCaption(doc || document, caption, 'tbutton', dialog) : null;
   }
 
-  function isIssFilterTokenSequenceValid(panel, conditionCaptions) {
+  function issFilterTokensEqual(actual,expected){
+    return Array.isArray(actual)&&actual.length===expected.length&&actual.every((caption,i)=>normalizeIssNavigationLabel(caption,false)===normalizeIssNavigationLabel(expected[i],false));
+  }
+  function readIssFilterExpressionTokens(doc){
+    const dialog=findIssFilterCreateDialog(doc);if(!dialog)return null;
+    const panels=[...dialog.querySelectorAll('wa-panel[data-advpl="tscrollbox"]')].filter(isElementActive);
+    if(panels.length!==1)return null;
+    return [...panels[0].querySelectorAll('wa-button[data-advpl="tbutton"]')].filter(isElementActive).map(n=>n.getAttribute('caption')||'');
+  }
+  function isIssFilterTokenSequenceValid(panel, conditionCaptions, expressionTokens) {
     if (!panel || !conditionCaptions.length) return false;
-    const expected = conditionCaptions.flatMap((caption, index) => index ? ['e', caption] : [caption]);
+    const expected = expressionTokens||conditionCaptions.flatMap((caption, index) => index ? ['e', caption] : [caption]);
     const actual = Array.from(panel.querySelectorAll('wa-button[data-advpl="tbutton"]'))
       .filter(isElementActive).map((node) => node.getAttribute('caption') || '');
     return actual.length === expected.length && actual.every((caption, index) =>
       normalizeIssNavigationLabel(caption, false) === normalizeIssNavigationLabel(expected[index], false));
   }
 
-  function isIssFilterExpressionComplete(doc, conditionCaptions) {
+  function isIssFilterExpressionComplete(doc, conditionCaptions, expressionTokens) {
     const first = findIssFilterConditionButton(doc, conditionCaptions[0]);
     // Na gravação, os tokens são filhos do tscrollbox da expressão (não da toolbar).
     const panel = first && first.closest('wa-panel[data-advpl="tscrollbox"]');
-    return isIssFilterTokenSequenceValid(panel, conditionCaptions);
+    return isIssFilterTokenSequenceValid(panel, conditionCaptions, expressionTokens);
   }
 
   function findIssFilterLogicalConnectorButton(doc, caption) {
@@ -5331,6 +5673,7 @@
     let candidate = null;
     let previousInput = null;
     let stableSince = 0;
+    const stability=opts.bankFast===true?70:180;
     const ready = await waitForCondition(() => {
       candidate = resolve();
       const inner = getInnerEditable(candidate);
@@ -5344,8 +5687,8 @@
         return false;
       }
       if (inner !== previousInput) { previousInput = inner; stableSince = Date.now(); }
-      return Date.now() - stableSince >= 180;
-    }, 5000, 60, opts.signal);
+      return Date.now() - stableSince >= stability;
+    }, 5000, opts.bankFast===true?35:60, opts.signal);
     return ready ? candidate : null;
   }
 
@@ -5387,11 +5730,11 @@
       targetValue: target
     });
 
-    if (onTrustedClick) {
+    if (onTrustedClick && !(opts.bankFast===true&&hasIssInputFocus(control))) {
       const clicked = await Promise.resolve(onTrustedClick(control));
       if (!clicked) return false;
-    }
-    control = await waitForIssInputReady(control, opts, false);
+      control = await waitForIssInputReady(control, opts, false);
+    } else if(opts.bankFast!==true)control = await waitForIssInputReady(control, opts, false);
     if (!control || !focusIssFilterTextControl(control)) return false;
     emitDiagnostic(onLog, 'ISS_CORRETORA_TEXT_WRITE', 'Enviando texto confiável para o input interno selecionado.', {
       target: describeActionTarget(control),
@@ -5401,7 +5744,7 @@
     const written = !!(await Promise.resolve(onTrustedText(writeValue, control)));
     const confirmed = written && await waitForStableCondition(
       () => isIssControlReady(control) && readIssFilterTextControl(control) === target,
-      2500, 60, 180, signal);
+      2500, opts.bankFast===true?35:60, opts.bankFast===true?70:180, signal);
     emitDiagnostic(onLog, 'ISS_CORRETORA_TEXT_AFTER', 'Valor do campo imediatamente após a escrita confiável.', {
       target: describeActionTarget(control),
       writeAccepted: written,
@@ -6944,45 +7287,36 @@
   function invoiceDateOperatorMatches(label){return String(label||'').trim()==='>='||invoiceDateOperatorAliases.includes(invoiceOrderNorm(label));}
   function invoiceRecentRules(fields){return [{field:'Fornecedor',operator:'Igual a',value:fields.supplierCode},{field:'Data Emissao',operator:'Maior ou igual a',value:invoiceFourMonthStart(fields.issueDate),valueType:'date',invoiceRecentDate:true}];}
   function invoiceRecentRulesValid(rules){return rules.length===2&&rules[0].field==='Fornecedor'&&rules[0].operator==='Igual a'&&invoiceDateFieldAliases.includes(invoiceOrderNorm(rules[1].field))&&invoiceDateOperatorMatches(rules[1].operator)&&rules[1].valueType==='date'&&!!invoiceDateKey(rules[1].value);}
-  const invoiceFilterGroups=new WeakMap();
-  function clearInvoiceFilterGroups(doc){invoiceFilterGroups.delete(doc);}
-  function invoiceGroupRules(doc,mode,rules){
-    const group=invoiceFilterGroups.get(doc)?.[mode];
-    if(!group)return [rules];
-    if(!group.some(r=>String(r[0].value)===String(rules[0].value)&&invoiceDateKey(r[1].value)<=invoiceDateKey(rules[1].value)))return [];
-    return group;
+  function buildInvoiceSupplierFilter(requested){
+    if(!Array.isArray(requested)||!requested.length||requested.length>20||requested.some(r=>!Array.isArray(r)||!invoiceRecentRulesValid(r)))throw Error('NF: regras de fornecedor/data inválidas.');
+    const suppliers=requested.map(r=>String(r[0].value));
+    if(suppliers.some(v=>!/^\d{6}$/.test(v))||new Set(suppliers).size!==suppliers.length)throw Error('NF: fornecedores inválidos ou repetidos no filtro.');
+    // Um único corte de emissão, pelo menor início solicitado, preserva a busca
+    // de todos os fornecedores. Correspondência final continua por nota/fornecedor.
+    const earliest=requested.map(r=>r[1]).sort((a,b)=>invoiceDateKey(a.value).localeCompare(invoiceDateKey(b.value)))[0];
+    const sets=requested.map(r=>[{...r[0]},{...earliest}]);
+    const combined=sets.length>1;
+    const rules=sets.map((r,i)=>({...r[0],invoiceTokensBefore:combined?(i?['ou']:['(']):[]}));
+    rules.push({...earliest,invoiceTokensBefore:combined?[')','e']:['e']});
+    return {sets,rules,suppliers,date:earliest.value};
   }
-  function invoiceGroupAccepts(doc,mode,fields,supplier,date){
-    const rules=invoiceRecentRules(fields);
-    return invoiceGroupRules(doc,mode,rules).some(r=>String(r[0].value)===supplier&&invoiceDateKey(date)&&invoiceDateKey(date)>=invoiceDateKey(r[1].value));
+  const invoiceCombinedFilters=new WeakMap();
+  function invoiceRuleKey(rules){return invoiceRecentRulesValid(rules)?String(rules[0].value)+'|'+invoiceDateKey(rules[1].value):'';}
+  function invoiceRuleSetsMatch(sets,supplier,date){const key=invoiceDateKey(date);return !!key&&sets.some(r=>String(r[0].value)===supplier&&key>=invoiceDateKey(r[1].value));}
+  function invoiceBrowseRuleSets(doc,mode,rules){
+    if(!invoiceRecentRulesValid(rules))return [];
+    const state=invoiceCombinedFilters.get(doc);
+    if(!state||state.mode!==mode)return [rules];
+    if(state.banner!==findIssFilterBanner(doc)||state.button!==findIssCorretoraFilterButton(doc))return [];
+    return state.sets.some(r=>String(r[0].value)===String(rules[0].value)&&invoiceDateKey(r[1].value)<=invoiceDateKey(rules[1].value))?state.sets:[];
   }
-  function invoiceFilterPlan(fields){
-    const bySupplier=new Map();
-    for(const f of fields){
-      if(!f.supplierCode||!invoiceDateKey(f.issueDate))throw Error('NF: fornecedor ou data inválida no lote.');
-      const previous=bySupplier.get(f.supplierCode);
-      if(!previous||invoiceDateKey(f.issueDate)<invoiceDateKey(previous.issueDate))bySupplier.set(f.supplierCode,f);
-    }
-    return [...bySupplier.values()].map(invoiceRecentRules);
+  function invoiceRecentGridMatches(grid,rules,sets=[rules]){
+    if(!grid||!sets.length)return false;
+    const cols=invoiceOrderColumns(grid.root,{supplier:['fornecedor'],date:invoiceDateFieldAliases});if(!cols)return false;
+    const rows=[...grid.root.querySelectorAll('tbody tr')].filter(r=>[...r.querySelectorAll('td')].some(t=>invoiceOrderCellValue(t)));
+    return rows.length>0&&rows.every(r=>invoiceRuleSetsMatch(sets,invoiceOrderCellValue(invoiceOrderCell(r,cols.supplier)),invoiceOrderCellValue(invoiceOrderCell(r,cols.date))));
   }
-  async function runInvoiceGroupFilters(doc,fields,opts){
-    const plans=invoiceFilterPlan(fields),mode=opts.entryDocuments?'entry':'purchase';
-    if(!plans.length)throw Error('NF: lote sem fornecedores para filtrar.');
-    const prefix=String(opts.filterName||'AUTO NF')+' '+Date.now();
-    const names=plans.map((r,i)=>prefix+' '+r[0].value+' '+i);
-    const state=invoiceFilterGroups.get(doc)||{};delete state[mode];invoiceFilterGroups.set(doc,state);
-    try{
-      for(let i=0;i<plans.length;i++){
-        throwIfAborted(opts.signal);
-        if(i===plans.length-1)state[mode]=plans;
-        await runIssCorretoraDynamicFilter(doc,{...opts,rules:plans[i],filterName:names[i],invoiceGroup:true,
-          managerAlreadyOpen:i>0,prepareOnly:i<plans.length-1,selectedFilterNames:names.slice(0,i+1)});
-      }
-      emitDiagnostic(opts.onLog,'NF_GROUP_FILTERS_APPLIED','Filtros por fornecedor selecionados e aplicados juntos.',{mode,count:plans.length,names});
-    }catch(e){delete state[mode];throw e;}
-  }
-  function invoiceRecentGridMatches(grid,rules,alternatives=[rules]){if(!grid)return false;const cols=invoiceOrderColumns(grid.root,{supplier:['fornecedor'],date:invoiceDateFieldAliases});if(!cols)return false;const rows=[...grid.root.querySelectorAll('tbody tr')].filter(r=>[...r.querySelectorAll('td')].some(t=>invoiceOrderCellValue(t)));const min=invoiceDateKey(rules[1].value);return rows.length>0&&rows.every(r=>{const date=invoiceDateKey(invoiceOrderCellValue(invoiceOrderCell(r,cols.date)));return alternatives.some(rule=>invoiceOrderCellValue(invoiceOrderCell(r,cols.supplier))===String(rule[0].value)&&!!date&&date>=invoiceDateKey(rule[1].value));});}
-  function invoicePurchaseOrderFilterApplied(doc,rules){return invoicePurchaseOrderReady(doc)&&!!findIssFilterBanner(doc)&&invoiceRecentRulesValid(rules)&&invoiceGroupRules(doc,'purchase',rules).length>0&&(invoicePurchaseOrderEmpty(doc)||invoiceRecentGridMatches(invoicePurchaseOrderGrid(doc),rules,invoiceGroupRules(doc,'purchase',rules)));}
+  function invoicePurchaseOrderFilterApplied(doc,rules){const sets=invoiceBrowseRuleSets(doc,'purchase',rules);return sets.length>0&&invoicePurchaseOrderReady(doc)&&!!findIssFilterBanner(doc)&&(invoicePurchaseOrderEmpty(doc)||invoiceRecentGridMatches(invoicePurchaseOrderGrid(doc),rules,sets));}
   // 6.2.18 — consulta dos últimos itens do fornecedor e inclusão assistida de um único pedido COR.
   // Nunca usa COMP fixo, nunca grava sem confirmação explícita, nem repete Salvar.
   const invoiceOrderNorm = v => normalizeSantanderBankProtheusCaption(v).replace(/[^a-z0-9]/g,'');
@@ -7004,7 +7338,8 @@
   function invoiceOrderCellValue(cell){return String(cell?.querySelector('label')?.textContent??cell?.textContent??'').trim();}
   function invoiceOrderBrowsePage(doc,fields){
     const rules=invoiceRecentRules(fields);
-    if(!invoicePurchaseOrderFilterApplied(doc,rules)||hasSantanderBankBlockingAlert(doc))throw Error('NF: filtro de pedidos não confirmado ou janela de aviso aberta.');
+    const ruleSets=invoiceBrowseRuleSets(doc,'purchase',rules);
+    if(!ruleSets.length||!invoicePurchaseOrderFilterApplied(doc,rules)||hasSantanderBankBlockingAlert(doc))throw Error('NF: filtro de pedidos não confirmado ou janela de aviso aberta.');
     if(invoicePurchaseOrderEmpty(doc))return {grid:null,rows:[],empty:true,fingerprint:'EMPTY'};
     const grid=invoicePurchaseOrderGrid(doc);if(!grid)throw Error('NF: grade de pedidos ausente.');
     const cols=invoiceOrderColumns(grid.root,{number:['numero','pedido','numerodopedido','numeropedido','npedido','nopedido','numerodepedido','pedidodecompra'],date:['dataemissao','dtemissao','emissao'],supplier:['fornecedor'],value:['vlrtotal','valortotal','total'],item:['item']});
@@ -7014,11 +7349,11 @@
       const get=k=>invoiceOrderCellValue(invoiceOrderCell(row,cols[k]));
       const number=get('number'),item=get('item'),date=parseSantanderProtheusBaseDate(get('date')),supplier=get('supplier'),cents=parseSantanderSettlementFieldCents(get('value'));
       if(!Array.from(row.querySelectorAll('td')).some(td=>invoiceOrderCellValue(td)))continue;
-      if(!/^\d+$/.test(number)||!/^\d+$/.test(item)||!date||!invoiceGroupAccepts(doc,'purchase',fields,supplier,date)||!Number.isSafeInteger(cents)||cents<0)throw Error('NF: registro da grade incompleto ou divergente; consulta interrompida.');
+      if(!/^\d+$/.test(number)||!/^\d+$/.test(item)||!date||!invoiceRuleSetsMatch(ruleSets,supplier,date)||!Number.isSafeInteger(cents)||cents<0)throw Error('NF: registro da grade incompleto ou divergente; consulta interrompida.');
       rows.push({number,item,date,supplier,cents});
     }
     if(!rows.length)throw Error('NF: grade sem linhas, mas ausência de pedidos não confirmada.');
-    if(new Set(rows.map(r=>r.supplier+'|'+r.number+'|'+r.item)).size!==rows.length)throw Error('NF: identidade dos itens ambígua na grade.');
+    if(new Set(rows.map(r=>r.number+'|'+r.item+'|'+r.supplier)).size!==rows.length)throw Error('NF: identidade dos itens ambígua na grade.');
     return {grid:grid.g,rows,empty:false,fingerprint:JSON.stringify(rows)};
   }
   function invoiceOrderNavButton(doc,page,action){
@@ -7039,13 +7374,13 @@
   }
   function invoiceOrderGuardedClick(target,validate,opts,double=false){
     throwIfAborted(opts.signal);validate();const doc=target.ownerDocument,n=getNativeActionTarget(target);
-    let blocked=false,started=false;
+    let blocked=false,started=false,guardError=null;
     const guard=e=>{if(!e.composedPath().includes(n)&&!e.composedPath().includes(target))return;
-      if(!started&&!blocked){try{validate();throwIfAborted(opts.signal);started=true;}catch(_){blocked=true;}}
+      if(!started&&!blocked){try{validate();throwIfAborted(opts.signal);started=true;}catch(error){blocked=true;guardError=String(error?.message||error);}}
       if(blocked){e.preventDefault();e.stopImmediatePropagation();}
     };
     const events=['pointerdown','mousedown','click','dblclick'];events.forEach(t=>doc.addEventListener(t,guard,true));
-    return (async()=>{try{const ok=await (double?opts.onTrustedDoubleClick(target):opts.onTrustedClick(target));return !!ok&&!blocked;}finally{events.forEach(t=>doc.removeEventListener(t,guard,true));}})();
+    return (async()=>{try{const ok=await (double?opts.onTrustedDoubleClick(target):opts.onTrustedClick(target));emitDiagnostic(opts.onLog,'NF_CLICK_GUARD_RESULT','Resultado da guarda de eventos.',{ok:!!ok,blocked,started,guardError,target:describeActionTarget(target)});if(blocked&&!started){try{opts.onPreDispatchBlocked?.({guardError});}catch(_){}}return !!ok&&!blocked;}finally{events.forEach(t=>doc.removeEventListener(t,guard,true));}})();
   }
   async function invoiceOrderStablePage(doc,fields,opts){
     let previous='',since=0,last=null,error='';
@@ -7080,41 +7415,16 @@
       }
     }
   }
-  async function scanInvoicePurchaseGroup(doc,fields,opts,limit){
-    const records=new Map(),visited=new Set();
-    const identity=r=>JSON.stringify([r.supplier,r.number,r.item]);
-    let page=await invoiceOrderStablePage(doc,fields,opts);
-    if(!page.empty){
-      page=await invoiceOrderMove(doc,fields,opts,'top',page);
-      const verified=await invoiceOrderMove(doc,fields,opts,'top',page);
-      if(verified.fingerprint!==page.fingerprint)throw Error('NF: início da grade conjunta não confirmado.');
-      page=verified;let finished=false;
-      for(let i=0;i<500;i++){
-        throwIfAborted(opts.signal);
-        if(visited.has(page.fingerprint))throw Error('NF: paginação circular na grade conjunta.');
-        visited.add(page.fingerprint);
-        for(const row of page.rows){const k=identity(row),old=records.get(k);if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('NF: pedido alterado durante consulta.');records.set(k,row);}
-        const next=await invoiceOrderMove(doc,fields,opts,'pageDown',page);
-        if(next.empty)throw Error('NF: grade conjunta esvaziou durante consulta.');
-        if(next.fingerprint===page.fingerprint){
-          const end=await invoiceOrderMove(doc,fields,opts,'bottom',page);
-          if(end.fingerprint!==page.fingerprint)throw Error('NF: consulta conjunta incompleta.');
-          finished=true;break;
-        }
-        page=next;
-      }
-      if(!finished)throw Error('NF: limite de páginas na consulta conjunta.');
-    }
-    const recent=[...records.values()].filter(r=>r.supplier===fields.supplierCode).slice(-limit);
-    const matches=invoicePurchaseRecentMatches(recent,fields);
-    emitDiagnostic(opts.onLog,'NF_PURCHASE_GROUP_SCAN','Grade conjunta conferida; resultados separados por fornecedor.',{supplier:fields.supplierCode,total:records.size,count:recent.length});
-    return {recent,matches,fingerprint:page.fingerprint};
-  }
   async function scanInvoicePurchaseOrdersOnce(doc,fields,opts){
     const limit=Number.isInteger(opts.recentLimit)&&opts.recentLimit>=10&&opts.recentLimit<=200?opts.recentLimit:10;
-    if((invoiceFilterGroups.get(doc)?.purchase?.length||0)>1)return scanInvoicePurchaseGroup(doc,fields,opts,limit);
     opts.onStatus?.('NOTA FISCAL — conferindo os últimos '+limit+' registros do fornecedor…');
     let end=await invoiceOrderStablePage(doc,fields,opts),records=end.rows;
+    const supplierRows=rows=>rows.filter(r=>r.supplier===fields.supplierCode);
+    const sets=invoiceBrowseRuleSets(doc,'purchase',invoiceRecentRules(fields));
+    const combined=sets.length>1;
+    const suppliers=opts.batchAllSuppliers===true?sets.map(r=>String(r[0].value)):[fields.supplierCode];
+    if(!suppliers.length||!suppliers.includes(fields.supplierCode))throw Error('NF: escopo da consulta de pedidos não confirmado.');
+    const needsMore=rows=>{const counts=new Map();for(const r of rows)counts.set(r.supplier,(counts.get(r.supplier)||0)+1);return suppliers.some(code=>(counts.get(code)||0)<limit);};
     if(!end.empty){
       const initial=end;
       end=await invoiceOrderMove(doc,fields,opts,'bottom',initial);
@@ -7122,7 +7432,7 @@
       let shortConfirmed=false;
       // Para grades curtas, confirme também o início: estar no fim sozinho
       // não prova que não existem linhas acima em uma janela pequena.
-      if(end.rows.length<limit&&end.fingerprint===initial.fingerprint&&invoiceOrderNavButton(doc,end,'top')){
+      if(needsMore(end.rows)&&end.fingerprint===initial.fingerprint&&invoiceOrderNavButton(doc,end,'top')){
         const top=await invoiceOrderMove(doc,fields,opts,'top',end);
         shortConfirmed=top.fingerprint===end.fingerprint;
         if(!shortConfirmed){const back=await invoiceOrderMove(doc,fields,opts,'bottom',top);if(back.fingerprint!==end.fingerprint)throw Error('NF: fim da grade mudou durante a consulta.');end=back;}
@@ -7135,11 +7445,11 @@
         end=probe;
       }
       records=end.rows;
-      if(!shortConfirmed&&records.length<limit){
-        let current=end;const identity=r=>r.number+'|'+r.item;
+      if(!shortConfirmed&&needsMore(records)){
+        let current=end;const identity=r=>r.number+'|'+r.item+'|'+r.supplier;
         // Volte páginas apenas para completar os dez últimos. Exija sobreposição
         // coerente (ou uma página anterior totalmente distinta e ordenada).
-        for(let i=0;i<limit&&records.length<limit;i++){
+        for(let i=0;i<(combined?500:limit)&&needsMore(records);i++){
           const action=invoiceOrderNavButton(doc,current,'pageUp')?'pageUp':invoiceOrderNavButton(doc,current,'up')?'up':null;
           if(!action)break;
           const prior=await invoiceOrderMove(doc,fields,opts,action,current);if(prior.fingerprint===current.fingerprint)break;
@@ -7150,13 +7460,13 @@
           if(!tail.length&&identity(prefix[prefix.length-1])>=identity(records[0]))throw Error('NF: ordem da grade não confirmada.');
           records=[...prefix,...records];current=prior;
         }
-        if(records.length<limit){const top=await invoiceOrderMove(doc,fields,opts,'top',current);if(top.fingerprint!==current.fingerprint)throw Error('NF: histórico anterior não conferido. Não é seguro criar.');current=top;}
+        if(needsMore(records)){const top=await invoiceOrderMove(doc,fields,opts,'top',current);if(top.fingerprint!==current.fingerprint)throw Error('NF: histórico anterior não conferido. Não é seguro criar.');current=top;}
         const bottom=await invoiceOrderMove(doc,fields,opts,'bottom',current);if(bottom.fingerprint!==end.fingerprint)throw Error('NF: últimos registros mudaram durante a consulta.');end=bottom;
       }
     }
-    const recent=records.slice(-limit);const matches=invoicePurchaseRecentMatches(recent,fields);
+    const recent=supplierRows(records).slice(-limit);const matches=invoicePurchaseRecentMatches(recent,fields);
     emitDiagnostic(opts.onLog,'NF_COR_PURCHASE_SCAN','Últimos registros conferidos por fornecedor, data e centavos.',{count:recent.length,limit,rows:recent,matchCount:matches.length,empty:end.empty});
-    return {recent,matches,fingerprint:end.fingerprint};
+    return {recent,matches,fingerprint:end.fingerprint,...(opts.batchAllSuppliers===true?{recentBySupplier:Object.fromEntries(suppliers.map(code=>[code,records.filter(r=>r.supplier===code).slice(-limit)]))}:{})};
   }
   function invoicePurchaseRecentMatches(recent,fields){
     recent=recent.filter(r=>r.supplier===fields.supplierCode);
@@ -7346,12 +7656,18 @@
     for(let attempt=1;attempt<=maxAttempts;attempt++){
       throwIfAborted(opts.signal);
       if(success())return true;
-      if(hasSantanderBankBlockingAlert(doc)||!allowed())throw Error('NF: '+label+' bloqueado pelo estado da tela.');
+      if(hasSantanderBankBlockingAlert(doc)||!allowed()){
+        logInvoiceScreenSnapshot(doc,opts,'navigation-precondition-blocked',{label,attempt,allowed:!!allowed(),target:describeActionTarget(find())});
+        throw Error('NF: '+label+' bloqueado pelo estado da tela.');
+      }
       const target=find();let clicked=false,preDispatchBlocked=false;
       opts.onStatus?.('NOTA FISCAL — '+label+' (tentativa '+attempt+'/'+maxAttempts+')…');
+      const attemptStartedAt=Date.now();
+      logInvoiceScreenSnapshot(doc,opts,'navigation-before',{label,attempt,target:describeActionTarget(target)});
       if(target){
-        const navigationOpts={...opts,onTrustedClick:n=>opts.onTrustedClick(n,{onPreDispatchBlocked:()=>{preDispatchBlocked=true;}})};
-        clicked=await invoiceOrderGuardedClick(target,()=>{if(!allowed()||find()!==target||hasSantanderBankBlockingAlert(doc))throw Error('Alvo mudou.');},navigationOpts);
+        const navigationOpts={...opts,onPreDispatchBlocked:()=>{preDispatchBlocked=true;},onTrustedClick:n=>opts.onTrustedClick(n,{noScroll:opts.noScroll===true||invoiceOrderExposed(n),onPreDispatchBlocked:()=>{preDispatchBlocked=true;}})};
+        if(!allowed()||find()!==target||hasSantanderBankBlockingAlert(doc)){preDispatchBlocked=true;emitDiagnostic(opts.onLog,'NF_NAV_PRE_DISPATCH_BLOCKED','Estado mudou antes de despachar o clique.',{label,attempt,target:describeActionTarget(target),current:describeActionTarget(find())});}
+        else clicked=await invoiceOrderGuardedClick(target,()=>{if(!allowed()||find()!==target||hasSantanderBankBlockingAlert(doc))throw Error('Alvo mudou.');},navigationOpts);
       }
       emitDiagnostic(opts.onLog,'NF_COR_PURCHASE_BUTTON_ATTEMPT','Ação de navegação, com conferência antes de repetir.',{label,attempt,found:!!target,clicked,preDispatchBlocked});
       if(!clicked&&(!target||preDispatchBlocked)){
@@ -7361,7 +7677,13 @@
         opts.onStatus?.('NOTA FISCAL — localizando novamente '+label+'…');
         await abortableSleep(300,opts.signal);continue;
       }
-      if(await waitForStableCondition(success,timeout,150,500,opts.signal))return true;
+      let nextProgress=Date.now()+3000,checks=0;
+      const observed=()=>{checks++;const matched=success();if(Date.now()>=nextProgress){nextProgress=Date.now()+3000;logInvoiceScreenSnapshot(doc,opts,'navigation-progress',{label,attempt,checks,matched,elapsedMs:Date.now()-attemptStartedAt});}return matched;};
+      if(await waitForStableCondition(observed,timeout,150,500,opts.signal)){emitDiagnostic(opts.onLog,'NF_NAV_EFFECT_CONFIRMED','Efeito da navegação confirmado.',{label,attempt,checks,elapsedMs:Date.now()-attemptStartedAt});logInvoiceScreenSnapshot(doc,opts,'navigation-confirmed',{label,attempt});return true;}
+      logInvoiceScreenSnapshot(doc,opts,'navigation-timeout',{label,attempt,clicked,checks,elapsedMs:Date.now()-attemptStartedAt});
+      // Um clique de inclusão entregue pode ter iniciado um formulário ainda não reconhecido.
+      // Nunca duplicar esse clique quando o resultado não é conhecido.
+      if(/^Incluir\b/i.test(label))break;
       // Clique entregue: não repetir durante uma transição ambígua.
       if(!allowed()||hasSantanderBankBlockingAlert(doc))break;
       await abortableSleep(1000,opts.signal);
@@ -7384,6 +7706,7 @@
     opts.onStatus?.('NOTA FISCAL — fechando Pedidos de Compra…');
     const closed=()=>!invoicePurchaseDraftVisible(doc)&&!invoicePurchaseOrderGrid(doc)&&!findInvoicePurchaseOrderMarker(doc)&&!hasSantanderBankBlockingAlert(doc)&&!!findInvoicePurchaseOrderOption(doc)&&invoiceOrderExposed(findInvoicePurchaseOrderOption(doc));
     await invoicePurchaseClickWithEffect(doc,opts,{label:'Fechar Pedidos de Compra',find:()=>invoicePurchaseBrowseCloseButton(doc),allowed:()=>invoicePurchaseBrowseExposed(doc),success:closed,timeout:6000});
+    invoiceCombinedFilters.delete(doc);
     emitDiagnostic(opts.onLog,'NF_COR_PURCHASE_BROWSE_CLOSED','Pedidos de Compra encerrado; menu disponível.',{});
   }
   // Documento de Entrada: identidade própria, sem reutilizar a grade de compras.
@@ -7395,7 +7718,7 @@
   function invoiceEntryEmpty(doc){if(!findInvoiceEntryMarker(doc)||findIssFilterManagerMarker(doc)||findIssFilterCreateDialog(doc))return false;const marker=findActiveTextMarker(doc,'sem registros para o filtro selecionado',{preferLeaf:true});if(!marker)return false;const g=invoiceEntryGrid(doc);return !g||!Array.from(g.root.querySelectorAll('tbody tr')).some(r=>invoiceOrderCellValue(invoiceOrderCell(r,g.cols.number)));}
   function invoiceEntryReady(doc){return !!findIssCorretoraFilterButton(doc)&&!!(invoiceEntryGrid(doc)||invoiceEntryEmpty(doc))&&!findIssFilterManagerMarker(doc)&&!findIssFilterCreateDialog(doc)&&!hasSantanderBankBlockingAlert(doc);}
   function invoiceEntrySupplierValues(doc){const g=invoiceEntryGrid(doc);return g?Array.from(g.root.querySelectorAll('tbody tr')).filter(r=>Array.from(r.querySelectorAll('td')).some(t=>invoiceOrderCellValue(t))).map(r=>invoiceOrderCellValue(invoiceOrderCell(r,g.cols.supplier))):[];}
-  function invoiceEntryFilterApplied(doc,rules){return invoiceEntryReady(doc)&&!!findIssFilterBanner(doc)&&invoiceRecentRulesValid(rules)&&invoiceGroupRules(doc,'entry',rules).length>0&&(invoiceEntryEmpty(doc)||invoiceRecentGridMatches(invoiceEntryGrid(doc),rules,invoiceGroupRules(doc,'entry',rules)));}
+  function invoiceEntryFilterApplied(doc,rules){const sets=invoiceBrowseRuleSets(doc,'entry',rules);return sets.length>0&&invoiceEntryReady(doc)&&!!findIssFilterBanner(doc)&&(invoiceEntryEmpty(doc)||invoiceRecentGridMatches(invoiceEntryGrid(doc),rules,sets));}
   function invoiceHomeReady(doc){
     if(hasSantanderBankBlockingAlert(doc)||invoicePurchaseDraftVisible(doc)||findInvoicePurchaseOrderMarker(doc)||findInvoiceEntryMarker(doc)||findIssFilterManagerMarker(doc)||findIssFilterCreateDialog(doc)||findSantanderProtheusBaseDateDialog(doc))return false;
     if(listIssActiveNodes(doc,n=>['WA-TGRID','WA-TGETDADOS'].includes(n.tagName)).some(isElementStateActive))return false;
@@ -7406,6 +7729,7 @@
   }
   async function openInvoiceEntryDocument(doc,opts){
     if(invoiceEntryReady(doc))return;
+    invoiceCombinedFilters.delete(doc);
     const home=()=>invoiceHomeReady(doc);
     if(!home())throw Error('NF: volte à tela inicial do Protheus antes de abrir Documento de Entrada.');
     if(!findInvoiceEntryOption(doc)||!invoiceOrderExposed(findInvoiceEntryOption(doc)))await invoicePurchaseClickWithEffect(doc,opts,{label:'Atualizações',find:()=>findIssCorretoraUpdatesButton(doc),allowed:home,success:()=>!!findInvoiceEntryOption(doc)&&invoiceOrderExposed(findInvoiceEntryOption(doc)),timeout:10000});
@@ -7431,13 +7755,14 @@
   }
 
   function invoiceEntryPage(doc,fields){
-    if(!invoiceEntryFilterApplied(doc,invoiceRecentRules(fields)))throw Error('NF: filtro do Documento de Entrada não confirmado.');
+    const rules=invoiceRecentRules(fields),ruleSets=invoiceBrowseRuleSets(doc,'entry',rules);
+    if(!ruleSets.length||!invoiceEntryFilterApplied(doc,rules))throw Error('NF: filtro do Documento de Entrada não confirmado.');
     if(invoiceEntryEmpty(doc))return {grid:null,rows:[],empty:true,fingerprint:'EMPTY'};
     const g=invoiceEntryGrid(doc);if(!g)throw Error('NF: grade do Documento de Entrada não encontrada.');
     const rows=[];for(const r of g.root.querySelectorAll('tbody tr')){if(!Array.from(r.querySelectorAll('td')).some(t=>invoiceOrderCellValue(t)))continue;
       const get=k=>invoiceOrderCellValue(invoiceOrderCell(r,g.cols[k]));const raw=get('number'),supplier=get('supplier'),store=get('store'),series=get('series'),date=parseSantanderProtheusBaseDate(get('date')),cents=parseSantanderSettlementFieldCents(get('value'));
       // Números antigos alfanuméricos são registros válidos, mas não equivalem a uma NF numérica.
-      if(!raw||!invoiceGroupAccepts(doc,'entry',fields,supplier,date)||!store)throw Error('NF: registro do Documento de Entrada incompleto ou fornecedor divergente.');
+      if(!raw||!invoiceRuleSetsMatch(ruleSets,supplier,date)||!store)throw Error('NF: registro do Documento de Entrada incompleto ou fornecedor divergente.');
       rows.push({number:invoiceEntryNumber(raw),raw,series,supplier,store,date,cents});
     }
     if(!rows.length)throw Error('NF: grade vazia sem confirmação de ausência de registros.');
@@ -7510,7 +7835,7 @@
       }
       if(!finished)throw Error('NF: limite de páginas excedido; não foi possível conferir todos os documentos.');
     }
-    const all=[...records.values()].filter(r=>r.supplier===fields.supplierCode),matches=all.filter(r=>r.number===number),occupiedNumbers=[...new Set(all.map(r=>r.number).filter(Boolean))];emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SCAN','Conferência por número em toda a grade filtrada.',{number,pages,count:records.size,matches,empty:current.empty,occupiedCount:occupiedNumbers.length,elapsedMs:Date.now()-scanStartedAt});return {matches,count:all.length,pages,occupiedNumbers,records:all};
+    const allRecords=[...records.values()],all=allRecords.filter(r=>r.supplier===fields.supplierCode),matches=all.filter(r=>r.number===number),occupiedNumbers=[...new Set(all.map(r=>r.number).filter(Boolean))];emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SCAN','Conferência por número em toda a grade filtrada.',{number,pages,count:all.length,matches,empty:current.empty,occupiedCount:occupiedNumbers.length,elapsedMs:Date.now()-scanStartedAt});return {matches,count:all.length,pages,occupiedNumbers,records:all,allRecords};
   }
   function invoiceEntryIncludeButton(doc){if(!invoiceEntryReady(doc))return null;return chooseIssReadyControl(listIssActiveNodes(doc,n=>n.tagName==='WA-BUTTON'&&n.getAttribute('data-advpl')==='tbrowsebutton'&&normalizeSantanderBankProtheusCaption(n.getAttribute('caption'))==='incluir'&&invoiceOrderExposed(n)));}
   // c103Form (Nao/Sim) identifica a tela, não é o número da nota.
@@ -7613,11 +7938,41 @@
     if(Object.keys(expected).some(k=>k==='number'?!invoiceEntryNumberMatches(actual[k],fields):actual[k]!==expected[k]))throw Error('NF: cabeçalho mudou durante o preenchimento.');
     emitDiagnostic(opts.onLog,'NF_COR_ENTRY_HEADER_READY','Cabeçalho preenchido; documento não salvo.',{actual});return {ok:true,actual};
   }
+  function invoiceEntryIncludeGate(doc,fields,opts,rules){
+    const observedDate=readSantanderProtheusBaseDate(doc),expectedDate=fields.issueDate;
+    const alert=hasSantanderBankBlockingAlert(doc),ready=invoiceEntryBrowseReady(doc),button=invoiceEntryIncludeButton(doc);
+    const prechecked=opts.batchPrechecked===true,filterOk=prechecked?null:invoiceEntryFilterApplied(doc,rules);
+    const reasons=[];
+    if(!observedDate)reasons.push('data-base não identificada');else if(observedDate!==expectedDate)reasons.push('data-base divergente: '+observedDate+' / '+expectedDate);
+    if(alert)reasons.push('aviso do ERP ativo');
+    if(!ready)reasons.push('grade de entrada ainda não disponível ou janela sobreposta');
+    if(!button)reasons.push('botão Incluir não localizado, desabilitado, ambíguo ou encoberto');
+    if(!prechecked&&!filterOk)reasons.push('filtro de fornecedor/data não confirmado');
+    return {ok:reasons.length===0,reasons,observedDate,expectedDate,alert,ready,prechecked,filterOk,button:describeActionTarget(button)};
+  }
+  async function waitInvoiceEntryIncludeGate(doc,fields,opts,rules){
+    let state,last='',next=0;const startedAt=Date.now();
+    const inspect=()=>{state=invoiceEntryIncludeGate(doc,fields,opts,rules);const key=JSON.stringify([state.reasons,state.observedDate,state.button?.id]);
+      if(key!==last||Date.now()>=next){last=key;next=Date.now()+3000;emitDiagnostic(opts.onLog,'NF_ENTRY_INCLUDE_GATE','Condições para inclusão de Documento de Entrada.',{...state,elapsedMs:Date.now()-startedAt});}
+      return state.ok;
+    };
+    logInvoiceScreenSnapshot(doc,opts,'entry-include-wait-start',{expectedDate:fields.issueDate,prechecked:opts.batchPrechecked===true});
+    const ok=await waitForStableCondition(inspect,15000,200,500,opts.signal);
+    if(!ok){state=invoiceEntryIncludeGate(doc,fields,opts,rules);logInvoiceScreenSnapshot(doc,opts,'entry-include-wait-timeout',{gate:state});throw Error('NF: Incluir Documento de Entrada indisponível: '+(state.reasons.join('; ')||'estado não estabilizou')+'.');}
+    logInvoiceScreenSnapshot(doc,opts,'entry-include-wait-ready',{gate:state});
+  }
   async function beginInvoiceEntryDocument(doc,fields,opts){
     const rules=invoiceRecentRules(fields);
     const draft=()=>!!invoiceEntryDraftScope(doc);
     if(opts.reuseBlank===true){if(!invoiceEntryBlankDraft(doc)||readSantanderProtheusBaseDate(doc)!==fields.issueDate)throw Error('NF: formulário vazio ou data-base não confirmada para a próxima nota.');}
-    else await invoicePurchaseClickWithEffect(doc,opts,{label:'Incluir Documento de Entrada',find:()=>invoiceEntryIncludeButton(doc),allowed:()=> (opts.batchPrechecked===true?readSantanderProtheusBaseDate(doc)===fields.issueDate&&invoiceEntryBrowseExposed(doc):invoiceEntryFilterApplied(doc,rules))&&!!invoiceEntryIncludeButton(doc),success:draft,timeout:20000});
+    else {
+      if(invoiceEntryDraftVisible(doc))throw Error('NF: formulário de entrada já aberto antes da inclusão; não será reutilizado sem autorização.');
+      await waitInvoiceEntryIncludeGate(doc,fields,opts,rules);
+      await invoicePurchaseClickWithEffect(doc,opts,{label:'Incluir Documento de Entrada',find:()=>invoiceEntryIncludeButton(doc),allowed:()=>{
+        // Guarda rápida: repetir a leitura real antes de cada despacho, sem confiar no snapshot.
+        return !hasSantanderBankBlockingAlert(doc)&&readSantanderProtheusBaseDate(doc)===fields.issueDate&&invoiceEntryBrowseExposed(doc)&&(opts.batchPrechecked===true||invoiceEntryFilterApplied(doc,rules));
+      },success:draft,timeout:20000});
+    }
     emitDiagnostic(opts.onLog,'NF_COR_ENTRY_DRAFT','Inclusão aberta; nenhum documento preenchido ou salvo.',{number:fields.number});return {ok:true};
   }
   // Documento de Entrada: o pedido é vinculado via F6, não por digitação do número na grade.
@@ -7646,7 +8001,7 @@
       const check=row.querySelector('td[id="0"] .image-cell')||row.cells[0]?.querySelector('.image-cell');const icon=String(check?.getAttribute('style')||'').toLowerCase();const checked=/\blbok_mdi\.png\b/.test(icon)?true:/\blbno_mdi\.png\b/.test(icon)?false:null;
       const data={number:get('number'),item:get('item'),product:get('product'),quantity:parseSantanderSettlementFieldCents(get('qty')),price:parseSantanderSettlementFieldCents(get('price'))};if(!/^\d+$/.test(data.number)||!/^\d+$/.test(data.item)||!data.product||!Number.isSafeInteger(data.quantity)||!Number.isSafeInteger(data.price)||checked===null)return null;
       rows.push({...data,checked,check,row});}
-    if(new Set(rows.map(r=>r.supplier+'|'+r.number+'|'+r.item)).size!==rows.length)return null;return {...p,rows};
+    if(new Set(rows.map(r=>r.number+'|'+r.item)).size!==rows.length)return null;return {...p,rows};
   }
   const invoiceEntryOrderIdentity=r=>r.number+'|'+r.item;
   function invoiceEntryOrderCandidates(rows,known,fields){const numbers=new Set(known.map(r=>r.number));return rows.filter(r=>r.quantity===100&&r.price===fields.netCents&&(!numbers.size||numbers.has(r.number))&&(!numbers.size||known.some(k=>k.number===r.number&&(k.item===r.item||String(k.item).startsWith('soma de ')))));}
@@ -7907,26 +8262,56 @@
     return !invoiceEntryDraftVisible(doc)&&!invoiceEntryPickerOpening(doc)&&!hasSantanderBankBlockingAlert(doc)&&invoiceEntryReady(doc)&&!invoicePaymentScope(doc);
   }
   function invoiceEntryBrowseExposed(doc){return invoiceEntryBrowseReady(doc)&&!!invoiceEntryIncludeButton(doc);}
+  async function waitInvoicePurchaseBatchDate(doc,opts){
+    let observed='',last='',ready=false;
+    const stable=await waitForStableCondition(()=>{
+      ready=invoicePurchaseOrderReady(doc);observed=readSantanderProtheusBaseDate(doc);
+      const same=observed===last;last=observed;
+      return ready&&!!observed&&same;
+    },15000,150,300,opts.signal);
+    emitDiagnostic(opts.onLog,'NF_BATCH_PURCHASE_BASE_DATE','Conferencia da data-base na grade de pedidos.',{observed,ready,stable,...(!stable?{candidates:diagnoseSantanderBaseDate(doc)}:{})});
+    if(!stable)throw Error('Data-base não confirmada em Pedidos de Compra.');
+    return observed;
+  }
   async function waitInvoiceBatchBrowse(doc,day,opts,requireInclude=false){
     let observed='',ready=false,include=false;
+    const startedAt=Date.now();let nextSnapshot=startedAt+5000;
+    logInvoiceScreenSnapshot(doc,opts,'entry-wait-start',{day,requireInclude});
     const stable=await waitForStableCondition(()=>{
       observed=readSantanderProtheusBaseDate(doc);
       ready=invoiceEntryBrowseReady(doc);
       include=ready&&(!requireInclude||!!invoiceEntryIncludeButton(doc));
+      if(Date.now()>=nextSnapshot){nextSnapshot=Date.now()+5000;logInvoiceScreenSnapshot(doc,opts,'entry-wait-progress',{day,observed,ready,include,elapsedMs:Date.now()-startedAt});}
       return observed===day&&ready&&include;
     },15000,150,300,opts.signal);
-    if(stable)return;
-    emitDiagnostic(opts.onLog,'NF_BATCH_ENTRY_NOT_READY','Documento de Entrada não estabilizou.',{day,observed,ready,requireInclude,include,headerCandidates:listSantanderProtheusHeaderDateButtons(doc,true).map(x=>({id:x.node.id,date:x.date})),empty:invoiceEntryEmpty(doc)});
+    if(stable){emitDiagnostic(opts.onLog,'NF_BATCH_ENTRY_READY','Grade e data-base confirmadas.',{day,observed,elapsedMs:Date.now()-startedAt});return;}
+    logInvoiceScreenSnapshot(doc,opts,'entry-wait-timeout',{day,observed,elapsedMs:Date.now()-startedAt});
+    emitDiagnostic(opts.onLog,'NF_BATCH_ENTRY_NOT_READY','Documento de Entrada não estabilizou.',{day,observed,ready,requireInclude,include,candidates:diagnoseSantanderBaseDate(doc)});
     if(!observed)throw Error('NF: não foi possível ler a data-base. Esperada: '+day+'.');
     if(observed!==day)throw Error('NF: data-base do Protheus '+observed+'; esperada '+day+'.');
     throw Error(ready&&requireInclude?'NF: botão Incluir indisponível no Documento de Entrada.':'NF: grade do Documento de Entrada indisponível. Confira se há uma janela aberta.');
   }
-  function invoiceEntryReviewedState(doc,fields,review){
-    if(!invoiceEntryDraftScope(doc)||hasSantanderBankBlockingAlert(doc)||invoiceEntryPickerOpening(doc))return false;
-    const due=invoiceEntryDueGrid(doc),row=invoiceEntrySingleRow(due),actual=invoiceEntryReadItems(doc),header=Object.fromEntries(['number','series','supplier','species'].map(k=>[k,readIssFilterTextControl(invoiceEntryHeaderField(doc,k))]));
-    if(!row||!actual||!invoiceEntryNumberMatches(header.number,fields))return false;
-    const now={...header,...actual,nature:readIssFilterTextControl(invoiceEntryNature(doc)),dueDate:invoiceOrderCellValue(invoiceOrderCell(row,due.cols.due))};
-    return Object.keys(review).every(k=>now[k]===review[k]);
+  function invoiceEntryReviewedDiagnostic(doc,fields,review){
+    const errors=[];let now=null;
+    try{
+      if(!review)return {ok:false,errors:['conferência ausente'],now};
+      if(!invoiceEntryDraftScope(doc))errors.push('formulário não identificado');
+      if(hasSantanderBankBlockingAlert(doc))errors.push('aviso do Protheus');
+      if(invoiceEntryPickerOpening(doc))errors.push('seletor de pedidos aberto');
+      if(errors.length)return {ok:false,errors,now};
+      const due=invoiceEntryDueGrid(doc),row=invoiceEntrySingleRow(due),actual=invoiceEntryReadItems(doc),header=Object.fromEntries(['number','series','supplier','species'].map(k=>[k,readIssFilterTextControl(invoiceEntryHeaderField(doc,k))]));
+      if(!row)errors.push('duplicata não identificada');
+      if(!actual)errors.push('item não identificado');
+      if(!invoiceEntryNumberMatches(header.number,fields))errors.push('número da nota');
+      now={...header,...actual,nature:readIssFilterTextControl(invoiceEntryNature(doc)),dueDate:row?invoiceOrderCellValue(invoiceOrderCell(row,due.cols.due)):null};
+      for(const k of Object.keys(review))if(now[k]!==review[k])errors.push(k);
+    }catch(e){errors.push(String(e.message||e));}
+    return {ok:errors.length===0,errors,now};
+  }
+  function invoiceEntryReviewedState(doc,fields,review){return invoiceEntryReviewedDiagnostic(doc,fields,review).ok;}
+  function invoiceEntrySavePreflight(doc,fields,review){
+    const form=invoiceEntryReviewedDiagnostic(doc,fields,review),date=readSantanderProtheusBaseDate(doc),expectedDate=parseSantanderProtheusBaseDate(fields.issueDate);
+    return {ok:form.ok&&!!expectedDate&&date===expectedDate,formOk:form.ok,errors:form.errors,actual:form.now,date,expectedDate,dateOk:!!expectedDate&&date===expectedDate};
   }
   // Conferir imediatamente, sem inferir gravação por desaparecimento da janela.
   async function waitInvoiceEntryReset(doc,opts){
@@ -7944,10 +8329,26 @@
   }
   async function saveInvoiceEntryDocument(doc,fields,review,opts){
     throwIfAborted(opts.signal);
-    if(!review||!invoiceEntryReviewedState(doc,fields,review)||(opts.batchSave===true&&readSantanderProtheusBaseDate(doc)!==fields.issueDate))throw Error('NF: documento ou data-base mudou após a conferência. Salvar bloqueado.');
+    // O formulário pode estar terminando um redesenho após abrir Duplicatas.
+    // Releitura curta e estável, sem refazer digitação nem clicar em Salvar.
+    let preflight=null;
+    const inspect=()=>invoiceEntrySavePreflight(doc,fields,review);
+    const stable=await waitForStableCondition(()=>{preflight=inspect();return preflight.ok;},4500,120,240,opts.signal);
+    const validateState=()=>{
+      const state=inspect();
+      if(!state.ok){
+        emitDiagnostic(opts.onLog,'NF_ENTRY_SAVE_BLOCKED','Conferência separada de documento e data-base antes de Salvar.',{...state,review,candidates:diagnoseSantanderBaseDate(doc)});
+        if(!state.dateOk)throw Error('NF: data-base '+(state.date||'não localizada')+'; esperada '+state.expectedDate+'. Salvar bloqueado.');
+        throw Error('NF: conferência do documento divergente: '+state.errors.join(', ')+'. Salvar bloqueado.');
+      }
+      return state;
+    };
+    if(!stable){validateState();throw Error('NF: documento ou data-base instável após conferência. Salvar bloqueado.');}
+    const verified=validateState();
+    emitDiagnostic(opts.onLog,'NF_ENTRY_SAVE_PREFLIGHT','Documento e data-base confirmados antes de Salvar.',{...verified});
     const target=invoiceEntryDraftAction(doc,'salvar');if(!target)throw Error('NF: Salvar do Documento de Entrada não localizado.');
     const noScroll={...opts,onTrustedClick:(t,o)=>opts.onTrustedClick(t,{...o,noScroll:true})};
-    const validate=()=>{if(!invoiceEntryReviewedState(doc,fields,review)||invoiceEntryDraftAction(doc,'salvar')!==target)throw Error('NF: documento alterado antes de salvar.');};
+    const validate=()=>{validateState();if(invoiceEntryDraftAction(doc,'salvar')!==target)throw Error('NF: botão Salvar alterado antes de salvar.');};
     opts.onSaveAttempt?.();emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SAVE_ATTEMPT','Gravação autorizada; clique único no formulário de entrada.',{review});
     const clicked=await invoiceOrderGuardedClick(target,validate,noScroll);
     emitDiagnostic(opts.onLog,'NF_COR_ENTRY_SAVE_CLICK','Clique enviado; nunca repetir Salvar.',{clicked});
@@ -7965,7 +8366,7 @@
 
   // Anexo da nota: localizar o registro NOVO antes de abrir Conhecimento.
   function invoiceAttachmentRow(doc,fields,wanted){
-    if(!invoiceEntryBrowseExposed(doc))return null;
+    if(wanted.supplier!==fields.supplierCode||!invoiceEntryBrowseExposed(doc))return null;
     const page=invoiceEntryPage(doc,fields),g=invoiceEntryGrid(doc);if(!g||page.empty)return null;
     const hits=[...g.root.querySelectorAll('tbody tr')].filter(row=>{
       const get=k=>invoiceOrderCellValue(invoiceOrderCell(row,g.cols[k]));
@@ -8010,6 +8411,43 @@
     const f=wizard?.field;return String(f?.shadowRoot?.querySelector('input')?.value??f?.value??f?.getAttribute('value')??'').trim();
   }
   function invoiceAttachmentFileMatches(value,fileName){return !!value&&String(value).trim().replace(/^"|"$/g,'').split(/[\\/]/).pop().toLowerCase()===String(fileName).toLowerCase();}
+  // Detecta apenas marcadores visíveis da janela de upload observada.
+  // Não depende de COMP fixo nem de um seletor HTML ainda não confirmado.
+  function invoiceAttachmentUploadState(doc){
+    const titles=[],progress=[],files=[];
+    const seen=new Set();
+    for(const root of collectRoots(doc)){
+      for(const node of root.querySelectorAll('wa-dialog,wa-window,wa-text-view,label,span,div,p,[title],[caption],[role]')){
+        if(seen.has(node))continue;seen.add(node);
+        const values=[node.getAttribute('title'),node.getAttribute('caption'),node.getAttribute('aria-label'),Array.from(node.childNodes||[]).filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ')];
+        if(!node.children?.length){const t=node.textContent;if(t&&t.length<100)values.push(t);}
+        const texts=values.map(v=>normalizeText(v));
+        const title=texts.includes('upload de arquivos');
+        const pct=texts.map(t=>t.match(/^progresso\s*:\s*(\d{1,3})\s*%$/)).find(Boolean);
+        const count=texts.map(t=>t.match(/^arquivo\s+(\d+)\s+de\s+(\d+)$/)).find(Boolean);
+        if(!(title||pct||count)||!isElementStateActive(node))continue;
+        if(title)titles.push(node);
+        if(pct&&Number(pct[1])<=100)progress.push({node,percent:Number(pct[1])});
+        if(count)files.push({node,current:Number(count[1]),total:Number(count[2])});
+      }
+    }
+    const within=(node,scope)=>{for(let n=node;n;n=getComposedParentForState(n))if(n===scope)return true;return false;};
+    const candidates=new Map();
+    for(const title of titles){
+      for(let scope=title,depth=0;scope&&depth<12;scope=getComposedParentForState(scope),depth++){
+        if(['BODY','HTML'].includes(scope.tagName)||scope.getAttribute?.('data-advpl')==='twindow')break;
+        const r=scope.getBoundingClientRect?.();if(!r||r.width>900||r.height>650)continue;
+        const pp=progress.filter(p=>within(p.node,scope)),ff=files.filter(f=>within(f.node,scope));
+        if(!pp.length||!ff.length)continue;
+        const percents=new Set(pp.map(p=>p.percent));
+        if(percents.size!==1||ff.some(f=>f.current!==1||f.total!==1))return {visible:true,complete:false,ambiguous:true};
+        const percent=pp[0].percent;
+        candidates.set(pp[0].node,{visible:true,complete:percent===100,percent,scope,title:describeActionTarget(title),progress:describeActionTarget(pp[0].node),file:describeActionTarget(ff[0].node)});break;
+      }
+    }
+    if(candidates.size!==1)return {visible:titles.length>0,complete:false,ambiguous:candidates.size>1};
+    const result=[...candidates.values()][0];delete result.scope;return result;
+  }
   function invoiceAttachmentCloseButton(doc){
     if(!invoiceEntryBrowseExposed(doc))return null;
     const markers=listIssActiveNodes(doc,n=>n.tagName==='WA-TEXT-VIEW'&&invoiceEntryNames.some(x=>invoiceOrderNorm(x)===invoiceOrderNorm(n.getAttribute('caption')))&&!/^[•·]/.test(String(n.getAttribute('caption')||'').trim()));
@@ -8109,6 +8547,7 @@
 
   async function closeInvoiceEntryBatchBrowse(doc,opts){
     await invoicePurchaseClickWithEffect(doc,opts,{label:'Fechar Documento de Entrada',find:()=>invoiceAttachmentCloseButton(doc),allowed:()=>invoiceEntryBrowseExposed(doc)&&!invoicePaymentScope(doc),success:()=>invoiceHomeReady(doc),timeout:8000});
+    invoiceCombinedFilters.delete(doc);
   }
   function invoiceAttachmentScanReusable(scan,page,key){
     return !!scan&&scan.key===key&&scan.records.length>0&&!page.empty&&
@@ -8159,8 +8598,9 @@
     let w=invoiceAttachmentWizard(doc);if(!w||invoiceAttachmentObject(w))throw Error('NF: Wizard não está vazio; anexo bloqueado.');
     const pick=invoiceAttachmentButton(w.scope,'selecionar','tbutton');if(!pick)throw Error('NF: Selecionar arquivo não localizado.');
     if(typeof opts.waitManualAttachment!=='function')throw Error('NF: controle de retomada do anexo indisponível.');
-    const fileReady=()=>{const now=invoiceAttachmentWizard(doc);return !!now&&now.scope===w.scope&&k.isConnected&&!hasSantanderBankBlockingAlert(doc)&&invoiceAttachmentFileMatches(invoiceAttachmentObject(now),opts.fileName)&&!!invoiceAttachmentButton(w.scope,'avancar','tbutton');};
-    const manualState=()=>{const now=invoiceAttachmentWizard(doc);return {ok:fileReady(),sameWizard:!!now&&now.scope===w.scope,object:now?.scope===w.scope?invoiceAttachmentObject(now):''};};
+    const fileReadyFor=now=>!!now&&now.scope===w.scope&&k.isConnected&&!hasSantanderBankBlockingAlert(doc)&&invoiceAttachmentFileMatches(invoiceAttachmentObject(now),opts.fileName)&&!!invoiceAttachmentButton(w.scope,'avancar','tbutton');
+    const fileReady=()=>fileReadyFor(invoiceAttachmentWizard(doc));
+    const manualState=(inspectUpload=false)=>{const now=invoiceAttachmentWizard(doc),sameWizard=!!now&&now.scope===w.scope,object=sameWizard?invoiceAttachmentObject(now):'';return {ok:fileReadyFor(now),sameWizard,originalWizardPresent:w.scope.isConnected!==false&&k.isConnected!==false,otherWizard:!!now&&!sameWizard,object,correctFile:invoiceAttachmentFileMatches(object,opts.fileName),upload:inspectUpload?invoiceAttachmentUploadState(doc):null};};
     opts.onStatus?.('NOTA FISCAL — abrindo seletor para anexar PDF manualmente…');
     const clicked=await invoiceOrderGuardedClick(pick,()=>{const now=invoiceAttachmentWizard(doc);if(now?.scope!==w.scope||invoiceAttachmentObject(now)||invoiceAttachmentButton(w.scope,'selecionar','tbutton')!==pick||hasSantanderBankBlockingAlert(doc))throw Error('Wizard mudou.');},local);
     // Não usar o helper de seleção nativa. Mesmo se o retorno do clique for
@@ -8220,7 +8660,7 @@
     try{
       const grid=invoiceDraftRows(doc),errors=[],rows=[];
       if(grid.ids.length!==items.length)errors.push('Quantidade de itens divergente');
-      for(const x of items){const r=invoiceDraftVerify(doc,{...fields,netCents:x.cents},x.product,x.item);if(!r.ok)errors.push(...r.errors.map(e=>x.item+': '+e));if(r.values)rows.push({item:x.item,...r.values});}
+      for(const x of items){const r=invoiceDraftVerify(doc,{...fields,netCents:x.cents},x.product,x.item);if(!r.ok)errors.push(...r.errors.map(e=>x.item+': '+e));if(r.values){if(x.center&&r.values.center!==x.center)errors.push(x.item+': Centro de custo divergente do primeiro item');rows.push({item:x.item,...r.values});}}
       const total=rows.reduce((sum,r)=>sum+r.total,0),wanted=items.reduce((sum,r)=>sum+r.cents,0);
       if(total!==wanted||rows.length!==items.length)errors.push('Total dos itens divergente');
       const first=rows[0]||{};return {ok:errors.length===0,errors,values:{...first,total,items:rows}};
@@ -8257,15 +8697,22 @@
   async function prepareInvoicePurchaseGroup(doc,fields,notes,scan,opts){
     if(!Array.isArray(notes)||notes.length<2||notes.length>20||notes.some(f=>f.supplierKey!==fields.supplierKey||!Number.isSafeInteger(f.netCents)||f.netCents<=0))throw Error('NF: agrupamento inválido.');
     const first=await prepareInvoicePurchaseOrder(doc,fields,scan,opts);
-    const items=[{item:'0001',product:first.product,cents:fields.netCents}];
+    // O cadastro do fornecedor pode preencher outro centro. A referência pertence
+    // somente a este pedido, e deve ser preservada em todos os seus itens.
+    const center=invoiceDraftRead(doc,'0001').center;
+    if(!center)throw Error('NF: centro de custo do primeiro item não confirmado.');
+    const items=[{item:'0001',product:first.product,cents:fields.netCents,center}];
+    emitDiagnostic(opts.onLog,'NF_PURCHASE_GROUP_CENTER','Centro do primeiro item adotado para todos os itens do pedido.',{supplier:fields.supplierCode,sourceItem:'0001',center});
     for(const f of notes.slice(1)){
       const item=await invoiceDraftAppendItem(doc,items,fields,opts),local={...opts,purchaseItem:item};
       const product=first.product;
       if(invoiceDraftRead(doc,item).product!==product)await invoiceDraftEditCell(doc,'product',product,product,local);
       await invoiceDraftEditCell(doc,'qty','1',100,local);
       await invoiceDraftEditCell(doc,'price',(f.netCents/100).toFixed(2).replace('.',','),f.netCents,local);
-      if(!invoiceDraftRead(doc,item).center)await invoiceDraftEditCell(doc,'center','13102','13102',local);
-      items.push({item,product,cents:f.netCents});
+      const previousCenter=invoiceDraftRead(doc,item).center;
+      if(previousCenter!==center)await invoiceDraftEditCell(doc,'center',center,center,local);
+      emitDiagnostic(opts.onLog,'NF_PURCHASE_ITEM_CENTER','Centro de custo conferido com o primeiro item.',{item,sourceItem:'0001',expected:center,previous:previousCenter,actual:invoiceDraftRead(doc,item).center});
+      items.push({item,product,cents:f.netCents,center});
       const result=invoiceDraftVerifyGroup(doc,fields,items);
       // Armazém pode ser preenchido na conferência humana, mas demais campos não podem divergir.
       if(!result.ok&&result.errors.some(e=>!/^\d{4}: Armazém$/.test(e)))throw Error('NF: item do grupo divergente: '+result.errors.join(', '));
@@ -8334,6 +8781,15 @@
     opts.onStatus?.('NOTA FISCAL — aguardando o Protheus gravar e reabrir o formulário vazio…');
     let {reset,closed}=await waitInvoicePurchaseSaveOutcome(doc,opts);
     if(!reset&&!closed)throw Error('NF: formulário não zerou após Salvar. Confira manualmente; não repita o lançamento.');
+    if(opts.express===true){
+      // Sem consulta anterior não se pode inferir qual registro é novo na grade.
+      // Exigir a confirmação de reinclusão vazia, sem novo clique em Salvar.
+      if(!saveClickAccepted||!reset||!invoicePurchaseBlankDraft(doc))throw Error('NF Express: gravação não confirmada pelo formulário vazio. Confira manualmente; não repita o pedido.');
+      opts.onSaveConfirmed?.();emitDiagnostic(opts.onLog,'NF_EXPRESS_PURCHASE_SAVED','Pedido gravado; formulário vazio confirmado. Número será selecionado no F6 após aprovação.',{});
+      if(opts.keepBlank===true)return {reset:true,closed:false,matches:[]};
+      await invoicePurchaseClickWithEffect(doc,opts,{label:'Cancelar formulário vazio',find:()=>invoiceDraftButton(doc,'cancelar','draft'),allowed:()=>invoicePurchaseBlankDraft(doc),success:()=>invoicePurchaseBrowseExposed(doc),timeout:6000});
+      return {reset:true,closed:true,matches:[]};
+    }
     if(opts.batchSave===true){
       if(!saveClickAccepted)throw Error('NF: clique em Salvar não confirmado; confira antes de repetir.');
       if(!reset&&closed){
@@ -8370,13 +8826,19 @@
   async function runIssCorretoraDynamicFilter(doc, options) {
     const source = doc || document;
     const opts = options || {};
-    if(!opts.invoiceGroup){const state=invoiceFilterGroups.get(source);if(state){if(opts.entryDocuments)delete state.entry;if(opts.purchaseOrders)delete state.purchase;}}
     const purchaseMode=opts.purchaseOrders===true;
     const entryMode=opts.entryDocuments===true;
     const bankMode=opts.bankMovement===true;
     const receivablesMode=opts.receivables===true;
+    const mode=entryMode?'entry':purchaseMode?'purchase':null;
+    const requested=opts.invoiceFilterSets;
+    if(requested!==undefined&&(!mode||!Array.isArray(requested)||!requested.length||requested.length>20||requested.some(r=>!Array.isArray(r)||!invoiceRecentRulesValid(r))||new Set(requested.map(r=>String(r[0].value))).size!==requested.length))throw Error('NF: conjunto de filtros inválido.');
+    if(mode)invoiceCombinedFilters.delete(source);
+    const invoicePlan=mode?buildInvoiceSupplierFilter(requested||[opts.rules]):null;
+    const sets=invoicePlan?invoicePlan.sets:[opts.rules];
+    const combined=sets.length>1;
     const findFilterButton=receivablesMode?findSantanderReceivablesFilterButton:(bankMode?findSantanderBankFilterButton:findIssCorretoraFilterButton);
-    const filterApplied=(doc)=>entryMode?invoiceEntryFilterApplied(doc,opts.rules):purchaseMode?invoicePurchaseOrderFilterApplied(doc,opts.rules):receivablesMode?isSantanderReceivablesFilterApplied(doc,opts.rules):(bankMode?isSantanderBankFilterApplied(doc,opts.rules):isIssGridFilteredByRules(doc,opts.rules));
+    const filterApplied=(doc)=>combined?(!!findIssFilterBanner(doc)&&(entryMode?invoiceEntryReady(doc)&&(invoiceEntryEmpty(doc)||invoiceRecentGridMatches(invoiceEntryGrid(doc),sets[0],sets)):invoicePurchaseOrderReady(doc)&&(invoicePurchaseOrderEmpty(doc)||invoiceRecentGridMatches(invoicePurchaseOrderGrid(doc),sets[0],sets)))):entryMode?invoiceEntryFilterApplied(doc,opts.rules):purchaseMode?invoicePurchaseOrderFilterApplied(doc,opts.rules):receivablesMode?isSantanderReceivablesFilterApplied(doc,opts.rules):(bankMode?isSantanderBankFilterApplied(doc,opts.rules):isIssGridFilteredByRules(doc,opts.rules));
     const signal = opts.signal;
     const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : function () {};
     const onLog = typeof opts.onLog === 'function' ? opts.onLog : function () {};
@@ -8385,13 +8847,15 @@
     const onTrustedKey = typeof opts.onTrustedKey === 'function' ? opts.onTrustedKey : null;
     const onManualDatePause = typeof opts.onManualDatePause === 'function' ? opts.onManualDatePause : null;
     const stepDelayMs = Number.isFinite(Number(opts.stepDelayMs)) ? normalizeSoomarStepDelayMs(opts.stepDelayMs) : 0;
-    const rules = Array.isArray(opts.rules) ? opts.rules : [];
+    let rules = invoicePlan?invoicePlan.rules:(Array.isArray(opts.rules) ? opts.rules : []);
     if (!rules.length) throw new Error('ISS Corretora: ao menos uma regra é necessária para criação dinâmica do filtro.');
     if (!onTrustedClick || !onTrustedText || (rules.some((rule) => String(rule && rule.valueType || '').toLowerCase() === 'date') && !onTrustedKey)) throw new Error('ISS Corretora: interação confiável não foi disponibilizada para criar o filtro.');
 
-    const conditionCaptions = rules.map(formatIssFilterConditionCaption);
+    let conditionCaptions = rules.map(formatIssFilterConditionCaption);
     if (conditionCaptions.some((caption) => !caption)) throw new Error('ISS Corretora: regra de filtro inválida.');
-    const filterName = String(opts.filterName || ('POS AUTO ISS ' + Date.now())).trim();
+    const rootFilterName = String(opts.filterName || ('POS AUTO ISS ' + Date.now())).trim();
+    let filterName=rootFilterName;
+    const names=[];
     if (!filterName) throw new Error('ISS Corretora: nome automático do filtro inválido.');
 
     const trustedClick = async (target, validate) => {
@@ -8408,7 +8872,6 @@
       }
     };
 
-    if(!opts.managerAlreadyOpen){
     onStatus(entryMode?'NF — aguardando Documento de Entrada carregar...':purchaseMode?'NF — aguardando Pedidos de Compra carregar...':'ISS CORRETORA — aguardando Contas a Pagar carregar...');
     const accountsPayableReady=entryMode?await waitForCondition(()=>invoiceEntryReady(source),60000,100,signal):purchaseMode?await waitForCondition(()=>invoicePurchaseOrderReady(source),60000,100,signal):(bankMode||receivablesMode)
       ? await waitForCondition(()=>receivablesMode
@@ -8479,7 +8942,21 @@
     });
     if (!managerReady) throw new Error('ISS Corretora: Gerenciador de Filtros não ficou disponível após retry seguro.');
 
-    }else if(!findIssFilterManagerMarker(source)||findIssFilterCreateDialog(source))throw Error('NF: gerenciador indisponível entre filtros.');
+    const selectSaved=async(name)=>{
+      const selected=()=>findIssSavedFilterCheckbox(source,name);
+      const ok=await performVerifiedAction(source,{
+        label:'NF — Selecionar filtro '+name,findTarget:()=>selected(),
+        execute:target=>activateIssSavedFilterCheckbox(target,{onTrustedClick:trustedClick,onLog}),
+        isSuccess:()=>!!selected()&&isIssCheckboxChecked(selected()),
+        retryPolicy:VERIFIED_ACTION_RETRY_POLICIES.NEVER_BLIND_RETRY,maxAttempts:2,effectTimeoutMs:2000,processingTimeoutMs:1500,effectPollMs:100,successStabilityMs:150,onStatus,onLog,signal
+      });
+      if(!ok||!selected()||!isIssCheckboxChecked(selected()))throw Error('NF: seleção do filtro não confirmada.');
+    };
+    conditionCaptions=rules.map(formatIssFilterConditionCaption);
+    const expressionTokens=[];
+    if(conditionCaptions.some(x=>!x))throw Error('NF: regra inválida.');
+    filterName=rootFilterName;
+    if(invoicePlan)emitDiagnostic(onLog,'NF_SUPPLIER_FILTER_PLAN','Filtro único: fornecedores unidos por OU, agrupados antes da data.',{mode,suppliers:invoicePlan.suppliers,date:invoicePlan.date,conditions:conditionCaptions});
     onStatus('ISS CORRETORA — criando filtro pelo código...');
     const createCondition = (currentDoc) => {
       return !!findIssFilterNameControl(currentDoc) && !!findIssFilterFieldControl(currentDoc) && !!findIssFilterOperatorControl(currentDoc) &&
@@ -8541,33 +9018,20 @@
       const rule = rules[ruleIndex];
       let conditionCaption = conditionCaptions[ruleIndex];
 
-      if (ruleIndex > 0) {
-        const connectorCountBefore = countIssFilterButtonsByCaption(source, 'e');
-        const joinedReady = await performVerifiedAction(source, {
-          label: 'ISS Corretora — Conectar condições com e',
-          findTarget: (currentDoc) => findIssFilterLogicalConnectorButton(currentDoc, 'e'),
-          execute: trustedClick,
-          isSuccess: (currentDoc) => countIssFilterButtonsByCaption(currentDoc, 'e') > connectorCountBefore,
-          inspectRetryState: (currentDoc) => {
-            if (countIssFilterButtonsByCaption(currentDoc, 'e') > connectorCountBefore) return { state: 'success', reason: 'token lógico e criado' };
-            if (findIssFilterCreateDialog(currentDoc) && findIssFilterLogicalConnectorButton(currentDoc, 'e')) {
-              return { state: 'processing', reason: 'construtor permanece aberto após o clique único no conector e' };
-            }
-            return { state: 'ambiguous', reason: 'estado após inserir o conector e não é conclusivo' };
-          },
-          retryPolicy: VERIFIED_ACTION_RETRY_POLICIES.NEVER_BLIND_RETRY,
-          maxAttempts: 1,
-          effectTimeoutMs: 4000,
-          processingTimeoutMs: 4000,
-          effectPollMs: 80,
-          onStatus,
-          onLog,
-          signal
+      const before=rule.invoiceTokensBefore||(ruleIndex?['e']:[]);
+      for(const token of before){
+        const expected=[...expressionTokens,token];
+        const joinedReady=await performVerifiedAction(source,{
+          label:'Filtro — inserir '+token,
+          findTarget:d=>findIssFilterLogicalConnectorButton(d,token),
+          execute:target=>trustedClick(target,()=>{if(!issFilterTokensEqual(readIssFilterExpressionTokens(source),expressionTokens))throw Error('NF: expressão alterada antes do operador '+token+'.');}),
+          isSuccess:d=>issFilterTokensEqual(readIssFilterExpressionTokens(d),expected),
+          retryPolicy:VERIFIED_ACTION_RETRY_POLICIES.NEVER_BLIND_RETRY,maxAttempts:1,
+          effectTimeoutMs:4000,processingTimeoutMs:4000,effectPollMs:80,onStatus,onLog,signal
         });
-        if (!joinedReady) throw new Error('ISS Corretora: o conector lógico e não foi confirmado pelo Protheus.');
-        emitDiagnostic(onLog, 'ISS_CORRETORA_FILTER_AND_READY', 'Conector lógico e inserido entre as condições do filtro.', {
-          filterName, ruleIndex, connectorCountBefore, connectorCountAfter: countIssFilterButtonsByCaption(source, 'e')
-        });
+        if(!joinedReady)throw Error('NF: operador '+token+' não confirmado; filtro não será salvo.');
+        expressionTokens.push(token);
+        emitDiagnostic(onLog,'ISS_FILTER_LOGIC_READY','Operador ou parêntese confirmado na expressão.',{filterName,ruleIndex,token,tokens:[...expressionTokens]});
       }
 
       if(rule.invoiceRecentDate===true&&(purchaseMode||entryMode)){
@@ -8729,13 +9193,14 @@
           if (readIssFilterTextControl(findIssFilterNameControl(source)) !== filterName ||
               readIssFilterTextControl(findIssFilterExpressionControl(source)) !== expectedExpression ||
               normalizeText(readIssFilterComboboxText(findIssFilterFieldControl(source))) !== normalizeText(rule.field) ||
-              normalizeText(readIssFilterComboboxText(findIssFilterOperatorControl(source))) !== normalizeText(rule.operator)) {
+              normalizeText(readIssFilterComboboxText(findIssFilterOperatorControl(source))) !== normalizeText(rule.operator) ||
+              !issFilterTokensEqual(readIssFilterExpressionTokens(source),expressionTokens)) {
             throw new Error('ISS Corretora: nome, campo, operador ou expressão mudou antes de Adicionar. Nenhuma condição foi adicionada.');
           }
         }),
-        isSuccess: (currentDoc) => !!findIssFilterConditionButton(currentDoc, conditionCaption),
+        isSuccess: (currentDoc) => !!findIssFilterConditionButton(currentDoc, conditionCaption)&&issFilterTokensEqual(readIssFilterExpressionTokens(currentDoc),[...expressionTokens,conditionCaption]),
         inspectRetryState: (currentDoc) => {
-          if (findIssFilterConditionButton(currentDoc, conditionCaption)) return { state: 'success', reason: 'chip da condição criado' };
+          if (findIssFilterConditionButton(currentDoc, conditionCaption)&&issFilterTokensEqual(readIssFilterExpressionTokens(currentDoc),[...expressionTokens,conditionCaption])) return { state: 'success', reason: 'chip e sequência confirmados' };
           if (findIssFilterCreateDialog(currentDoc) && findIssFilterAddButton(currentDoc)) return { state: 'processing', reason: 'construtor continua aberto após Adicionar' };
           return { state: 'ambiguous', reason: 'estado após Adicionar não é conclusivo' };
         },
@@ -8749,6 +9214,7 @@
         signal
       });
       if (!conditionReady) throw new Error('ISS Corretora: a condição criada não foi confirmada pelo Protheus: ' + conditionCaption);
+      expressionTokens.push(conditionCaption);
 
       emitDiagnostic(onLog, 'ISS_CORRETORA_FILTER_RULE_READY', 'Condição do filtro criada pelo Protheus.', {
         filterName, ruleIndex, field: String(rule.field || ''), operator: String(rule.operator || ''), value: expectedExpression, valueType: String(rule.valueType || ''), conditionCaption
@@ -8760,9 +9226,9 @@
       findTarget: findIssFilterSaveButton,
       execute: (target) => trustedClick(target, () => {
         const actualName = readIssFilterTextControl(findIssFilterNameControl(source));
-        const complete = isIssFilterExpressionComplete(source, conditionCaptions);
+        const complete = isIssFilterExpressionComplete(source, conditionCaptions,expressionTokens);
         if (actualName !== filterName || !complete) {
-          emitDiagnostic(onLog, 'ISS_FILTER_INTEGRITY_BLOCKED', 'Salvar bloqueado: nome ou condições do filtro divergiram.', { expectedName: filterName, actualName, complete });
+          emitDiagnostic(onLog, 'ISS_FILTER_INTEGRITY_BLOCKED', 'Salvar bloqueado: nome ou condições do filtro divergiram.', { expectedName: filterName, actualName, complete,expectedTokens:expressionTokens,actualTokens:readIssFilterExpressionTokens(source) });
           throw new Error('ISS Corretora: filtro alterado durante a criação. Salvar bloqueado para evitar gravar nome/condições incorretos.');
         }
       }),
@@ -8836,35 +9302,42 @@
       throw new Error('ISS Corretora: o filtro automático foi salvo, mas o checkbox não ficou marcado; Aplicar não será acionado sem seleção confirmada.');
     }
 
-    if(opts.prepareOnly)return {ok:true,filterName,prepared:true};
-    // Conferir todos os selecionados e desmarcar filtros anteriores não pertencentes ao lote.
-    const names=opts.selectedFilterNames||[filterName];
-    const selected=()=>names.map(n=>findIssSavedFilterCheckbox(source,n));
-    const managerCheckboxes=()=>{
+    names.push(filterName);
+    // Saving a later filter can rebuild the manager. Recheck every selection.
+    function checkedManagerFilters(){
       let scope=findIssFilterManagerMarker(source);
-      while(scope&&scope.tagName!=='WA-DIALOG'&&scope.tagName!=='WA-WINDOW')scope=scope.parentElement||scope.getRootNode?.()?.host;
-      if(!scope)return [];
-      return listIssActiveNodes(scope,n=>n.tagName==='WA-CHECKBOX');
-    };
-    for(const checkbox of ((entryMode||purchaseMode)?managerCheckboxes():[])){
-      if(isIssCheckboxChecked(checkbox)&&!selected().includes(checkbox)){
-        const caption=checkbox.getAttribute('caption');
-        if(!await trustedClick(checkbox)||!await waitForCondition(()=>{const latest=findIssSavedFilterCheckbox(source,caption);return !!latest&&!isIssCheckboxChecked(latest);},4000,100,signal))throw Error('NF: filtro anterior não foi desmarcado.');
+      while(scope&&!['WA-DIALOG','WA-WINDOW'].includes(scope.tagName))scope=getComposedParentForState(scope);
+      if(!scope||!findIssFilterManagerMarker(source)||findIssFilterCreateDialog(source))throw Error('NF: gerenciador de filtros não identificado.');
+      const all=new Set(collectRoots(scope).flatMap(root=>[...root.querySelectorAll('wa-checkbox')]).filter(isElementActive));
+      return [...all].filter(isIssCheckboxChecked);
+    }
+    function selectionsExact(){
+      if(!mode)return true;
+      const wanted=names.map(name=>findIssSavedFilterCheckbox(source,name));
+      if(wanted.some(n=>!n)||new Set(wanted).size!==names.length)return false;
+      const marked=checkedManagerFilters();
+      return marked.length===wanted.length&&wanted.every(n=>marked.includes(n));
+    }
+    if(mode){
+      // Um único filtro por operação. Seleções antigas em conjunto fariam E
+      // entre fornecedores distintos e esconderiam os documentos já gravados.
+      for(const old of checkedManagerFilters()){
+        if(old===findIssSavedFilterCheckbox(source,filterName))continue;
+        const name=old.getAttribute('caption');
+        const resolve=()=>findIssSavedFilterCheckbox(source,name);
+        const target=resolve();if(!name||!target)throw Error('NF: filtro anterior não identificado para desmarcar.');
+        if(!isIssCheckboxChecked(target))continue;
+        await trustedClick(target,()=>{if(resolve()!==target||!isIssCheckboxChecked(target))throw Error('NF: seleção anterior mudou antes de desmarcar.');});
+        if(!await waitForCondition(()=>!!resolve()&&!isIssCheckboxChecked(resolve()),4000,100,signal))throw Error('NF: filtro anterior permaneceu marcado; Aplicar bloqueado.');
       }
+      await selectSaved(filterName);
+      if(!selectionsExact())throw Error('NF: deve haver somente o filtro recém-criado marcado.');
     }
-    const selectionComplete=()=>!!findIssFilterManagerMarker(source)&&selected().every(n=>n&&(!(entryMode||purchaseMode)||managerCheckboxes().includes(n))&&isIssCheckboxChecked(n))&&
-      (!(entryMode||purchaseMode)||managerCheckboxes().filter(isIssCheckboxChecked).every(n=>selected().includes(n)));
-    for(const name of names){
-      const target=findIssSavedFilterCheckbox(source,name);
-      if(!target)throw Error('NF: filtro do lote desapareceu: '+name);
-      if(!isIssCheckboxChecked(target))await activateIssSavedFilterCheckbox(target,{onTrustedClick:trustedClick,onLog});
-    }
-    if(!await waitForStableCondition(selectionComplete,5000,100,200,signal))throw Error('NF: seleção de todos os filtros não confirmada.');
     onStatus('ISS CORRETORA — aplicando filtro criado pelo código...');
     const applied = await performVerifiedAction(source, {
       label: 'ISS Corretora — Aplicar filtros selecionados',
       findTarget: findIssFilterApplyButton,
-      execute: target=>trustedClick(target,()=>{if(!selectionComplete())throw Error('NF: seleção dos filtros mudou antes de Aplicar.');}),
+      execute: target=>trustedClick(target,()=>{if(!selectionsExact())throw Error('NF: seleção de filtros mudou antes de Aplicar.');}),
       isSuccess: (currentDoc) => !!findIssFilterBanner(currentDoc) && filterApplied(currentDoc),
       inspectRetryState: (currentDoc) => {
         if (findIssFilterBanner(currentDoc) && filterApplied(currentDoc)) {
@@ -8889,6 +9362,10 @@
       signal
     });
     if (!applied) throw new Error('ISS Corretora: o filtro não foi confirmado pelo banner e pela grade após retry seguro.');
+    if(combined){
+      invoiceCombinedFilters.set(source,{mode,sets:sets.map(r=>r.map(q=>({...q}))),banner:findIssFilterBanner(source),button:findIssCorretoraFilterButton(source)});
+      emitDiagnostic(onLog,'NF_BATCH_FILTERS_APPLIED','Filtro único do lote aplicado com fornecedores em OU e data em E.',{names,suppliers:sets.map(r=>r[0].value),date:invoicePlan.date,tokens:expressionTokens});
+    }
     if (bankMode && isSantanderBankEmptyFilterState(source)) {
       emitDiagnostic(onLog, 'SANTANDER_BANK_FILTER_EMPTY_CONFIRMED',
         'Movimento Bancario: filtro aplicado com zero registros; a conferencia continuara sem grade.',
@@ -8904,10 +9381,10 @@
       ? readSantanderReceivablesGridPage(source).map((row)=>row.date)
       : getIssGridColumnValues(source,bankMode?'DT Movimen':'Natureza');
     emitDiagnostic(onLog, 'ISS_CORRETORA_FILTER_APPLIED', 'Filtro dinâmico criado e aplicado; grade validada em todas as regras.', {
-      filterName, conditionCaptions, renderedRows: values.length, rules: rules.map((rule) => ({ field: String(rule.field || ''), operator: String(rule.operator || ''), value: String(rule.value == null ? '' : rule.value), valueType: String(rule.valueType || '') }))
+      filterName, conditionCaptions, expressionTokens, renderedRows: values.length, rules: rules.map((rule) => ({ field: String(rule.field || ''), operator: String(rule.operator || ''), value: String(rule.value == null ? '' : rule.value), valueType: String(rule.valueType || '') }))
     });
     onStatus('ISS CORRETORA — filtro aplicado e validado (' + values.length + ' linha(s) visíveis).');
-    return { ok: true, filterName, conditionCaption: conditionCaptions[0], conditionCaptions, renderedRows: values.length };
+    return { ok: true, filterName, filterNames:names, expressionTokens, conditionCaption: conditionCaptions[0], conditionCaptions, renderedRows: values.length };
   }
 
   // 5.20.10 - Preparo, confirmacao, impressao e salvamento mensal.
@@ -9770,6 +10247,7 @@
       throw new Error('Soomar: Prest. Contas/reembolso foi acionado, mas a opção seguinte COMP4561 não apareceu.');
     }
 
+    if(typeof opts.onBeforeEntryOpen==='function'){await opts.onBeforeEntryOpen(source);throwIfAborted(signal);}
     onStatus('SOOMAR — abrindo tela de lançamento...');
     const entryOpened = await performConfirmedClick(source, {
       label: 'Soomar — abrir lançamento COMP4561',
@@ -10456,6 +10934,325 @@
   }
 
 
+
+  // 7.1.4 — Reembolso manual: releitura integral da grade antes de qualquer gravação.
+  function validateManualReimbursementGrid(expected, actual) {
+    const errors=[];let totalCents=0;
+    const rows=expected?.rows||[], found=actual?.rows||[];
+    if(!/^\d{6}$/.test(String(expected?.collaboratorCode||''))||actual?.collaboratorCode!==expected.collaboratorCode)errors.push('Colaborador divergente.');
+    if(!rows.length||found.length!==rows.length)errors.push('Quantidade de linhas divergente: '+found.length+' / '+rows.length+'.');
+    const text=v=>String(v??'').replace(/\s+/g,' ').trim();
+    for(let i=0;i<found.length;i++){
+      const f=found[i],e=rows[i],item=formatSoomarGridItem(i);
+      const cents=parseManualReimbursementMoney(text(f.value));
+      if(cents===null)errors.push('Linha '+item+': valor inválido na grade.');else totalCents+=cents;
+      if(!e)continue;
+      const pairs=[['item',item],['dateText',e.dateText],['typeCode',e.typeCode],['receiptNumber',e.receiptNumber],['observation',e.observation]];
+      for(const [key,wanted] of pairs){
+        const comparable=v=>key==='observation'?text(v).normalize('NFC').toLocaleUpperCase('pt-BR'):text(v);
+        if(comparable(f[key])!==comparable(wanted))errors.push('Linha '+item+': '+key+' divergente.');
+      }
+      if(cents!==e.valueCents)errors.push('Linha '+item+': valor divergente.');
+      if(!text(f.description))errors.push('Linha '+item+': descrição automática ausente.');
+      for(const k of ['quantityKm','valueKm'])if(f[k]==null||!/^(?:\s*|0+(?:[.,]0+)?)$/.test(text(f[k])))errors.push('Linha '+item+': '+k+' não zerado ou ilegível.');
+    }
+    const expectedTotal=rows.reduce((sum,r)=>sum+r.valueCents,0);
+    if(!Number.isSafeInteger(totalCents)||!Number.isSafeInteger(expectedTotal)||expectedTotal!==expected.totalCents||totalCents!==expectedTotal)errors.push('Total divergente: '+totalCents+' / '+expectedTotal+' centavos.');
+    return {ok:errors.length===0,errors,totalCents,expectedTotal,actualCount:found.length,expectedCount:rows.length};
+  }
+  function readManualReimbursementGrid(doc){
+    const grid=findSoomarExpenseGrid(doc),control=findSoomarCollaboratorCodeControl(doc);
+    if(!grid?.shadowRoot||!control)throw Error('Reembolso: grade ou colaborador não identificado.');
+    const trs=[...grid.shadowRoot.querySelectorAll('tbody tr')];
+    const rows=trs.map((tr,i)=>{
+      const cells=[...tr.querySelectorAll('td')];
+      const read=j=>{const cell=cells.find(c=>String(c.id||'')===String(j))||cells[j];if(!cell)throw Error('Reembolso: célula '+j+' da linha '+(i+1)+' ausente.');return String(getNodeText(cell)||'').replace(/\s+/g,' ').trim();};
+      return {item:read(0),dateText:read(1),typeCode:read(2),description:read(3),quantityKm:read(4),valueKm:read(5),value:read(6),receiptNumber:read(7),observation:read(8)};
+    });
+    return {collaboratorCode:readSoomarCollaboratorCode(control),rows};
+  }
+  function manualReimbursementButton(doc,id,label){return findActiveElementByExactId(doc,id,'WA-BUTTON',node=>getSoomarSemanticLabels(node).includes(normalizeSoomarSemanticLabel(label)));}
+  async function runManualReimbursementSave(doc,expected,options){
+    const opts=options||{},signal=opts.signal,log=opts.onLog||(()=>{}),status=opts.onStatus||(()=>{});
+    const check=()=>{throwIfAborted(signal);if(opts.checkEnvironment)opts.checkEnvironment();};
+    const mark=async(stage)=>{check();await opts.onStage?.(stage);check();};
+    const wait=async(test,ms,message)=>{if(!await waitForStableCondition(()=>{check();return test();},ms,150,450,signal))throw Error(message);check();};
+    const fresh=()=>{check();return readManualReimbursementGrid(doc);};
+    const verify=()=>{const actual=fresh();const result=validateManualReimbursementGrid(expected,actual);return {actual,result,expected:{collaboratorCode:expected.collaboratorCode,rows:expected.rows.map(r=>({dateText:r.dateText,typeCode:r.typeCode,valueCents:r.valueCents,receiptNumber:r.receiptNumber,observation:r.observation}))}};};
+    check();
+    await wait(()=>!!findSoomarExpenseGrid(doc)&&!!findSoomarCollaboratorCodeControl(doc)&&!hasSantanderBankBlockingAlert(doc),15000,'Reembolso: grade da inclusão não ficou disponível.');
+    const initial=fresh();
+    if(initial.collaboratorCode!==expected.collaboratorCode||initial.rows.length!==1||initial.rows[0].item!=='001'||initial.rows[0].typeCode||initial.rows[0].receiptNumber||initial.rows[0].observation||!/^\s*(?:0+(?:[.,]0+)?)?\s*$/.test(initial.rows[0].value))throw Error('Reembolso: formulário não está vazio ou colaborador divergente; não será sobrescrito.');
+    // A descrição da lista é informativa. O código é validado na preparação e a descrição é gerada pelo ERP.
+    const expenses=expected.rows.map(r=>({...r,mappingFound:true,description:''}));
+    await runSoomarExpenseRows(doc,expenses,opts);check();
+    status('REEMBOLSO — relendo todas as despesas e somando os valores…');
+    let validation;
+    const stable=await waitForStableCondition(()=>{if(hasSantanderBankBlockingAlert(doc))return false;validation=verify();return validation.result.ok;},5000,200,600,signal);
+    check();validation=verify();log('REIMBURSEMENT_FINAL_VALIDATION','Conferência de todos os campos e soma em centavos antes da gravação.',validation);
+    if(!stable||!validation.result.ok||hasSantanderBankBlockingAlert(doc))throw Error('Reembolso: conferência final falhou. '+validation.result.errors.join(' ')+' Nada foi confirmado.');
+    if(findSoomarFinalYesButton(doc)||findSoomarPostSubmitCloseButton(doc))throw Error('Reembolso: há uma confirmação anterior aberta.');
+    const click=async(target)=>{check();if(!target||!opts.onTrustedClick)throw Error('Reembolso: botão não identificado com segurança.');const accepted=await opts.onTrustedClick(target);check();return accepted;};
+    await mark('confirmar-solicitado');
+    // Revalidar depois da persistência do estado e imediatamente antes do clique único.
+    validation=verify();if(!validation.result.ok||hasSantanderBankBlockingAlert(doc))throw Error('Reembolso: a grade mudou antes de salvar.');
+    const confirm=manualReimbursementButton(doc,'COMP6056','Confirmar');
+    if(!confirm)throw Error('Reembolso: Confirmar COMP6056 não identificado.');
+    status('REEMBOLSO — Confirmar (clique único)…');
+    const accepted=await click(confirm);log('REIMBURSEMENT_SAVE_CLICK','Confirmar acionado uma única vez.',{accepted,target:describeActionTarget(confirm)});
+    await wait(()=>!!findSoomarFinalYesButton(doc)&&!findSoomarPostSubmitCloseButton(doc),15000,'Reembolso: confirmação Sim não apareceu; confira antes de repetir.');
+    // O mesmo fluxo nativo de gravação do Soomar exige Sim. Não abre nem marca a rotina de aprovação.
+    await mark('sim-solicitado');
+    const yes=findSoomarFinalYesButton(doc);if(!yes||findSoomarPostSubmitCloseButton(doc))throw Error('Reembolso: confirmação mudou antes de Sim.');
+    status('REEMBOLSO — confirmando a gravação (clique único)…');
+    const yesAccepted=await click(yes);log('REIMBURSEMENT_SAVE_YES','Sim acionado uma única vez.',{accepted:yesAccepted,target:describeActionTarget(yes)});
+    await wait(()=>!findSoomarFinalYesButton(doc)&&!!findSoomarPostSubmitCloseButton(doc)&&!hasSantanderBankBlockingAlert(doc),45000,'Reembolso: retorno final da gravação não confirmado; não repita sem conferir.');
+    await mark('retorno-gravacao-confirmado');
+    log('REIMBURSEMENT_SAVE_RETURN','Retorno final Fechar observado, conforme fluxo Soomar; sem aprovação ou anexação.',{collaboratorCode:expected.collaboratorCode,totalCents:validation.result.totalCents});
+    return {ok:true,totalCents:validation.result.totalCents,approvalRows:expected.rows.map((r,i)=>({...r,description:validation.actual.rows[i].description}))};
+  }
+  // 7.1.5 — consulta somente de leitura da listagem de solicitações.
+  // Não escolhe uma linha por índice nem clica em uma solicitação alternativa.
+  function readManualReimbursementBrowse(doc,allowLostFocus=false){
+    if(findSoomarExpenseGrid(doc)||findSoomarCollaboratorCodeControl(doc)||findSoomarFinalYesButton(doc)||findSoomarPostSubmitCloseButton(doc)||hasSantanderBankBlockingAlert(doc))return null;
+    const matches=[],seen=new Set();
+    for(const root of collectRoots(doc))for(const grid of root.querySelectorAll('wa-tgrid,wa-tcbrowse')){
+      if(seen.has(grid))continue;seen.add(grid);
+      if(!grid.shadowRoot||!isElementStateActive(grid))continue;
+      const cols=invoiceOrderColumns(grid.shadowRoot,{code:['codigo'],date:['data'],type:['tipo'],collaborator:['colaborador'],name:['nome']});
+      if(!cols)continue;
+      let scope=grid;
+      for(let i=0;scope&&i<40&&String(scope.tagName).toUpperCase()!=='WA-DIALOG';i++)scope=getComposedParentForState(scope);
+      if(!scope)continue;
+      const include=findUniqueSoomarSemanticElement(scope,'wa-button','Incluir');
+      const other=findUniqueSoomarSemanticElement(scope,'wa-button','Outras Ações');
+      // Após abrir o menu, o botão pode estar bloqueado ou perder o foco.
+      if(!allowLostFocus&&(!include||!other))continue;
+      const rows=[];let invalid=false;
+      for(const row of grid.shadowRoot.querySelectorAll('tbody tr')){
+        const get=k=>invoiceOrderCellValue(invoiceOrderCell(row,cols[k]));
+        const code=get('code'),collaborator=get('collaborator'),date=get('date'),type=get('type'),name=get('name');
+        if(!code&&!collaborator&&!date&&!type&&!name)continue;
+        if(!/^\d{6}$/.test(code)||!/^\d{6}$/.test(collaborator)){invalid=true;break;}
+        const selected=isTableRowSelected(row)||(allowLostFocus&&row.classList.contains('lost-selected-row'));
+        rows.push({code,collaborator,date,type,name,selected});
+      }
+      if(invalid||new Set(rows.map(r=>r.code)).size!==rows.length)continue;
+      const selected=rows.filter(r=>r.selected);
+      matches.push({grid,include,other,rows,selected:selected.length===1?selected[0]:null});
+    }
+    return matches.length===1?matches[0]:null;
+  }
+  function manualReimbursementSelectionValid(before,selected,expected){
+    return !!(before&&Array.isArray(before.codes)&&selected&&/^\d{6}$/.test(selected.code)&&
+      !before.codes.includes(selected.code)&&selected.collaborator===expected.collaboratorCode&&
+      normalizeSoomarSemanticLabel(selected.type)==='reembolso');
+  }
+  function findManualReimbursementAnexos(doc){
+    const found=[],seen=new Set();
+    for(const root of collectRoots(doc))for(const node of root.querySelectorAll('wa-menu-popup[active] > wa-menu-popup-item')){
+      if(seen.has(node))continue;seen.add(node);
+      if(node.getAttribute('data-advpl')==='tmenuitem'&&isElementStateActive(node)&&!isControlLocked(node)&&getSoomarSemanticLabels(node).includes('anexos'))found.push(node);
+    }
+    return found.length===1?found[0]:null;
+  }
+  async function captureManualReimbursementBrowse(doc,opts){
+    const signal=opts.signal,log=opts.onLog||(()=>{});let current;
+    const ok=await waitForStableCondition(()=>{current=readManualReimbursementBrowse(doc);return !!current;},5000,200,450,signal);
+    throwIfAborted(signal);opts.checkEnvironment?.();
+    const snapshot=ok&&current?{codes:current.rows.map(r=>r.code),selected:current.selected}:null;
+    log('REIMBURSEMENT_BROWSE_BEFORE','Listagem antes da inclusão; códigos visíveis e seleção anterior.',{snapshot,grid:describeActionTarget(current?.grid)});
+    return snapshot;
+  }
+  async function openManualReimbursementAttachments(doc,expected,before,opts){
+    const signal=opts.signal,log=opts.onLog||(()=>{}),status=opts.onStatus||(()=>{});
+    const check=()=>{throwIfAborted(signal);opts.checkEnvironment?.();};
+    const mark=async v=>{check();await opts.onStage?.(v);check();};
+    const click=async(target,label)=>{check();if(!target||!opts.onTrustedClick)throw Error('Reembolso gravado: controle '+label+' não identificado.');const accepted=await opts.onTrustedClick(target,{issGuard:true,noScroll:true});check();log('REIMBURSEMENT_ATTACHMENT_ACTION',label,{accepted,target:describeActionTarget(target)});if(!accepted)throw Error('Reembolso gravado: '+label+' não confirmado. Não repita a gravação.');};
+    const wait=async(test,ms,msg)=>{if(!await waitForStableCondition(test,ms,200,450,signal))throw Error('Reembolso gravado: '+msg+' Não repita a gravação.');check();};
+    check();status('REEMBOLSO — fechando a mensagem final da gravação…');
+    await click(findSoomarPostSubmitCloseButton(doc),'Fechar mensagem final');
+    await wait(()=>!findSoomarPostSubmitCloseButton(doc)&&!!readManualReimbursementBrowse(doc),20000,'retorno à listagem não confirmado.');
+    await mark('gravado-listagem');
+    status('REEMBOLSO — aguardando 3 segundos pela seleção automática…');
+    await abortableSleep(3000,signal);check();
+    let current,signature='',stableSince=0;
+    const selectedReady=await waitForCondition(()=>{
+      current=readManualReimbursementBrowse(doc);
+      const row=current?.selected;
+      if(!manualReimbursementSelectionValid(before,row,expected)){signature='';stableSince=0;return false;}
+      const key=JSON.stringify(row);
+      if(signature!==key){signature=key;stableSince=Date.now();return false;}
+      return Date.now()-stableSince>=600;
+    },15000,200,signal);
+    check();log('REIMBURSEMENT_BROWSE_AFTER','Seleção automática após gravação; comparação com listagem anterior.',{before,selected:current?.selected,expectedCollaborator:expected.collaboratorCode,accepted:selectedReady});
+    if(!selectedReady||!current?.selected)throw Error('Reembolso gravado: seleção do novo registro não confirmada; Anexos não acionado.');
+    const chosen={...current.selected};
+    const sameSelection=allowLost=>{const state=readManualReimbursementBrowse(doc,allowLost);return state&&manualReimbursementSelectionValid(before,state.selected,expected)&&state.selected.code===chosen.code?state:null;};
+    await opts.onSavedSelection?.(chosen);check();
+    if(opts.ignoreAttachments===true)return {ok:true,selected:chosen};
+    status('REEMBOLSO — Outras Ações → Anexos · '+chosen.code+'…');
+    if(findManualReimbursementAnexos(doc))throw Error('Reembolso gravado: menu Anexos já estava aberto.');
+    await click(sameSelection(false)?.other,'Outras Ações');
+    await wait(()=>!!findManualReimbursementAnexos(doc)&&!!sameSelection(true),6000,'menu Anexos ou seleção não confirmada.');
+    await mark('anexos-solicitado');
+    if(!sameSelection(true))throw Error('Reembolso gravado: seleção mudou antes de Anexos.');
+    await opts.onBeforeAnexos?.(chosen);check();
+    if(!sameSelection(true))throw Error('Reembolso gravado: seleção mudou antes da abertura da página.');
+    await click(findManualReimbursementAnexos(doc),'Anexos');
+    await mark('anexos-acionado');
+    log('REIMBURSEMENT_ATTACHMENT_HANDOFF','Anexos acionado; aguardando identificação da página do novo registro.',{selected:chosen,attachmentCount:expected.attachments?.length||0});
+    return {ok:true,selected:chosen};
+  }
+  async function openManualReimbursementFromBrowse(doc,collaboratorCode,opts){
+    const signal=opts.signal,check=()=>{throwIfAborted(signal);opts.checkEnvironment?.();};
+    check();const before=await captureManualReimbursementBrowse(doc,opts);check();
+    const state=readManualReimbursementBrowse(doc);
+    if(!before||!state?.include||findManualReimbursementAnexos(doc))throw Error('Reembolso: listagem não confirmada antes da próxima inclusão.');
+    const clicked=await opts.onTrustedClick(state.include,{issGuard:true,noScroll:true});check();
+    opts.onLog?.('REIMBURSEMENT_NEXT_INCLUDE','Incluir próximo reembolso (clique único).',{clicked,target:describeActionTarget(state.include)});
+    if(!clicked)throw Error('Reembolso: inclusão seguinte não confirmada.');
+    if(!await waitForStableCondition(()=>!!findSoomarCollaboratorCodeControl(doc)&&!!findSoomarExpenseGrid(doc)&&!hasSantanderBankBlockingAlert(doc),20000,200,450,signal))throw Error('Reembolso: formulário seguinte não identificado.');
+    check();if(!await fillSoomarCollaboratorCodeReliably(doc,collaboratorCode,opts))throw Error('Reembolso: colaborador da nova inclusão não confirmado.');check();return before;
+  }
+  async function openManualReimbursementNext(doc,collaboratorCode,opts){
+    const signal=opts.signal,check=()=>{throwIfAborted(signal);opts.checkEnvironment?.();};
+    const wait=async(test,message)=>{if(!await waitForStableCondition(test,15000,150,450,signal))throw Error(message);check();};
+    const once=async(target)=>{check();if(!target)throw Error('Reembolso: navegação de retorno não identificada.');await opts.onTrustedClick(target);check();};
+    if(hasSantanderBankBlockingAlert(doc)||findSoomarFinalYesButton(doc))throw Error('Reembolso: aviso ou confirmação pendente.');
+    await once(findSoomarPostSubmitCloseButton(doc));
+    await wait(()=>!findSoomarPostSubmitCloseButton(doc)&&!!findSoomarEntryWindowCloseButton(doc)&&!hasSantanderBankBlockingAlert(doc),'Reembolso: mensagem final não fechou.');
+    await once(findSoomarEntryWindowCloseButton(doc));
+    await wait(()=>!findSoomarExpenseGrid(doc)&&!findSoomarCollaboratorCodeControl(doc)&&!!findSoomarExpenseEntryOption(doc)&&!hasSantanderBankBlockingAlert(doc),'Reembolso: retorno ao menu de prestação de contas não confirmado.');
+    await once(findSoomarExpenseEntryOption(doc));
+    await wait(()=>!!findSoomarCollaboratorCodeControl(doc)&&!hasSantanderBankBlockingAlert(doc),'Reembolso: nova inclusão não abriu.');
+    if(!await fillSoomarCollaboratorCodeReliably(doc,collaboratorCode,opts))throw Error('Reembolso: colaborador da nova inclusão não confirmado.');
+    check();
+  }
+
+  // 7.1.8: aprovação do lote manual. Identidade pelo código gravado, nunca pelo último registro.
+  function manualApprovalBrowse(doc){
+    if(findSoomarApprovalDialog(doc)||hasSantanderBankBlockingAlert(doc))return null;
+    const analyze=findUniqueSoomarSemanticElement(doc,'wa-button','Analisar');
+    if(!analyze)return null;
+    let scope=analyze;
+    while(scope&&scope.tagName!=='WA-DIALOG')scope=getComposedParentForState(scope);
+    if(!scope)return null;
+    const matches=[],seen=new Set();
+    for(const root of collectRoots(scope))for(const grid of root.querySelectorAll('wa-tgrid,wa-tcbrowse')){
+      if(seen.has(grid))continue;seen.add(grid);
+      if(!grid.shadowRoot||!isElementStateActive(grid))continue;
+      const cols=invoiceOrderColumns(grid.shadowRoot,{code:['codigo','codigoreembolso','codigoprestacao','numeroreembolso','numreembolso'],collaborator:['colaborador','codcolaborador','codigocolaborador']});
+      if(!cols)continue;
+      const rows=[];
+      for(const row of grid.shadowRoot.querySelectorAll('tbody tr')){
+        const cell=invoiceOrderCell(row,cols.code),code=invoiceOrderCellValue(cell),collaborator=invoiceOrderCellValue(invoiceOrderCell(row,cols.collaborator));
+        if(!code&&!collaborator)continue;
+        if(!/^\d{6}$/.test(code)||!/^\d{6}$/.test(collaborator))continue;
+        rows.push({code,collaborator,cell,selected:isTableRowSelected(row)||row.classList.contains('lost-selected-row')});
+      }
+      if(new Set(rows.map(r=>r.code)).size!==rows.length)continue;
+      const selected=rows.filter(r=>r.selected);
+      matches.push({grid,scope,analyze,rows,selected:selected.length===1?selected[0]:null});
+    }
+    return matches.length===1?matches[0]:null;
+  }
+  function soomarApprovalMoney(text){
+    const value=String(text??'').trim();
+    return /^(?:R\$\s*)?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/.test(value)?parseProtheusMoneyToCents(value):null;
+  }
+  function manualApprovalChecked(info){return !!info&&String(info.status).trim()==='2'&&Number.isSafeInteger(info.valueCents)&&info.valueCents>0&&soomarApprovalMoney(info.approvedText)===info.valueCents;}
+  function manualApprovalUnchecked(info){return !!info&&String(info.status).trim()==='1'&&Number.isSafeInteger(info.valueCents)&&info.valueCents>0&&soomarApprovalMoney(info.approvedText)===0&&!/lbyes/i.test(String(info.checkboxBackground||''));}
+  function manualApprovalTotal(rows,expected){
+    if(!expected.length||!validateSoomarApprovalRows(rows,expected).ok||!rows.every(manualApprovalChecked))return null;
+    const total=rows.reduce((sum,row)=>sum+row.approvedCents,0);
+    return Number.isSafeInteger(total)&&total>0&&total===expected.reduce((sum,row)=>sum+Number(row.valueCents),0)?total:null;
+  }
+  function manualApprovalFooterTotal(dialog){
+    if(!dialog)return null;
+    const controls=[...new Set(collectRoots(dialog).flatMap(root=>[...root.querySelectorAll('wa-text-input[name="_nTotAprov"]')]))].filter(n=>invoiceAttachmentOwns(dialog,n)&&isElementStateActive(n));
+    if(controls.length!==1)return null;
+    const input=controls[0].shadowRoot?.querySelector('input');
+    return soomarApprovalMoney(input?.value);
+  }
+  function manualApprovalScopedButton(dialog,label){
+    if(!dialog)return null;
+    const buttons=[...new Set(collectRoots(dialog).flatMap(root=>[...root.querySelectorAll('wa-button')]))].filter(n=>invoiceAttachmentOwns(dialog,n)&&getSoomarSemanticLabels(n).includes(normalizeSoomarSemanticLabel(label))&&invoiceOrderExposed(n));
+    return buttons.length===1?buttons[0]:null;
+  }
+  function manualApprovalEndDialog(doc){
+    const dialogs=[...new Set(collectRoots(doc).flatMap(root=>[...root.querySelectorAll('wa-dialog[opened]')]))].filter(d=>isElementStateActive(d));
+    const matches=dialogs.filter(d=>{
+      const labels=[...new Set(collectRoots(d).flatMap(root=>[...root.querySelectorAll('wa-text-view')]))].filter(n=>invoiceAttachmentOwns(d,n)&&isElementStateActive(n)).map(n=>normalizeSoomarSemanticLabel(n.getAttribute('caption')||getNodeText(n)).normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+      return labels.includes('analise pendente')&&labels.some(t=>t.includes('nao existem itens que faltam ser aprovados/reprovados')&&t.includes('encerrar a analise')&&t.includes('em aberto'));
+    });
+    return matches.length===1?matches[0]:null;
+  }
+  async function finalizeManualSoomarApproval(doc,expected,opts){
+    const check=()=>{throwIfAborted(opts.signal);opts.checkEnvironment?.();if(hasSantanderBankBlockingAlert(doc))throw Error('Reembolso: aviso do Protheus durante aprovação.');};
+    if(!opts.manualApprovalRecord)throw Error('Reembolso: identidade da aprovação não informada.');
+    const dialog=findSoomarApprovalDialog(doc);
+    const total=()=>{const t=manualApprovalTotal(getSoomarApprovalRows(doc),expected);return t!==null&&manualApprovalFooterTotal(dialog)===t?t:null;};
+    check();if(!dialog||manualApprovalEndDialog(doc))throw Error('Reembolso: janela de aprovação não confirmada.');
+    if(!await waitForStableCondition(()=>findSoomarApprovalDialog(doc)===dialog&&total()!==null&&!!manualApprovalScopedButton(dialog,'OK'),8000,150,300,opts.signal))throw Error('Reembolso: total aprovado ou botão OK não confirmado.');
+    check();const approved=total(),ok=manualApprovalScopedButton(dialog,'OK');
+    const guardOK=()=>{check();if(!ok||findSoomarApprovalDialog(doc)!==dialog||total()!==approved||approved===null||manualApprovalScopedButton(dialog,'OK')!==ok||manualApprovalEndDialog(doc))throw Error('Reembolso: aprovação mudou antes do OK.');};
+    guardOK();emitDiagnostic(opts.onLog,'REIMBURSEMENT_APPROVAL_OK_ATTEMPT','Todas as despesas e total do ERP conferidos; enviando OK uma única vez.',{code:opts.manualApprovalRecord.code,totalCents:approved,target:describeActionTarget(ok)});
+    opts.onStatus?.('SOOMAR — confirmando OK da aprovação...');
+    if(!await invoiceOrderGuardedClick(ok,guardOK,opts))throw Error('Reembolso: OK não confirmado. Confira o ERP antes de repetir.');
+    if(!await waitForStableCondition(()=>!!manualApprovalScopedButton(manualApprovalEndDialog(doc),'Encerrar'),10000,100,200,opts.signal))throw Error('Reembolso: janela Análise pendente não confirmada após OK. Confira o ERP.');
+    check();const end=manualApprovalEndDialog(doc),button=manualApprovalScopedButton(end,'Encerrar');
+    const guardEnd=()=>{check();if(!end||!button||manualApprovalEndDialog(doc)!==end||manualApprovalScopedButton(end,'Encerrar')!==button)throw Error('Reembolso: janela de encerramento mudou.');};
+    guardEnd();emitDiagnostic(opts.onLog,'REIMBURSEMENT_APPROVAL_END_ATTEMPT','Janela confirma ausência de itens pendentes; acionando Encerrar.',{code:opts.manualApprovalRecord.code,target:describeActionTarget(button)});
+    opts.onStatus?.('SOOMAR — encerrando análise...');
+    if(!await invoiceOrderGuardedClick(button,guardEnd,opts))throw Error('Reembolso: Encerrar não confirmado. Confira o ERP.');
+    if(!await waitForStableCondition(()=>{const browse=manualApprovalBrowse(doc);return !manualApprovalEndDialog(doc)&&!findSoomarApprovalDialog(doc)&&!!browse&&invoiceOrderExposed(browse.analyze);},15000,150,500,opts.signal))throw Error('Reembolso: retorno à listagem após Encerrar não confirmado. Confira o ERP.');
+    check();emitDiagnostic(opts.onLog,'REIMBURSEMENT_APPROVAL_END_CONFIRMED','Encerrar acionado e retorno à listagem confirmado.',{code:opts.manualApprovalRecord.code,totalCents:approved});
+    return {ok:true,totalCents:approved};
+  }
+  function manualApprovalRecordMatches(row,expected){return !!row&&row.code===expected.code&&row.collaborator===expected.collaborator;}
+  function manualApprovalSelectionReady(doc,expected){return manualApprovalRecordMatches(manualApprovalBrowse(doc)?.selected,expected);}
+  async function closeManualReimbursementBrowse(doc,expected,opts){
+    opts.checkEnvironment?.();throwIfAborted(opts.signal);
+    const state=readManualReimbursementBrowse(doc,true);
+    if(!state||!manualApprovalRecordMatches(state.selected,expected)||findManualReimbursementAnexos(doc))throw Error('Reembolso: listagem final ou registro gravado não confirmado.');
+    const close=findActiveElementByExactId(doc,'COMP4514','WA-BUTTON');
+    // O botão original de fechamento precisa pertencer à mesma janela da grade.
+    let scope=state.grid;while(scope&&scope.tagName!=='WA-DIALOG')scope=getComposedParentForState(scope);
+    if(!close||!scope||!invoiceAttachmentOwns(scope,close))throw Error('Reembolso: fechamento da listagem não identificado.');
+    if(!await opts.onTrustedClick(close))throw Error('Reembolso: fechamento da listagem não confirmado.');
+    if(!await waitForStableCondition(()=>!readManualReimbursementBrowse(doc,true)&&!!findSoomarDepartmentApprovalOption(doc)&&!hasSantanderBankBlockingAlert(doc),15000,200,500,opts.signal))throw Error('Reembolso: retorno ao menu de aprovação não confirmado.');
+    opts.checkEnvironment?.();
+  }
+  async function selectManualApprovalRecord(doc,expected,opts){
+    const check=()=>{throwIfAborted(opts.signal);opts.checkEnvironment?.();};
+    const ready=()=>manualApprovalSelectionReady(doc,expected);
+    check();let state=manualApprovalBrowse(doc);
+    // A seleção manual é fallback somente se a grade não expuser o código ou a linha não estiver visível.
+    if(!ready()){
+      let row=state?.rows.find(r=>manualApprovalRecordMatches(r,expected));
+      if(!row&&state){
+        const bottom=findSoomarApprovalBottomButton(doc);
+        if(bottom&&invoiceAttachmentOwns(state.scope,bottom)){
+          await opts.onTrustedClick(bottom);check();await abortableSleep(1000,opts.signal);check();
+          state=manualApprovalBrowse(doc);row=state?.rows.find(r=>manualApprovalRecordMatches(r,expected));
+        }
+      }
+      if(row){
+        const target=row.cell;
+        if(!await invoiceOrderGuardedClick(target,()=>{check();const now=manualApprovalBrowse(doc);if(!now?.rows.some(r=>r.cell===target&&manualApprovalRecordMatches(r,expected)))throw Error('Registro mudou.');},opts))throw Error('Reembolso: seleção na aprovação não confirmada.');
+        await waitForStableCondition(ready,5000,150,450,opts.signal);check();
+      }
+    }
+    if(!ready()){
+      opts.onLog?.('REIMBURSEMENT_APPROVAL_POSITION','Registro não disponível na seleção atual; solicitando posicionamento manual.',{expected,visibleCodes:state?.rows.map(r=>r.code)||[],headers:collectRoots(doc).flatMap(root=>[...root.querySelectorAll('thead th')].map(h=>String(h.textContent||'').trim())).slice(0,100)});
+      if(!opts.onPositionApproval)throw Error('Reembolso: registro '+expected.code+' não localizado com segurança na aprovação.');
+      await opts.onPositionApproval(expected,ready);check();
+    }
+    if(!ready())throw Error('Reembolso: identidade do registro de aprovação não confirmada.');
+    opts.onLog?.('REIMBURSEMENT_APPROVAL_IDENTITY','Código e colaborador gravados confirmados na aprovação.',{expected});
+  }
+
   function normalizeSoomarApprovalDate(value) {
     const text = String(value == null ? '' : value).trim();
     if (/^\d{8}$/.test(text)) return text;
@@ -10612,6 +11409,7 @@
       typeCode: getSoomarApprovalCellText(cells[3]),
       description: getSoomarApprovalCellText(cells[4]),
       valueCents: parseProtheusMoneyToCents(getSoomarApprovalCellText(cells[5])),
+      approvedText: getSoomarApprovalCellText(cells[6]),
       approvedCents: parseProtheusMoneyToCents(getSoomarApprovalCellText(cells[6])),
       observation: getSoomarApprovalCellText(cells[7]),
       status: getSoomarApprovalCellText(cells[8]),
@@ -10878,20 +11676,24 @@
       context = getSoomarApprovalContext(source);
     }
 
+    if(opts.manualApprovalRecord&&context.stage==='dialog')throw Error('Reembolso: existe uma aprovação aberta antes de localizar o registro.');
     if (context.stage === 'browse') {
+      if(opts.manualApprovalRecord){await selectManualApprovalRecord(source,opts.manualApprovalRecord,opts);}
+      else {
       onStatus('SOOMAR — posicionando no registro mais recente...');
       const bottom = findSoomarApprovalBottomButton(source);
       if (!bottom || !await trustedThenFallback(bottom)) throw new Error('Soomar: não foi possível acionar o botão de ir ao final da lista.');
       await abortableSleep(1000, signal);
+      }
 
       onStatus('SOOMAR — abrindo análise das despesas...');
       const analyzed = await performConfirmedClick(source, {
         label: 'Soomar — Analisar prestação de contas',
-        findTarget: findSoomarApprovalAnalyzeButton,
+        findTarget: opts.manualApprovalRecord ? currentDoc => manualApprovalSelectionReady(currentDoc,opts.manualApprovalRecord)?manualApprovalBrowse(currentDoc).analyze:null : findSoomarApprovalAnalyzeButton,
         isSuccess: (currentDoc) => !!findSoomarApprovalDialog(currentDoc) && !!findSoomarApprovalBrowse(currentDoc),
-        triggerTarget: trustedThenFallback,
+        triggerTarget: opts.manualApprovalRecord ? async target=>{opts.checkEnvironment?.();if(!manualApprovalSelectionReady(source,opts.manualApprovalRecord))throw Error('Registro da aprovação mudou.');return invoiceOrderGuardedClick(target,()=>{opts.checkEnvironment?.();if(!manualApprovalSelectionReady(source,opts.manualApprovalRecord)||manualApprovalBrowse(source)?.analyze!==target)throw Error('Registro mudou.');},opts);} : trustedThenFallback,
         onStatus, onLog, signal, stepDelayMs,
-        maxAttempts: 2, retryDelayMs: stepDelayMs, effectTimeoutMs: 12000, effectPollMs: 150
+        maxAttempts: opts.manualApprovalRecord?1:2, retryDelayMs: stepDelayMs, effectTimeoutMs: 12000, effectPollMs: 150
       });
       if (!analyzed) throw new Error('Soomar: Analisar foi acionado, mas a janela Aprovação Despesas não abriu.');
       context = getSoomarApprovalContext(source);
@@ -10924,30 +11726,38 @@
     for (let index = 0; index < approvalRows.length; index++) {
       throwIfAborted(signal);
       approvalRows = getSoomarApprovalRows(source);
+      if(opts.manualApprovalRecord){opts.checkEnvironment?.();if(!validateSoomarApprovalRows(approvalRows,rowsExpected).ok)throw Error('Reembolso: dados da aprovação mudaram antes da marcação.');}
       const current = approvalRows[index];
       const item = formatSoomarGridItem(index);
       if (!current) throw new Error('Soomar: a despesa ' + item + ' desapareceu da janela de aprovação.');
-      if (isSoomarApprovalCheckboxChecked(current)) continue;
+      if ((opts.manualApprovalRecord?manualApprovalChecked(current):isSoomarApprovalCheckboxChecked(current))) continue;
+      if(opts.manualApprovalRecord){
+        emitDiagnostic(onLog,'SOOMAR_APPROVAL_MARK_BEFORE','Conferência de status e valor aprovado.',{item,status:current.status,valueCents:current.valueCents,approvedCents:current.approvedCents,checkboxBackground:current.checkboxBackground.slice(0,200)});
+        if(!manualApprovalUnchecked(current))throw Error('Reembolso: estado do marcador de aprovação desconhecido.');
+      }
 
       const previousBackground = String(current.checkboxBackground || '');
       onStatus('SOOMAR — marcando despesa ' + item + ' para aprovação...');
-      if (!current.checkboxTarget || !await trustedDoubleThenFallback(current.checkboxTarget, item)) {
+      if (!current.checkboxTarget || !(opts.manualApprovalRecord?await invoiceOrderGuardedClick(current.checkboxTarget,()=>{opts.checkEnvironment?.();const rows=getSoomarApprovalRows(source);if(!validateSoomarApprovalRows(rows,rowsExpected).ok||rows[index]?.checkboxTarget!==current.checkboxTarget||!manualApprovalUnchecked(rows[index]))throw Error('Marcador mudou.');},opts,true):await trustedDoubleThenFallback(current.checkboxTarget, item))) {
         throw new Error('Soomar: não foi possível aplicar o duplo clique na despesa ' + item + ' para aprovação.');
       }
 
       const checked = await waitForCondition(() => {
         const latestRows = getSoomarApprovalRows(source);
         const latest = latestRows[index];
-        return !!latest && didSoomarApprovalCheckboxToggle(previousBackground, latest);
+        return !!latest && (opts.manualApprovalRecord?(validateSoomarApprovalRows(latestRows,rowsExpected).ok&&manualApprovalChecked(latest)):didSoomarApprovalCheckboxToggle(previousBackground, latest));
       }, 5000, Math.max(100, stepDelayMs), signal);
+      if(opts.manualApprovalRecord){const after=getSoomarApprovalRows(source)[index];emitDiagnostic(onLog,'SOOMAR_APPROVAL_MARK_AFTER','Validação após duplo clique por status e valor.',{item,checked,status:after?.status,approvedCents:after?.approvedCents,valueCents:after?.valueCents});}
       if (!checked) throw new Error('Soomar: a checkbox da despesa ' + item + ' não confirmou a marcação após o duplo clique.');
     }
 
     const finalRows = getSoomarApprovalRows(source);
-    if (!finalRows.length || finalRows.some((row) => !isSoomarApprovalCheckboxChecked(row))) {
+    if(opts.manualApprovalRecord&&!validateSoomarApprovalRows(finalRows,rowsExpected).ok)throw Error('Reembolso: dados da aprovação mudaram após a marcação.');
+    if (!finalRows.length || finalRows.some((row) => !(opts.manualApprovalRecord?manualApprovalChecked(row):isSoomarApprovalCheckboxChecked(row)))) {
       throw new Error('Soomar: nem todas as despesas permaneceram marcadas para aprovação.');
     }
 
+    if(opts.manualApprovalRecord&&manualApprovalTotal(finalRows,rowsExpected)===null)throw Error('Reembolso: total aprovado divergente.');
     emitDiagnostic(onLog, 'SOOMAR_APPROVAL_SELECTION_READY', 'Todas as despesas foram marcadas para aprovação; botão Ok não foi acionado.', {
       total: finalRows.length, items: finalRows.map((row) => row.item)
     });
@@ -12738,7 +13548,8 @@
     const isSuccess = typeof opts.isSuccess === 'function' ? opts.isSuccess : function () { return false; };
     const inspectRetryState = typeof opts.inspectRetryState === 'function' ? opts.inspectRetryState : null;
     const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : function () {};
-    const onLog = typeof opts.onLog === 'function' ? opts.onLog : function () {};
+    const started=Date.now(),rawLog=typeof opts.onLog==='function'?opts.onLog:()=>{};
+    const onLog=(category,message,data)=>rawLog(category,message,{...data,actionElapsedMs:Date.now()-started,findTarget:findTarget.name||'predicado local',expectedEffect:isSuccess.name||label});
     const signal = opts.signal;
     const requestedPolicy = String(opts.retryPolicy || VERIFIED_ACTION_RETRY_POLICIES.SAFE);
     const retryPolicy = Object.values(VERIFIED_ACTION_RETRY_POLICIES).includes(requestedPolicy)
@@ -12810,6 +13621,7 @@
         throwIfAborted(signal);
         if(readAttempt>1&&await successNow())return true;
         target=findTarget(source);
+        emitDiagnostic(onLog,'VERIFIED_ACTION_LOOKUP',label+': leitura do alvo.',{attempt,readAttempt,found:!!target});
         if(target)break;
         if(readAttempt<3)await abortableSleep(350,signal);
       }
@@ -12829,7 +13641,9 @@
       onStatus(label + ': executando (tentativa ' + attempt + '/' + maxAttempts + ')...');
       if (stepDelayMs > 0) await abortableSleep(stepDelayMs, signal);
 
+      throwIfAborted(signal);
       const executed = !!(await Promise.resolve(execute(target, { attempt, label, retryPolicy, source })));
+      throwIfAborted(signal);
       emitDiagnostic(onLog, 'VERIFIED_ACTION_EXECUTE', label + ': acionador executado.', { label, retryPolicy, attempt, executed });
       if (!executed) {
         if (attempt < maxAttempts) {
@@ -15414,11 +16228,13 @@
     saveInvoiceEntryDocument,
     attachInvoiceEntryPdf,
     invoiceAttachmentScanReusable,
+    invoiceAttachmentUploadState,
     invoicePurchaseBlankDraft,
     invoiceEntryBlankDraft,
     closeInvoiceEntryBatchBrowse,
     invoiceEntryBrowseExposed,
     waitInvoiceBatchBrowse,
+    waitInvoicePurchaseBatchDate,
     invoicePaymentLineValid,
     invoiceEntryF6State,
     prepareInvoicePurchaseGroup,
@@ -15493,9 +16309,6 @@
     isIssGridFilteredByRules,
     getSantanderCorFilterRules,
     runIssCorretoraDynamicFilter,
-    runInvoiceGroupFilters,
-    clearInvoiceFilterGroups,
-    invoiceFilterPlan,
     findSoomarUpdatesButton,
     findSoomarUpdatesOption,
     isSoomarUpdatesMenuReady,
@@ -15508,6 +16321,7 @@
     runSoomarPostParameterNavigation,
     formatSoomarExpenseMoneyInput,
     buildSoomarFirstExpenseCellPlan,
+    normalizeReimbursementCollaborators, getReimbursementDefaultCollaborators, normalizeReimbursementExpenseTypes, getReimbursementDefaultExpenseTypes, buildManualReimbursementBatch, reimbursementReceiptFromDate, parseManualReimbursementMoney, buildManualReimbursementPreview,
     formatSoomarGridItem,
     getSoomarGridRowItem,
     isSoomarExpectedGridRow,
@@ -15526,6 +16340,7 @@
     fillSoomarGridCell,
     runSoomarFirstExpenseRow,
     runSoomarExpenseRows,
+    validateManualReimbursementGrid, readManualReimbursementGrid, runManualReimbursementSave, openManualReimbursementNext, readManualReimbursementBrowse, manualReimbursementSelectionValid, captureManualReimbursementBrowse, findManualReimbursementAnexos, openManualReimbursementAttachments, openManualReimbursementFromBrowse, closeManualReimbursementBrowse, manualApprovalBrowse, manualApprovalRecordMatches, manualApprovalSelectionReady,
     normalizeSoomarApprovalDate,
     classifySoomarApprovalContext,
     getSoomarApprovalContext,
@@ -15545,7 +16360,7 @@
     isSoomarApprovalCheckboxChecked,
     didSoomarApprovalCheckboxToggle,
     validateSoomarApprovalRows,
-    runSoomarApprovalSelection,
+    runSoomarApprovalSelection, finalizeManualSoomarApproval,
     runSoomarSubmissionAndApprovalSelection,
     collectRoots,
     getElementTextData,

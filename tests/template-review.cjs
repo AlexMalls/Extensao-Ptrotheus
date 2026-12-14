@@ -1,0 +1,26 @@
+// Leitura/aplicação e pintura reais; não acessa PDFs pessoais ou o ERP.
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'../extensao/content.js'),'utf8');
+function fn(name){const a=source.search(new RegExp('  (?:async )?function '+name+'\\('));assert(a>=0,name);const b=source.slice(a+3).search(/\n  (?:async )?function |\n  const /);return source.slice(a,a+3+b);}
+const c={invoiceCompanyMismatch:()=>'',INVOICE_TEMPLATE_KEYS:['issuer','issuerCnpj','recipient','recipientCnpj','number','issueDate','netCents','grossCents']};vm.createContext(c);
+for(const name of ['invoiceSupplierCnpj','invoiceSupplierFold','invoiceReviewNumber'])vm.runInContext(fn(name),c);
+const canon=source.match(/  const invoiceTemplateCanon=.*\n/)[0],fold=source.match(/  const invoiceTemplateFold=.*\n/)[0];vm.runInContext(canon+fold+fn('invoiceTemplateApply'),c);
+const a=source.indexOf('      const attentionFields=[];'),b=source.indexOf('      const readingAttention=',a);assert(a>0&&b>a);
+vm.runInContext('function paint(inputMap,initial,reasons,rowMap,result,standardHints={}){const values={};'+source.slice(a,b)+'return attentionFields;}',c);
+const template={supplierKey:'000057|01',issuerCnpj:'27597078000191',recipientCnpj:'28929873000100',species:'NFS',regions:{number:{},netCents:{}}};
+const match=(values)=>({template,values:{issuerCnpj:'27597078000191',recipientCnpj:'28929873000100',environment:'COR',...values}});
+const base=(extra={})=>({model:'NFSe',fields:{issuerCnpj:'27597078000191',recipientCnpj:'28929873000100',environment:'COR',suggestions:{},reviewFields:{},warnings:[],...extra}});
+function apply(analysis=base(),matches=[match({number:'000000006',netCents:150000})]){return c.invoiceTemplateApply(analysis,{mode:'CNPJ',matches});}
+function paint(result,{errors={},edited={}}={}){const inputMap={},initial={},reasons={},rowMap={};for(const key of ['number','netCents']){const value=String(result.fields[key]??'');inputMap[key]={value:edited[key]??value,style:{},setAttribute(k,v){this[k]=v;}};initial[key]=value;reasons[key]=result.fields[key]!=null?result.fields.reviewFields?.[key]:'Não identificado';rowMap[key]={hint:{style:{}},box:{style:{}}};}const attention=c.paint(inputMap,initial,reasons,rowMap,{errors,datePolicy:{}});return {inputMap,rowMap,attention:[...attention]};}
+let total=0,failed=0;function test(name,f){try{f();total++;console.log('OK',name);}catch(e){failed++;console.error('FALHOU',name,e.message);}}
+test('Número e líquido recuperados sem ambiguidade ficam com aparência normal',()=>{const r=apply(),ui=paint(r);assert.equal(r.fields.number,'000000006');assert.equal(r.fields.netCents,150000);assert.deepEqual(ui.attention,[]);assert.equal(ui.rowMap.number.box.style.background,'var(--pos-ui-bg-fff, #fff)');assert.equal(ui.rowMap.netCents.hint.style.color,'var(--pos-ui-text-36815a, #36815a)');});
+test('Leitura geral concordante não vira pendência por usar um molde',()=>{assert.deepEqual(paint(apply(base({number:'6',netCents:150000}))).attention,[]);});
+test('Molde que contradiz a leitura geral mantém o campo laranja',()=>{const r=apply(base({number:'7',netCents:150000}));assert.deepEqual(paint(r).attention,['number']);assert(r.learnedTemplate.conflicts.includes('number'));});
+test('Moldes com números diferentes exigem conferência mesmo com leitura geral preenchida',()=>{const r=apply(base({number:'6',netCents:150000}),[match({number:'6',netCents:150000}),match({number:'7',netCents:150000})]);assert.deepEqual(paint(r).attention,['number']);assert.equal(r.fields.number,'6');});
+test('Dois moldes concordantes equivalentes não produzem falso alerta',()=>{const r=apply(base(),[match({number:'6',netCents:150000}),match({number:'000000006',netCents:150000})]);assert.deepEqual(paint(r).attention,[]);});
+test('Valor divergente permanece laranja sem afetar o número correto',()=>{const r=apply(base({number:'6',netCents:149000}));assert.deepEqual(paint(r).attention,['netCents']);});
+test('Erro de validação e edição manual continuam aparecendo em laranja',()=>{const r=apply();assert.deepEqual(paint(r,{errors:{number:'Número inválido'}}).attention,['number']);assert.deepEqual(paint(r,{edited:{netCents:'123'}}).attention,['netCents']);});
+test('Data de competência e observações independentes são preservadas',()=>{const warning='Retenção fiscal exige conferência',r=apply(base({issueDate:'30/11/2026',competenceDate:'30/11/2026',reviewFields:{issueDate:'Competência da nota'},warnings:[warning]}),[match({number:'6',netCents:150000,issueDate:'11/12/2026'})]);assert.equal(r.fields.issueDate,'30/11/2026');assert.equal(r.fields.reviewFields.issueDate,'Competência da nota');assert.deepEqual([...r.fields.warnings],[warning]);});
+test('Alerta de empresa divergente não é apagado pelo molde',()=>{const original={...base(),companyMismatch:true};assert.equal(apply(original),original);});
+test('Aplicar molde não altera a análise original usada pelo diagnóstico',()=>{const original=base({suggestions:{number:{value:'6',reason:'Conferir'}},reviewFields:{netCents:'Conferir'}}),before=JSON.stringify(original);apply(original);assert.equal(JSON.stringify(original),before);});
+console.log(total+' cenários de conferência visual aprovados; '+failed+' falhas.');if(failed)process.exitCode=1;

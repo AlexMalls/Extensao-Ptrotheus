@@ -111,6 +111,7 @@ public static class PositivaProtheusExcelHost
     {
         string action = GetString(request, "action");
         if (string.Equals(action, "selectInvoicePdf", StringComparison.OrdinalIgnoreCase)) return SelectInvoicePdf(request);
+        if (string.Equals(action, "selectReimbursementFiles", StringComparison.OrdinalIgnoreCase)) return SelectReimbursementFiles(request);
         if (string.Equals(action, "analyzeInvoicePdf", StringComparison.OrdinalIgnoreCase)) return AnalyzeInvoicePdf(request);
         if (string.Equals(action, "previewInvoicePdf", StringComparison.OrdinalIgnoreCase)) return PreviewInvoicePdf(request);
         if (string.Equals(action, "prepareInvoiceAttachment", StringComparison.OrdinalIgnoreCase)) return PrepareInvoiceAttachment(request);
@@ -158,6 +159,24 @@ public static class PositivaProtheusExcelHost
         private readonly IntPtr handle;
         public InvoicePickerOwner(IntPtr hwnd) { handle = hwnd; }
         public IntPtr Handle { get { return handle; } }
+    }
+    private static Dictionary<string, object> SelectReimbursementFiles(Dictionary<string, object> request)
+    {
+        string env = GetString(request, "environment");
+        if (env != "corretora" && env != "administradora") throw new InvalidOperationException("Ambiente ADM/COR incorreto.");
+        using (var picker = new System.Windows.Forms.OpenFileDialog())
+        {
+            picker.Title = "Selecione os comprovantes do reembolso";
+            picker.Filter = "Todos os arquivos (*.*)|*.*";
+            picker.Multiselect = true; picker.CheckFileExists = true; picker.CheckPathExists = true;
+            picker.RestoreDirectory = true; picker.ValidateNames = true; picker.AddExtension = false;
+            IntPtr owner = GetForegroundWindow();
+            var result = owner == IntPtr.Zero ? picker.ShowDialog() : picker.ShowDialog(new InvoicePickerOwner(owner));
+            if (result != System.Windows.Forms.DialogResult.OK) return new Dictionary<string, object> { { "ok", true }, { "cancelled", true } };
+            var files = picker.FileNames.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(path => new Dictionary<string, object> { { "path", path }, { "fileName", Path.GetFileName(path) } }).ToArray();
+            return new Dictionary<string, object> { { "ok", true }, { "files", files } };
+        }
     }
     private static Dictionary<string, object> SelectInvoicePdf(Dictionary<string, object> request)
     {
