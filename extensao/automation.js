@@ -1047,9 +1047,11 @@
        !Number.isSafeInteger(receipt.valueCents) || receipt.valueCents<=0)
       throw new Error('Contas a Receber: mútuo, data ou valor do Santander inválido; inclusão bloqueada.');
     const defaults=validateSantanderReceivablesMutuoModel(model);
-    return {date,number:match[3]+match[2]+match[1],valueCents:receipt.valueCents,
+    const number=String(receipt.mutuoNumber||match[3]+match[2]+match[1]);
+    if(!/^\d{1,20}$/.test(number))throw new Error('Contas a Receber: número do mútuo inválido.');
+    return {date,number,valueCents:receipt.valueCents,
       rowNumber:receipt.rowNumber,model:defaults,
-      fields:{E1_PREFIXO:defaults.prefix,E1_NUM:match[3]+match[2]+match[1],
+      fields:{E1_PREFIXO:defaults.prefix,E1_NUM:number,
         E1_TIPO:defaults.type,E1_NATUREZ:defaults.nature,E1_CLIENTE:defaults.customer,
         E1_VENCTO:date,E1_VENCREA:date,E1_VALOR:receipt.valueCents,E1_HIST:defaults.history}};
   }
@@ -1147,6 +1149,9 @@
       throw new Error('Contas a Receber: ficha Incluir não carregou os 9 campos obrigatórios.');
     const dialog=()=>findSantanderReceivablesIncludeDialog(source);
     const field=(name)=>findSantanderReceivablesMutuoField(dialog(),name);
+    const numberControl=field('E1_NUM');
+    const numberLimits=[numberControl?.getAttribute('maxlength'),getInnerEditable(numberControl)?.getAttribute('maxlength')].map(Number).filter(n=>Number.isInteger(n)&&n>0);
+    if(numberLimits.some(n=>plan.number.length>n))throw new Error('Contas a Receber: número do mútuo excede o tamanho do campo; nenhum registro salvo.');
     const differences=()=>getSantanderReceivablesMutuoDraftDifferences(plan,dialog());
     const corrected=new Set(),attempts=new Map();
     const maxAttempts=3;
@@ -1374,7 +1379,11 @@
       const match = /^PAGAMENTO A FORNECEDORES CNPJ (\d{14,15})$/.exec(history);
       return !!match && match[1].replace(/^0+(?=\d)/, '') === SANTANDER_COR_MUTUO_CNPJ;
     });
-    return eligible.map((row) => ({...row, cnpj: SANTANDER_COR_MUTUO_CNPJ,
+    const base=source.statementDate.slice(6)+source.statementDate.slice(3,5)+source.statementDate.slice(0,2);
+    // Numera o extrato completo, nunca apenas os pendentes. A retomada mantém
+    // o sufixo da linha mesmo quando os anteriores já estão baixados.
+    return eligible.sort((a,b)=>a.rowNumber-b.rowNumber).map((row,index) => ({...row, cnpj: SANTANDER_COR_MUTUO_CNPJ,
+      mutuoNumber:base+(index?String(index):''),
       identity: source.statementDate + '|' + row.rowNumber + '|' + row.valueCents,
       classification: 'POSSIVEL_MUTUO'}));
   }
@@ -1556,7 +1565,7 @@
         record.cnpj.replace(/^0+(?=\d)/,'') === receipt.cnpj);
       if (matching.length === 1) {
         used.add(matching[0].index);
-        return {...receipt, status:matching[0].settlementDate===expectedDate?'JA_LANCADO':'PENDENTE_BAIXA',
+        return {...receipt,mutuoNumber:String(matching[0].title||'').trim().replace(/^0+(?=\d)/,''), status:matching[0].settlementDate===expectedDate?'JA_LANCADO':'PENDENTE_BAIXA',
           existing:matching[0], evidence:'CNPJ + VALOR + DATA'};
       }
       // Se a grade não traz CNPJ, igualdade apenas de valor NÃO prova identidade.
@@ -1564,6 +1573,13 @@
         evidence:'Valor igual sem identificação segura do CNPJ'};
       return {...receipt,status:'PENDENTE',existing:null,evidence:'Sem lançamento correspondente'};
     });
+    for(const entry of entries){
+      if(entry.status!=='PENDENTE')continue;
+      const plan=planSantanderReceivablesMutuoDraft(entry,expectedDate,settings);
+      if(previous.some(row=>String(row.title||'').trim().replace(/^0+(?=\d)/,'')===plan.number&&String(row.prefix||'').trim().toUpperCase()===settings.prefix&&String(row.type||'').trim().toUpperCase()===settings.type)){
+        entry.status='CONFERIR';entry.evidence='Número do mútuo ocupado por outro título; inclusão bloqueada';
+      }
+    }
     return {entries,already:entries.filter((x)=>x.status==='JA_LANCADO'),
       pending:entries.filter((x)=>x.status==='PENDENTE'),
       pendingSettlement:entries.filter((x)=>x.status==='PENDENTE_BAIXA'),

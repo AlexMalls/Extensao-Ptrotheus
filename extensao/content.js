@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '7.2.19';
+  const EXTENSION_VERSION = '7.2.20';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -4875,7 +4875,7 @@
         const tr=document.createElement('tr');
         const label=entry.status==='JA_LANCADO'?'JÁ BAIXADO':entry.status==='PENDENTE_BAIXA'?'PENDENTE BAIXA':entry.status==='CONFERIR'?'CONFERIR':'PENDENTE';
         const texts=[label,entry.date,entry.history,entry.cnpj,formatSantanderMoney(entry.valueCents),
-          entry.existing?.title || '—',entry.evidence || '—',String(entry.rowNumber)];
+          entry.existing?.title || entry.mutuoNumber || '—',entry.evidence || '—',String(entry.rowNumber)];
         texts.forEach((value,index)=>{const td=document.createElement('td');td.textContent=String(value);
           Object.assign(td.style,{padding:'10px',borderBottom:'1px solid var(--pos-ui-border-e7eef2, #e7eef2)',whiteSpace:'nowrap',
             color:index===0?(entry.status==='JA_LANCADO'?'var(--pos-ui-text-16633f, #16633f)':entry.status==='CONFERIR'?'var(--pos-ui-text-935d00, #935d00)':'var(--pos-ui-text-315364, #315364)'):'var(--pos-ui-text-173847, #173847)',
@@ -4974,118 +4974,133 @@
       // Antes de abrir Incluir, confira de novo a grade para impedir dados desatualizados.
       const fresh=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
       const freshComparison=api.correlateSantanderCorMutuoReceipts(candidates,fresh,date,recModel);
-      const signature=(arr)=>arr.map((x)=>x.identity+'|'+x.status).sort().join('::');
+      const signature=(arr)=>arr.map((x)=>x.identity+'|'+x.status+'|'+(x.mutuoNumber||'')+'|'+(x.existing?.title||'')).sort().join('::');
       if(signature(freshComparison.entries)!==signature(compare.entries))
         throw new Error('Santander COR: recebíveis mudaram após conferência; reinicie antes de incluir.');
-      const candidatesToSettle=[...freshComparison.pending,...freshComparison.pendingSettlement];
+      const candidatesToSettle=freshComparison.entries.filter(entry=>['PENDENTE','PENDENTE_BAIXA'].includes(entry.status));
       if(candidatesToSettle.length!==compare.pending.length+compare.pendingSettlement.length)
         throw new Error('Santander COR: lista de mútuos mudou após conferência; operação bloqueada.');
-      // O número do título foi definido como AAAAMMDD: múltiplos mútuos
-      // na mesma data exigiriam números distintos. Nunca duplicar por tentativa.
-      if(candidatesToSettle.length>1)
-        throw new Error('Santander COR: mais de um mútuo na mesma data usa o mesmo Nº Título; defina números exclusivos antes de lançar.');
-      const first=candidatesToSettle[0];
-      if(!first)throw new Error('Santander COR: mútuo pendente não identificado.');
+      if(freshComparison.review.length)throw new Error('Santander COR: há mútuos com conflito para conferir; nenhuma inclusão iniciada.');
       const log=(category,message,data)=>diagnosticLogger.log(category,message,data);
-      let includeResult=null,saveResult=null,closedResult=null;
-      if(first.status==='PENDENTE'){
-        setStatus('CONTAS A RECEBER COR — abrindo Incluir para o mútuo '+first.rowNumber+'...');
-        includeResult=await api.openSantanderReceivablesInclude(document,{
-          signal,onTrustedClick:actions.click,onStatus:setStatus,onLog:log
-        });
-        await api.prepareSantanderReceivablesMutuoDraft(document,first,date,recModel,{
-          signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
-          onStatus:setStatus,onLog:log
-        });
-        setStatus('CONTAS A RECEBER COR — conferindo e salvando mútuo...');
-        saveResult=await api.saveSantanderReceivablesMutuoDraft(document,first,date,recModel,{
-          signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
-          onStatus:setStatus,onLog:log
-        });
-        setStatus('CONTAS A RECEBER COR — ficha zerada, fechando Incluir...');
-        closedResult=await api.closeSantanderReceivablesInclude(document,{
-          signal,onTrustedClick:actions.click,onStatus:setStatus,onLog:log
-        });
-      }
-      // A confirmação de ficha limpa não basta: o título precisa existir
-      // na grade com a identidade, tipo e valor exatos ANTES de tentar baixá-lo.
-      const planned=api.planSantanderReceivablesMutuoDraft(first,date,recModel);
-      let recorded=null;
-      for(let check=1;check<=12;check++){
+      const results=[];let live=fresh;
+      for(const scheduled of candidatesToSettle){
         if(signal.aborted)throw api.makeAbortError();
-        try{
-          // Se o título recém-salvo já está na página visível, lê sem
-          // percorrer as páginas (evita vários segundos de cliques inúteis).
-          const visible=api.readSantanderReceivablesGridPage(document);
-          const quick=api.findSantanderReceivablesMutuoExactMatches(visible,planned);
-          if(quick.length>1)throw new Error('Santander COR: duplicidade de título após inclusão; baixa bloqueada.');
-          if(quick.length===1){
-            recorded=quick[0];
-            log('SANTANDER_RECEIVABLES_TITLE_VISIBLE',
-              'Título encontrado diretamente na grade após Cancelar; sem paginação.',
-              {check,number:planned.number,valueCents:planned.valueCents});
-            break;
-          }
-          const rows=await api.collectSantanderReceivablesGridRecords(document,{
-            signal,onTrustedClick:actions.click
+        const current=api.correlateSantanderCorMutuoReceipts(candidates,live,date,recModel);
+        const first=current.entries.find(entry=>entry.identity===scheduled.identity);
+        if(!first||current.review.length)throw new Error('Santander COR: identidade do mútuo mudou ou está em conflito; fila interrompida.');
+        if(first.status==='JA_LANCADO')continue;
+        if(!['PENDENTE','PENDENTE_BAIXA'].includes(first.status))throw new Error('Santander COR: situação do mútuo não permite lançar.');
+        log('SANTANDER_RECEIVABLES_ITEM_START','Processando mútuo da fila, sem repetir anteriores.',
+          {rowNumber:first.rowNumber,number:api.planSantanderReceivablesMutuoDraft(first,date,recModel).number,status:first.status});
+        let includeResult=null,saveResult=null,closedResult=null;
+        if(first.status==='PENDENTE'){
+          setStatus('CONTAS A RECEBER COR — abrindo Incluir para o mútuo '+first.rowNumber+'...');
+          includeResult=await api.openSantanderReceivablesInclude(document,{
+            signal,onTrustedClick:actions.click,onStatus:setStatus,onLog:log
           });
-          const found=api.findSantanderReceivablesMutuoExactMatches(rows,planned);
-          if(found.length>1)throw new Error('Santander COR: duplicidade de título após inclusão; baixa bloqueada.');
-          if(found.length===1){recorded=found[0];break;}
-        }catch(error){
-          if(/duplicidade/.test(String(error&&error.message||'')))throw error;
-          log('SANTANDER_RECEIVABLES_AFTER_SAVE_READ',
-            'Aguardando a grade carregar depois de Cancelar.',{check,error:String(error&&error.message||error)});
+          await api.prepareSantanderReceivablesMutuoDraft(document,first,date,recModel,{
+            signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+            onStatus:setStatus,onLog:log
+          });
+          setStatus('CONTAS A RECEBER COR — conferindo e salvando mútuo...');
+          saveResult=await api.saveSantanderReceivablesMutuoDraft(document,first,date,recModel,{
+            signal,onTrustedClick:actions.click,onTrustedText:actions.text,onTrustedKey:actions.key,
+            onStatus:setStatus,onLog:log
+          });
+          setStatus('CONTAS A RECEBER COR — ficha zerada, fechando Incluir...');
+          closedResult=await api.closeSantanderReceivablesInclude(document,{
+            signal,onTrustedClick:actions.click,onStatus:setStatus,onLog:log
+          });
         }
-        await new Promise((resolve,reject)=>{
-          const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},2000);
-          function abort(){clearTimeout(timer);signal.removeEventListener('abort',abort);reject(api.makeAbortError());}
-          signal.addEventListener('abort',abort,{once:true});
-          if(signal.aborted)abort();
-        });
+        // A confirmação de ficha limpa não basta: o título precisa existir
+        // na grade com a identidade, tipo e valor exatos ANTES de tentar baixá-lo.
+        const planned=api.planSantanderReceivablesMutuoDraft(first,date,recModel);
+        let recorded=null;
+        for(let check=1;check<=12;check++){
+          if(signal.aborted)throw api.makeAbortError();
+          try{
+            // Se o título recém-salvo já está na página visível, lê sem
+            // percorrer as páginas (evita vários segundos de cliques inúteis).
+            const visible=api.readSantanderReceivablesGridPage(document);
+            const quick=api.findSantanderReceivablesMutuoExactMatches(visible,planned);
+            if(quick.length>1)throw new Error('Santander COR: duplicidade de título após inclusão; baixa bloqueada.');
+            if(quick.length===1){
+              recorded=quick[0];
+              log('SANTANDER_RECEIVABLES_TITLE_VISIBLE',
+                'Título encontrado diretamente na grade após Cancelar; sem paginação.',
+                {check,number:planned.number,valueCents:planned.valueCents});
+              break;
+            }
+            const rows=await api.collectSantanderReceivablesGridRecords(document,{
+              signal,onTrustedClick:actions.click
+            });
+            const found=api.findSantanderReceivablesMutuoExactMatches(rows,planned);
+            if(found.length>1)throw new Error('Santander COR: duplicidade de título após inclusão; baixa bloqueada.');
+            if(found.length===1){recorded=found[0];break;}
+          }catch(error){
+            if(/duplicidade/.test(String(error&&error.message||'')))throw error;
+            log('SANTANDER_RECEIVABLES_AFTER_SAVE_READ',
+              'Aguardando a grade carregar depois de Cancelar.',{check,error:String(error&&error.message||error)});
+          }
+          await new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},2000);
+            function abort(){clearTimeout(timer);signal.removeEventListener('abort',abort);reject(api.makeAbortError());}
+            signal.addEventListener('abort',abort,{once:true});
+            if(signal.aborted)abort();
+          });
+        }
+        if(!recorded)
+          throw new Error('Santander COR: título não apareceu na grade após Salvar; confira manualmente antes de repetir.');
+        log('SANTANDER_RECEIVABLES_TITLE_CONFIRMED',
+          'Título novo encontrado e confirmado por número, tipo, valor e vencimento antes da baixa.',
+          {number:planned.number,date,valueCents:planned.valueCents});
+        let settled=null;
+        if(recorded.settlementDate===date){
+          settled={ok:true,alreadySettled:true};
+        }else{
+          setStatus('CONTAS A RECEBER COR — realizando baixa NORMAL no banco 033...');
+          settled=await api.settleSantanderReceivablesMutuo(document,first,date,recModel,{
+            signal,onTrustedClick:actions.click,onTrustedHover:actions.hover,
+            onTrustedText:actions.text,onTrustedKey:actions.key,onStatus:setStatus,onLog:log
+          });
+        }
+        // Não encerrar enquanto existir qualquer pendência, erro ou ficha aberta.
+        if(!settled||!settled.ok)
+          throw new Error('Santander COR: baixa não confirmada; ESC bloqueado por segurança.');
+        const recheck=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
+        if(signal.aborted)throw api.makeAbortError();
+        const verified=api.findSantanderReceivablesMutuoExactMatches(recheck,planned);
+        if(verified.length!==1||verified[0].settlementDate&&verified[0].settlementDate!==date)
+          throw new Error('Santander COR: título alterado após baixa; confira antes de continuar.');
+        if(verified[0].settlementDate!==date&&settled.dateUnverified!==true)
+          throw new Error('Santander COR: baixa não comprovada após atualização da grade.');
+        results.push({identity:first.identity,number:planned.number,includeResult,saveResult,closedResult,settled});
+        live=recheck;
+        log('SANTANDER_RECEIVABLES_ITEM_COMPLETED','Mútuo concluído antes de avançar ao próximo.',
+          {rowNumber:first.rowNumber,number:planned.number,valueCents:planned.valueCents,completed:results.length,total:candidatesToSettle.length,dateUnverified:settled.dateUnverified===true});
       }
-      if(!recorded)
-        throw new Error('Santander COR: título não apareceu na grade após Salvar; confira manualmente antes de repetir.');
-      log('SANTANDER_RECEIVABLES_TITLE_CONFIRMED',
-        'Título novo encontrado e confirmado por número, tipo, valor e vencimento antes da baixa.',
-        {number:planned.number,date,valueCents:planned.valueCents});
-      let settled=null;
-      if(recorded.settlementDate===date){
-        settled={ok:true,alreadySettled:true};
-      }else{
-        setStatus('CONTAS A RECEBER COR — realizando baixa NORMAL no banco 033...');
-        settled=await api.settleSantanderReceivablesMutuo(document,first,date,recModel,{
-          signal,onTrustedClick:actions.click,onTrustedHover:actions.hover,
-          onTrustedText:actions.text,onTrustedKey:actions.key,onStatus:setStatus,onLog:log
-        });
-      }
-      // Não encerrar enquanto existir qualquer pendência, erro ou ficha aberta.
-      if(!settled||!settled.ok)
-        throw new Error('Santander COR: baixa não confirmada; ESC bloqueado por segurança.');
-      const recheck=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
-      const final=api.correlateSantanderCorMutuoReceipts(candidates,recheck,date,recModel);
-      // A grade de Receber pode omitir DT Baixa. Aceitar fechamento SEM essa
-      // coluna somente para o ÚNICO título que acabamos de salvar, após 5 s,
-      // com a identidade preservada e nenhum outro recebimento pendente.
-      const savedWithoutDate=api.canFinalizeSantanderReceivablesWithoutDtBaixa(
-        settled,final,first,api.findSantanderReceivablesMutuoExactMatches(recheck,planned).length);
-      if(final.pending.length||final.review.length||
-          (final.pendingSettlement.length&&!savedWithoutDate))
+      // Prova sem DT Baixa vale só para os títulos salvos nesta execução. A
+      // identidade de TODOS é relida antes de encerrar; não persistir como pago.
+      const final=api.correlateSantanderCorMutuoReceipts(candidates,live,date,recModel);
+      const unresolved=final.pendingSettlement.filter(entry=>{
+        const plan=api.planSantanderReceivablesMutuoDraft(entry,date,recModel);
+        return !results.some(done=>done.identity===entry.identity&&done.number===plan.number&&done.settled.dateUnverified===true&&api.findSantanderReceivablesMutuoExactMatches(live,plan).length===1);
+      });
+      const savedWithoutDate=final.pendingSettlement.length>0&&unresolved.length===0;
+      if(final.pending.length||final.review.length||unresolved.length)
         throw new Error('Santander COR: ainda existem recebimentos a lançar ou conferir; rotina não encerrada.');
-      if(savedWithoutDate)
-        log('SANTANDER_RECEIVABLES_FINAL_WITHOUT_DATE',
-          'Encerramento autorizado após Salvar e 5 s: único título registrado, sem coluna DT Baixa.',
-          {number:planned.number,valueCents:planned.valueCents,date,unverified:true});
+      if(savedWithoutDate)log('SANTANDER_RECEIVABLES_FINAL_WITHOUT_DATE',
+        'Todos os títulos foram conferidos; Salvar baixa enviado uma vez por título sem DT Baixa disponível.',
+        {date,numbers:results.filter(x=>x.settled.dateUnverified).map(x=>x.number),unverified:true});
       setStatus(savedWithoutDate?
-        'CONTAS A RECEBER COR — Salvar enviado; DT Baixa não exibida. Saindo com ESC...':
+        'CONTAS A RECEBER COR — todos processados; DT Baixa não exibida. Saindo com ESC...':
         'CONTAS A RECEBER COR — tudo registrado e baixado; saindo com ESC...');
       await api.runSantanderReceivablesReturnHome(document,{
         signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,onLog:log
       });
       return {status:'completed',detail:savedWithoutDate?
-        'Contas a Receber: mútuo registrado e Salvar baixa enviado; sem DT Baixa na grade (conferência manual recomendada).':
-        'Contas a Receber: mútuo incluído, baixado em NORMAL e rotina encerrada.',
-        includeResult,saveResult,closedResult,settled};
+        'Contas a Receber: mútuos processados em sequência; sem DT Baixa na grade (conferência manual recomendada).':
+        'Contas a Receber: mútuos incluídos e baixados em sequência; rotina encerrada.',results};
     } finally {if(protectedHere)await stopBackgroundProtection();}
   }
 

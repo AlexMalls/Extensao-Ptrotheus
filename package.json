@@ -1,6 +1,6 @@
 {
   "name": "positiva-automacao-protheus",
-  "version": "7.2.19",
+  "version": "7.2.20",
   "private": true,
   "scripts": { "test": "node tests/run.cjs" }
 }
