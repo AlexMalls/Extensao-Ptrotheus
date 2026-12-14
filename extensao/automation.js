@@ -25,8 +25,8 @@
   const POST_PROCESSING_SAFETY_TIMEOUT_MS = 10000;
   const ACTION_EFFECT_TIMEOUT_MS = 5000;
   const ACTION_EFFECT_POLL_MS = 250;
-  const ACTION_RETRY_DELAY_MS = 700;
-  const ACTION_MAX_ATTEMPTS = 4;
+  const ACTION_RETRY_DELAY_MS = 2000;
+  const ACTION_MAX_ATTEMPTS = 3;
   const VERIFIED_ACTION_RETRY_POLICIES = Object.freeze({
     SAFE: 'safe',
     VERIFY_BEFORE_RETRY: 'verify-before-retry',
@@ -1170,7 +1170,7 @@
           emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_FIELD_RETRY',
             'Campo divergente; reacquirindo campo e corrigindo sem salvar.',
             {field:name,attempt,maxAttempts,rowNumber:plan.rowNumber});
-          await abortableSleep(220,signal);
+          await abortableSleep(2000,signal);
         }
         const ready=await waitForCondition(()=>!!dialog()&&
           !!field(name)&&isIssControlReady(field(name)),2500,80,signal);
@@ -1552,8 +1552,8 @@
         .filter(record=>!used.has(previous.indexOf(record)));
       if(exact.length===1){
         const found=exact[0];used.add(previous.indexOf(found));
-        const settled=found.settlementDate===expectedDate;
-        return {...receipt,status:settled?'JA_LANCADO':'PENDENTE_BAIXA',existing:found,
+        // Em Contas a Receber, comprovar a inclusão basta; DT Baixa não é avaliada.
+        return {...receipt,status:'JA_LANCADO',existing:found,
           evidence:'PREFIXO + NÚMERO + TIPO + VALOR + DATA'};
       }
       if(exact.length>1)return {...receipt,status:'CONFERIR',existing:null,
@@ -1565,7 +1565,7 @@
         record.cnpj.replace(/^0+(?=\d)/,'') === receipt.cnpj);
       if (matching.length === 1) {
         used.add(matching[0].index);
-        return {...receipt,mutuoNumber:String(matching[0].title||'').trim().replace(/^0+(?=\d)/,''), status:matching[0].settlementDate===expectedDate?'JA_LANCADO':'PENDENTE_BAIXA',
+        return {...receipt,mutuoNumber:String(matching[0].title||'').trim().replace(/^0+(?=\d)/,''), status:'JA_LANCADO',
           existing:matching[0], evidence:'CNPJ + VALOR + DATA'};
       }
       // Se a grade não traz CNPJ, igualdade apenas de valor NÃO prova identidade.
@@ -1919,7 +1919,7 @@
     }
     if(getReady().ready)return {ok:true,alreadyOpen:true};
     if(!option)throw new Error('Santander COR: Funções Ctas a Rec não localizado na página inicial.');
-    for(let attempt=1;attempt<=2;attempt++){
+    for(let attempt=1;attempt<=3;attempt++){
       throwIfAborted(signal);
       if(getReady().ready)break;
       // Readquirir o menu a cada tentativa: cliques nunca usam o DOM antigo.
@@ -1929,11 +1929,11 @@
         await waitForCondition(()=>getReady().ready,25000,200,signal);
         break;
       }
-      onStatus('SANTANDER COR — abrindo Funções Ctas a Rec ('+attempt+'/2)...');
+      onStatus('SANTANDER COR — abrindo Funções Ctas a Rec ('+attempt+'/3)...');
       emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_NAV_ATTEMPT',
         'Acessando a rotina; clique somente com o menu inicial presente.',{attempt});
-      if(!await Promise.resolve(click(current)))throw new Error('Santander COR: clique em Funções Ctas a Rec recusado.');
-      if(await waitForCondition(()=>getReady().ready,attempt===1?15000:30000,150,signal))break;
+      await Promise.resolve(click(current));
+      if(await waitForCondition(()=>getReady().ready,attempt<3?2000:30000,150,signal))break;
       const state=getReady(),homeVisible=!!findSantanderReceivablesOption(source);
       emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_NAV_WAIT',
         'Aguardou a rotina abrir; conferindo se faltou a grade ou se o clique nao navegou.',
@@ -1943,7 +1943,7 @@
         await waitForCondition(()=>getReady().ready,20000,180,signal);
         break;
       }
-      if(attempt===1){
+      if(attempt<3){
         // Retry APENAS quando a home continua visivel, sem tela intermediaria.
         const stillHome=await waitForStableCondition(()=>{
           const now=getReady();
@@ -2006,29 +2006,61 @@
   }
 
   async function openSantanderReceivablesInclude(doc,options) {
-    const source=doc||document,opts=options||{},signal=opts.signal;
-    const click=opts.onTrustedClick;
-    const onLog=opts.onLog||(()=>{});
-    const browser=findSantanderReceivablesBrowseButton(source);
-    if(!browser||typeof click!=='function')throw new Error('Santander COR: menu Ctas a Receber indisponível.');
-    if(!await Promise.resolve(click(browser)))throw new Error('Santander COR: clique em Ctas a Receber recusado.');
-    const findIncluir=()=>chooseIssReadyControl(listIssActiveNodes(source,(node)=>
-      String(node.tagName||'').toUpperCase()==='WA-MENU-POPUP-ITEM' &&
-      normalizeText(node.getAttribute&&node.getAttribute('caption'))==='incluir'));
-    const visible=await waitForCondition(()=>!!findIncluir(),5000,100,signal);
-    if(!visible)throw new Error('Santander COR: opção Incluir não abriu no menu Ctas a Receber.');
-    if(!await Promise.resolve(click(findIncluir())))throw new Error('Santander COR: clique em Incluir recusado.');
-    const opened=await waitForCondition(()=>!!findSantanderReceivablesIncludeDialog(source),10000,120,signal);
-    if(!opened) {
+    const source=doc||document,opts=options||{},signal=opts.signal,click=opts.onTrustedClick;
+    const onLog=opts.onLog||(()=>{}),onStatus=opts.onStatus||(()=>{});
+    throwIfAborted(signal);
+    if(findSantanderReceivablesIncludeDialog(source))throw new Error('Santander COR: já existe ficha Incluir aberta; confira antes de continuar.');
+    if(typeof click!=='function')throw new Error('Santander COR: clique confiável indisponível.');
+    const browse=()=>findSantanderReceivablesBrowseButton(source);
+    const dialog=()=>findSantanderReceivablesIncludeDialog(source);
+    const visibleItems=()=>[...new Set(collectRoots(source).flatMap(root=>{
+      try{return Array.from(root.querySelectorAll('wa-menu-popup-item')).filter(isElementStateActive);}catch(_){return [];}
+    }))];
+    const findIncluir=()=>chooseIssReadyControl(listIssActiveNodes(source,node=>
+      String(node.tagName||'').toUpperCase()==='WA-MENU-POPUP-ITEM'&&
+      normalizeSantanderBankProtheusCaption(node.getAttribute&&node.getAttribute('caption'))==='incluir'));
+    const diagnostic=(phase)=>{
       const inspection=inspectSantanderReceivablesIncludeForm(source);
-      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_INCLUDE_DIAGNOSTIC',
-        'Incluir acionado, mas a ficha de recebíveis ainda não foi reconhecida.',
-        {candidateCount:inspection.candidateCount,prefixCount:inspection.prefixCount,
-          diagnostics:inspection.diagnostics});
-      throw new Error('Santander COR: Incluir acionado, mas a ficha com os campos E1_* não abriu.');
-    }
-    emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_INCLUDE_SENT',
-      'Ficha Incluir identificada pelos campos da operação; sem salvar.',{dialogDetected:true});
+      emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_INCLUDE_DIAGNOSTIC','Estado do menu/ficha Incluir após as tentativas.',
+        {phase,browse:!!browse(),dialogDetected:!!dialog(),candidateCount:inspection.candidateCount,prefixCount:inspection.prefixCount,
+          diagnostics:inspection.diagnostics,items:visibleItems().slice(0,20).map(n=>({id:n.id,caption:String(n.getAttribute('caption')||'').slice(0,160),ready:isIssControlReady(n)}))});
+    };
+    if(hasSantanderBankBlockingAlert(source))throw new Error('Santander COR: aviso do Protheus impede abrir Incluir.');
+    // Botão de menu pode ser repetido só enquanto não houver popup/ficha.
+    // Um popup em animação deve ser aguardado, sem alternar aberto/fechado.
+    const menuReady=await performVerifiedAction(source,{
+      label:'CONTAS A RECEBER — abrir menu Ctas a Receber',findTarget:()=>browse(),
+      execute:async target=>{
+        if(hasSantanderBankBlockingAlert(source))throw new Error('Santander COR: aviso aberto antes do clique no menu.');
+        if(findIncluir()||dialog())return false;
+        if(visibleItems().length)return false;
+        return browse()===target&&!!await Promise.resolve(click(target));
+      },
+      isSuccess:()=>!!findIncluir()||!!dialog(),
+      inspectRetryState:()=>hasSantanderBankBlockingAlert(source)?{state:'failed',message:'Santander COR: aviso aberto; tentativas interrompidas.'}:
+        {state:visibleItems().length||!browse()?'processing':'previous'},
+      retryPolicy:VERIFIED_ACTION_RETRY_POLICIES.VERIFY_BEFORE_RETRY,maxAttempts:3,
+      effectTimeoutMs:2000,retryDelayMs:0,processingTimeoutMs:10000,effectPollMs:100,signal,onLog,onStatus
+    });
+    if(!menuReady){diagnostic('menu');throw new Error('Santander COR: opção Incluir não ficou disponível após 3 tentativas verificadas no menu Ctas a Receber.');}
+    // Alguns botões principais podem abrir a ficha diretamente.
+    if(dialog()){emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_INCLUDE_SENT','Ficha Incluir aberta pelo botão principal; nenhum clique adicional.',{dialogDetected:true});return {ok:true,includeClicked:false,dialogDetected:true,saved:false};}
+    const opened=await performVerifiedAction(source,{
+      label:'CONTAS A RECEBER — Incluir',findTarget:()=>findIncluir(),
+      execute:async target=>{
+        if(hasSantanderBankBlockingAlert(source))throw new Error('Santander COR: aviso aberto antes de Incluir.');
+        if(findIncluir()!==target||dialog())return false;
+        let notSent=false;
+        const accepted=await Promise.resolve(click(target,{onPreDispatchBlocked:()=>{notSent=true;}}));
+        if(!accepted&&!notSent)throw new Error('Santander COR: clique Incluir sem confirmação de envio; confira a tela antes de repetir.');
+        return !!accepted;
+      },
+      isSuccess:()=>!!dialog(),retryPolicy:VERIFIED_ACTION_RETRY_POLICIES.NEVER_BLIND_RETRY,
+      maxAttempts:3,retryDelayMs:2000,effectTimeoutMs:10000,effectPollMs:120,processingTimeoutMs:0,
+      signal,onLog,onStatus
+    });
+    if(!opened){diagnostic('ficha');throw new Error('Santander COR: Incluir acionado, mas a ficha com os campos E1_* não abriu. Nenhum clique será repetido com resultado incerto.');}
+    emitDiagnostic(onLog,'SANTANDER_RECEIVABLES_INCLUDE_SENT','Ficha Incluir identificada pelos campos da operação; sem salvar.',{dialogDetected:true});
     return {ok:true,includeClicked:true,dialogDetected:true,saved:false};
   }
 
@@ -4363,6 +4395,8 @@
     await cancelSantanderBankTransferForFees(doc,date,opts);
     // O clique pode ser aceito pelo Edge sem que o Protheus abra a ficha.
     // Repetir só quando NENHUM indício da janela estiver visível.
+    emitDiagnostic(onLog,'SANTANDER_BANK_PAY_INITIAL_DELAY','Aguardando 1 segundo antes da primeira tentativa de +Pagar.',{delayMs:1000});
+    await abortableSleep(1000,signal);
     const maxAttempts=3;
     for(let attempt=1;attempt<=maxAttempts;attempt++){
       throwIfAborted(signal);
@@ -6338,15 +6372,14 @@
     if(!group()){
       // Um clique 200 ms após selecionar a linha pode anteceder a atualização
       // do menu pelo Protheus. Espera a opção ficar utilizável; se nenhum
-      // popup apareceu, tenta abrir UMA vez mais, com seleção revalidada.
-      for(let attempt=1;attempt<=2&&!group();attempt++){
+      // popup apareceu, tenta abrir até três vezes, com seleção revalidada.
+      for(let attempt=1;attempt<=3&&!group();attempt++){
         throwIfAborted(opts.signal);
         if(attempt>1 && typeof opts.canRetryMenu==='function' && !opts.canRetryMenu())
           throw new Error('Recebimentos: seleção mudou antes da nova tentativa de abrir o menu.');
         const button=opts.findOther&&opts.findOther();
-        if(!button||!await Promise.resolve(opts.trustedClick(button)))
-          throw new Error('Recebimentos: Outras Ações não respondeu ao clique.');
-        if(await wait(()=>!!group(),4500))break;
+        if(button)await Promise.resolve(opts.trustedClick(button));
+        if(await wait(()=>!!group(),2000))break;
         const visiblyOpen=!!(opts.isMenuVisible&&opts.isMenuVisible());
         log('SANTANDER_RECEIVABLES_MENU_WAIT',
           'Opção Baixas ainda não ficou pronta após Outras Ações.',{attempt,visiblyOpen});
@@ -6355,7 +6388,7 @@
           throw new Error('Recebimentos: menu aberto mas Baixas indisponível; nenhuma baixa iniciada.');
         }
         // Somente tentar novo clique quando não houver popup aberto.
-        if(attempt===1)await abortableSleep(400,opts.signal);
+        
       }
       if(!group())throw new Error('Recebimentos: menu Outras Ações não exibiu Baixas após tentativa verificada.');
     }
@@ -6364,14 +6397,13 @@
       {caption:'Baixas',action:'Baixar'});
     // Hover é necessário para abrir o submenu sem disparar a ação financeira.
     // Se já expandido, não alternar nem clicar novamente no menu.
-    for(let attempt=1;attempt<=2;attempt++){
+    for(let attempt=1;attempt<=3;attempt++){
       throwIfAborted(opts.signal);
       const expanded=group()&&group().classList&&group().classList.contains('expanded');
       if(expanded&&action())break;
       const item=group();
       if(!item)throw new Error('Recebimentos: menu Baixas desapareceu.');
-      if(!await Promise.resolve(opts.trustedHover(item)))
-        throw new Error('Recebimentos: hover no menu Baixas foi recusado.');
+      await Promise.resolve(opts.trustedHover(item));
       if(await wait(()=>{
         const item=group();return !!(item&&item.classList&&item.classList.contains('expanded')&&action());
       },2000))break;
@@ -6381,13 +6413,18 @@
       throw new Error('Recebimentos: submenu Baixas > Baixar não abriu; nenhuma baixa iniciada.');
     log('SANTANDER_RECEIVABLES_SUBMENU_READY',
       'Submenu Baixas > Baixar identificado no Contas a Receber.');
-    const item=action();
-    if(!await Promise.resolve(opts.trustedHover(item)))
-      throw new Error('Recebimentos: não foi possível posicionar em Baixar.');
-    const selected=await wait(()=>{
-      const target=action();
-      return !!(target&&target.classList&&target.classList.contains('selected'));
-    },1800);
+    let selected=false;
+    for(let attempt=1;attempt<=3;attempt++){
+      throwIfAborted(opts.signal);
+      const item=action();
+      if(!item)break;
+      if(item.classList&&item.classList.contains('selected')){selected=true;break;}
+      await Promise.resolve(opts.trustedHover(item));
+      selected=await wait(()=>{
+        const target=action();return !!(target&&target.classList&&target.classList.contains('selected'));
+      },2000);
+      if(selected)break;
+    }
     if(!selected)throw new Error('Recebimentos: opção Baixar não foi selecionada; operação cancelada por segurança.');
     // Baixa é operação financeira: clique ÚNICO; nunca repetir sem ler o estado.
     if(!await Promise.resolve(opts.trustedClick(action())))
@@ -7691,7 +7728,7 @@
         if(!allowed()||hasSantanderBankBlockingAlert(doc))break;
         emitDiagnostic(opts.onLog,'NF_ENTRY_NAV_REACQUIRE','Clique não enviado; readquirindo botão sem esperar o carregamento integral.',{attempt,preDispatchBlocked});
         opts.onStatus?.('NOTA FISCAL — localizando novamente '+label+'…');
-        await abortableSleep(300,opts.signal);continue;
+        await abortableSleep(2000,opts.signal);continue;
       }
       let nextProgress=Date.now()+3000,checks=0;
       const observed=()=>{checks++;const matched=success();if(Date.now()>=nextProgress){nextProgress=Date.now()+3000;logInvoiceScreenSnapshot(doc,opts,'navigation-progress',{label,attempt,checks,matched,elapsedMs:Date.now()-attemptStartedAt});}return matched;};
@@ -7702,7 +7739,7 @@
       if(/^Incluir\b/i.test(label))break;
       // Clique entregue: não repetir durante uma transição ambígua.
       if(!allowed()||hasSantanderBankBlockingAlert(doc))break;
-      await abortableSleep(1000,opts.signal);
+      await abortableSleep(2000,opts.signal);
     }
     throw Error('NF: '+label+' não confirmado após tentativas. Confira a tela.');
   }
@@ -13571,10 +13608,11 @@
     const retryPolicy = Object.values(VERIFIED_ACTION_RETRY_POLICIES).includes(requestedPolicy)
       ? requestedPolicy
       : VERIFIED_ACTION_RETRY_POLICIES.SAFE;
-    const maxAttempts = Math.max(1, Math.trunc(Number(opts.maxAttempts) || ACTION_MAX_ATTEMPTS));
+    const requestedAttempts = Math.max(1, Math.trunc(Number(opts.maxAttempts) || ACTION_MAX_ATTEMPTS));
+    const maxAttempts = retryPolicy===VERIFIED_ACTION_RETRY_POLICIES.NEVER_BLIND_RETRY ? requestedAttempts : Math.max(ACTION_MAX_ATTEMPTS,requestedAttempts);
     const effectTimeoutMs = Math.max(10, Number(opts.effectTimeoutMs) || ACTION_EFFECT_TIMEOUT_MS);
     const effectPollMs = Math.max(5, Number(opts.effectPollMs) || ACTION_EFFECT_POLL_MS);
-    const retryDelayMs = Math.max(0, Number(opts.retryDelayMs) || 0);
+    const retryDelayMs = Math.max(ACTION_RETRY_DELAY_MS,Number(opts.retryDelayMs)||0);
     const processingTimeoutMs = Math.max(0, Number.isFinite(Number(opts.processingTimeoutMs)) ? Number(opts.processingTimeoutMs) : effectTimeoutMs);
     const stepDelayMs = Math.max(0, Number(opts.stepDelayMs) || 0);
     const successStabilityMs = Math.max(0, Number(opts.successStabilityMs) || 0);
@@ -13625,6 +13663,13 @@
     emitDiagnostic(onLog, 'VERIFIED_ACTION_START', label + ': iniciando ação verificada.', { label, retryPolicy, maxAttempts, effectTimeoutMs });
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const attemptStartedAt=Date.now();
+      // A espera pelo efeito já conta no intervalo: nunca somar 2 s a uma
+      // observação de 2 s nem acelerar para 250 ms após recusa imediata.
+      const waitBeforeRetry=async()=>{
+        const remaining=Math.max(0,retryDelayMs-(Date.now()-attemptStartedAt));
+        if(remaining>0)await abortableSleep(remaining,signal);
+      };
       throwIfAborted(signal);
       if (await successNow()) {
         emitDiagnostic(onLog, 'VERIFIED_ACTION_SUCCESS', label + ': efeito confirmado antes da tentativa.', { label, retryPolicy, attempt, phase: 'before-attempt' });
@@ -13644,7 +13689,7 @@
       if (!target) {
         emitDiagnostic(onLog, 'VERIFIED_ACTION_BLOCKED', label + ': alvo semântico não está disponível.', { label, retryPolicy, attempt, reason: 'target-missing' });
         if (attempt < maxAttempts) {
-          if (retryDelayMs > 0) await abortableSleep(retryDelayMs, signal);
+          await waitBeforeRetry();
           continue;
         }
         emitDiagnostic(onLog, 'VERIFIED_ACTION_FAIL', label + ': alvo não pôde ser adquirido.', { label, retryPolicy, maxAttempts });
@@ -13666,7 +13711,7 @@
           emitDiagnostic(onLog, 'VERIFIED_ACTION_RETRY', label + ': execução não foi disparada; readquirindo o alvo.', {
             label, retryPolicy, attempt, reason: 'execute-returned-false'
           });
-          if (retryDelayMs > 0) await abortableSleep(retryDelayMs, signal);
+          await waitBeforeRetry();
           continue;
         }
         emitDiagnostic(onLog, 'VERIFIED_ACTION_FAIL', label + ': o acionador falhou em todas as tentativas.', { label, retryPolicy, maxAttempts });
@@ -13743,7 +13788,7 @@
       emitDiagnostic(onLog, 'VERIFIED_ACTION_RETRY', label + ': estado anterior confirmado; readquirindo alvo para retry seguro.', {
         label, retryPolicy, attempt, state: report.state, reason: String(report.reason || '')
       });
-      if (retryDelayMs > 0) await abortableSleep(retryDelayMs, signal);
+      await waitBeforeRetry();
     }
 
     emitDiagnostic(onLog, 'VERIFIED_ACTION_FAIL', label + ': tentativas esgotadas sem confirmação do efeito.', { label, retryPolicy, maxAttempts });

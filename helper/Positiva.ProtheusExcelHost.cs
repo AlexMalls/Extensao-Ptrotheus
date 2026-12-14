@@ -58,6 +58,7 @@ public static class PositivaProtheusExcelHost
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args != null && args.Length == 3 && args[0] == "--cleanup-update") return UpdatePackageCleanup.Run(args[1], args[2]);
         try
         {
             Dictionary<string, object> request = ReadNativeMessage();
@@ -110,6 +111,13 @@ public static class PositivaProtheusExcelHost
     private static Dictionary<string, object> Process(Dictionary<string, object> request)
     {
         string action = GetString(request, "action");
+        if (string.Equals(action, "getIssCorretoraPreparation", StringComparison.OrdinalIgnoreCase))
+        {
+            if (GetString(request, "environment") != "COR") throw new InvalidOperationException("Preparacao disponivel somente para ISS Corretora.");
+            return IssCorretoraFiles.Describe(DefaultIssCorretoraDirectory, GetString(request, "period"));
+        }
+        if (string.Equals(action, "selectIssCorretoraFiles", StringComparison.OrdinalIgnoreCase)) return SelectIssCorretoraFiles(request);
+        if (string.Equals(action, "selfTestIssFileImport", StringComparison.OrdinalIgnoreCase)) return IssCorretoraFiles.SelfTest();
         if (string.Equals(action, "selectInvoicePdf", StringComparison.OrdinalIgnoreCase)) return SelectInvoicePdf(request);
         if (string.Equals(action, "selectReimbursementFiles", StringComparison.OrdinalIgnoreCase)) return SelectReimbursementFiles(request);
         if (string.Equals(action, "analyzeInvoicePdf", StringComparison.OrdinalIgnoreCase)) return AnalyzeInvoicePdf(request);
@@ -160,6 +168,21 @@ public static class PositivaProtheusExcelHost
         public InvoicePickerOwner(IntPtr hwnd) { handle = hwnd; }
         public IntPtr Handle { get { return handle; } }
     }
+    private static Dictionary<string, object> SelectIssCorretoraFiles(Dictionary<string, object> request)
+    {
+        if (GetString(request, "environment") != "COR") throw new InvalidOperationException("Selecao disponivel somente para ISS Corretora.");
+        using (var picker = new System.Windows.Forms.OpenFileDialog())
+        {
+            picker.Title = "Selecione a guia PDF e os dois CSVs (NFSe_E e NFSe) da mesma competencia";
+            picker.Filter = "Arquivos de ISS (*.pdf;*.csv)|*.pdf;*.csv";
+            picker.Multiselect = true; picker.CheckFileExists = true; picker.CheckPathExists = true; picker.RestoreDirectory = true;
+            IntPtr owner = GetForegroundWindow();
+            var result = owner == IntPtr.Zero ? picker.ShowDialog() : picker.ShowDialog(new InvoicePickerOwner(owner));
+            if (result != System.Windows.Forms.DialogResult.OK) return new Dictionary<string, object> { { "ok", true }, { "cancelled", true } };
+            return IssCorretoraFiles.Import(DefaultIssCorretoraDirectory, picker.FileNames);
+        }
+    }
+
     private static Dictionary<string, object> SelectReimbursementFiles(Dictionary<string, object> request)
     {
         string env = GetString(request, "environment");
@@ -2201,5 +2224,240 @@ public static class PositivaProtheusExcelHost
             offset += read;
         }
         return buffer;
+    }
+}
+
+
+// Organiza somente a guia e os dois CSVs selecionados pelo usuario.
+public static class IssCorretoraFiles
+{
+    private static readonly Regex PdfName = new Regex(@"\ACORRETORA_(?:GUIA_)?ISS_DAMSP_58345965_(\d{6})\.PDF\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex CsvName = new Regex(@"\A(NFSe(?:_E)?)_58345965_(\d{8})_(\d{8})\.csv\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private sealed class Entry { public string Source; public string Name; public string Type; public string Period; public string PreviousHash; public string NewHash; }
+    private static string DownloadName(string name) { return Regex.Replace(name, @"\s*\(\d+\)(?=\.[^.]+\z)", ""); }
+    private static string CsvPeriod(string name)
+    {
+        Match m = CsvName.Match(DownloadName(name)); DateTime first, last;
+        if (!m.Success || !DateTime.TryParseExact(m.Groups[2].Value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out first) ||
+            !DateTime.TryParseExact(m.Groups[3].Value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out last) ||
+            first.Day != 1 || last != first.AddMonths(1).AddDays(-1))
+            throw new InvalidDataException("Selecione os CSVs NFSe_E e NFSe do mes completo, da inscricao 58345965. Arquivo: " + name);
+        return first.ToString("yyyyMM", CultureInfo.InvariantCulture);
+    }
+    private static string Hash(string path)
+    {
+        using (var input = File.OpenRead(path)) using (var sha = System.Security.Cryptography.SHA256.Create())
+            return Convert.ToBase64String(sha.ComputeHash(input));
+    }
+    public static Dictionary<string, object> Describe(string directory, string period)
+    {
+        var paths = Directory.Exists(directory) ? Directory.GetFiles(directory) : new string[0];
+        var periods = paths.Select(p => PdfName.Match(Path.GetFileName(p))).Where(m => m.Success)
+            .Select(m => m.Groups[1].Value).Where(p => Regex.IsMatch(p, @"\A\d{4}(?:0[1-9]|1[0-2])\z"))
+            .Distinct().OrderByDescending(p => p, StringComparer.Ordinal).ToArray();
+        if (string.IsNullOrEmpty(period)) period = periods.FirstOrDefault() ?? "";
+        if (period.Length > 0 && !Regex.IsMatch(period, @"\A\d{4}(?:0[1-9]|1[0-2])\z")) throw new InvalidDataException("Competencia invalida.");
+        var items = new List<Dictionary<string, object>>(); bool ready = period.Length > 0;
+        foreach (string type in new string[] { "PDF", "NFSe_E", "NFSe" })
+        {
+            var found = paths.Where(p => {
+                string name = Path.GetFileName(p); Match m;
+                if (type == "PDF") { m = PdfName.Match(name); return m.Success && m.Groups[1].Value == period; }
+                m = CsvName.Match(name); return m.Success && string.Equals(m.Groups[1].Value, type, StringComparison.OrdinalIgnoreCase) && m.Groups[2].Value.StartsWith(period, StringComparison.Ordinal) && m.Groups[3].Value.StartsWith(period, StringComparison.Ordinal);
+            }).ToArray();
+            bool valid = found.Length == 1 && new FileInfo(found[0]).Length > 0;
+            if (valid && type != "PDF") { try { valid = CsvPeriod(Path.GetFileName(found[0])) == period; } catch { valid = false; } }
+            ready = ready && valid;
+            items.Add(new Dictionary<string, object> { { "type", type }, { "fileName", found.Length == 1 ? Path.GetFileName(found[0]) : "" }, { "ready", valid }, { "count", found.Length } });
+        }
+        return new Dictionary<string, object> { { "ok", true }, { "helperVersion", "7.2.24" }, { "directory", directory }, { "period", period }, { "periods", periods }, { "ready", ready }, { "files", items.ToArray() } };
+    }
+    public static Dictionary<string, object> SelfTest()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Positiva_ISS_Test_" + Guid.NewGuid().ToString("N"));
+        int checks = 0;
+        try
+        {
+            string sources = Path.Combine(root, "originais"), dest = Path.Combine(root, "destino"); Directory.CreateDirectory(sources);
+            string pdf = Path.Combine(sources, "guia.pdf"), e = Path.Combine(sources, "NFSe_E_58345965_20260801_20260831 (1).csv"), n = Path.Combine(sources, "NFSe_58345965_20260801_20260831.csv");
+            File.WriteAllText(pdf, "%PDF-1.4 teste"); File.WriteAllText(e, "linha E"); File.WriteAllText(n, "linha N");
+            if ((bool)Describe(dest, "")["ready"]) throw new Exception("Pasta vazia considerada pronta."); checks++;
+            var copied = Import(dest, new string[] { pdf, e, n });
+            if (!(bool)copied["ready"] || (string)copied["period"] != "202608" || (int)copied["copiedCount"] != 3) throw new Exception("Copia inicial falhou."); checks++;
+            if (!File.Exists(pdf) || !File.Exists(e) || !File.Exists(n)) throw new Exception("Originais alterados."); checks++;
+            if ((int)Import(dest, new string[] { pdf, e, n })["copiedCount"] != 0) throw new Exception("Copia identica repetida."); checks++;
+            File.WriteAllText(n, "linha N corrigida"); var updated = Import(dest, new string[] { pdf, e, n });
+            string backup = updated["backupDirectory"] as string;
+            if (string.IsNullOrEmpty(backup) || File.ReadAllText(Path.Combine(backup, Path.GetFileName(n))) != "linha N") throw new Exception("Backup anterior nao preservado."); checks++;
+            string wrong = Path.Combine(sources, "NFSe_58345965_20260901_20260930.csv"); File.WriteAllText(wrong, "outro mes");
+            bool rejected = false; try { Import(dest, new string[] { pdf, e, wrong }); } catch (InvalidDataException) { rejected = true; }
+            if (!rejected || File.ReadAllText(Path.Combine(dest, Path.GetFileName(n))) != "linha N corrigida") throw new Exception("Mistura de competencias nao bloqueada."); checks++;
+            string failedDest = Path.Combine(root, "falha"); Directory.CreateDirectory(Path.Combine(failedDest, Path.GetFileName(n)));
+            rejected = false; try { Import(failedDest, new string[] { pdf, e, n }); } catch (IOException) { rejected = true; }
+            if (!rejected || File.Exists(Path.Combine(failedDest, "NFSe_E_58345965_20260801_20260831.csv")) || !Directory.Exists(Path.Combine(failedDest, Path.GetFileName(n)))) throw new Exception("Rollback nao preservou o estado inicial."); checks++;
+            File.WriteAllText(pdf, "arquivo invalido"); rejected = false; try { Import(dest, new string[] { pdf, e, n }); } catch (InvalidDataException) { rejected = true; }
+            if (!rejected) throw new Exception("PDF invalido aceito."); checks++;
+            checks += UpdatePackageCleanup.SelfTest(root);
+            return new Dictionary<string, object> { { "ok", true }, { "helperVersion", "7.2.24" }, { "checks", checks } };
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    public static Dictionary<string, object> Import(string directory, string[] selected)
+    {
+        if (selected == null || selected.Length != 3 || selected.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 3)
+            throw new InvalidDataException("Selecione juntos uma guia PDF e os dois CSVs (NFSe_E e NFSe), da mesma competencia.");
+        var entries = new List<Entry>(); string period = null; string pdf = null;
+        foreach (string input in selected)
+        {
+            string path = Path.GetFullPath(input), name = Path.GetFileName(path);
+            if (!File.Exists(path) || new FileInfo(path).Length == 0) throw new InvalidDataException("Arquivo vazio ou indisponivel: " + name);
+            if (string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                if (pdf != null) throw new InvalidDataException("Selecione somente uma guia PDF.");
+                using (var f = File.OpenRead(path)) { byte[] header = new byte[5]; if (f.Read(header, 0, 5) != 5 || Encoding.ASCII.GetString(header) != "%PDF-") throw new InvalidDataException("A guia selecionada nao e um PDF valido."); }
+                pdf = path; continue;
+            }
+            string foundPeriod = CsvPeriod(name); Match m = CsvName.Match(DownloadName(name));
+            if (period != null && foundPeriod != period) throw new InvalidDataException("Os dois CSVs precisam ser da mesma competencia.");
+            period = foundPeriod; string type = string.Equals(m.Groups[1].Value, "NFSe_E", StringComparison.OrdinalIgnoreCase) ? "NFSe_E" : "NFSe";
+            if (entries.Any(e => e.Type == type)) throw new InvalidDataException("Falta um dos relatorios: selecione um NFSe_E e um NFSe.");
+            entries.Add(new Entry { Source = path, Name = type + "_58345965_" + m.Groups[2].Value + "_" + m.Groups[3].Value + ".csv", Type = type, Period = period });
+        }
+        if (pdf == null || period == null || entries.Count != 2) throw new InvalidDataException("Selecione a guia PDF e os dois CSVs da competencia.");
+        Match pdfMatch = PdfName.Match(DownloadName(Path.GetFileName(pdf)));
+        if (pdfMatch.Success && pdfMatch.Groups[1].Value != period) throw new InvalidDataException("A competencia do nome da guia diverge dos CSVs.");
+        var existing = Directory.Exists(directory) ? Directory.GetFiles(directory) : new string[0];
+        var guides = existing.Where(p => { Match m = PdfName.Match(Path.GetFileName(p)); return m.Success && m.Groups[1].Value == period; }).ToArray();
+        if (guides.Length > 1) throw new InvalidDataException("Ha guias duplicadas desta competencia na pasta de destino. Separe as duplicadas antes de importar.");
+        entries.Add(new Entry { Source = pdf, Name = guides.Length == 1 ? Path.GetFileName(guides[0]) : "CORRETORA_GUIA_ISS_DAMSP_58345965_" + period + ".PDF", Type = "PDF", Period = period });
+        foreach (var e in entries.Where(e => e.Type != "PDF"))
+        {
+            var others = existing.Where(p => { Match m = CsvName.Match(Path.GetFileName(p)); return m.Success && string.Equals(m.Groups[1].Value, e.Type, StringComparison.OrdinalIgnoreCase) && m.Groups[2].Value.StartsWith(period, StringComparison.Ordinal) && m.Groups[3].Value.StartsWith(period, StringComparison.Ordinal); }).ToArray();
+            if (others.Any(p => !string.Equals(Path.GetFileName(p), e.Name, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("Ha outro CSV da mesma competencia no destino: " + e.Type + ". Separe os duplicados antes de importar.");
+        }
+        foreach (var e in entries) { string dest = Path.Combine(directory, e.Name); e.NewHash = Hash(e.Source); e.PreviousHash = File.Exists(dest) ? Hash(dest) : null; }
+        var changes = entries.Where(e => e.NewHash != e.PreviousHash).ToList();
+        string stage = Path.Combine(directory, ".preparacao-" + Guid.NewGuid().ToString("N"));
+        string backup = changes.Any(e => e.PreviousHash != null) ? Path.Combine(directory, "Backups", period + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmssfff") + "_" + Guid.NewGuid().ToString("N")) : null;
+        var committed = new List<Entry>();
+        try
+        {
+            if (changes.Count > 0) Directory.CreateDirectory(stage);
+            foreach (var e in changes) { string staged = Path.Combine(stage, e.Name); File.Copy(e.Source, staged, false); if (Hash(staged) != e.NewHash) throw new IOException("A copia nao foi confirmada: " + e.Name); }
+            if (backup != null) Directory.CreateDirectory(backup);
+            foreach (var e in changes.Where(e => e.PreviousHash != null))
+            {
+                string old = Path.Combine(backup, e.Name); File.Copy(Path.Combine(directory, e.Name), old, false);
+                if (Hash(old) != e.PreviousHash) throw new IOException("Arquivo alterado antes do backup: " + e.Name);
+            }
+            foreach (var e in changes)
+            {
+                string dest = Path.Combine(directory, e.Name), now = File.Exists(dest) ? Hash(dest) : null;
+                if (now != e.PreviousHash) throw new IOException("Arquivo alterado durante a importacao: " + e.Name);
+                if (e.PreviousHash == null) { File.Move(Path.Combine(stage, e.Name), dest); committed.Add(e); }
+                else { committed.Add(e); File.Replace(Path.Combine(stage, e.Name), dest, null); }
+                if (Hash(dest) != e.NewHash) throw new IOException("Destino nao confirmado: " + e.Name);
+            }
+            var result = Describe(directory, period);
+            if (!(bool)result["ready"]) throw new IOException("A pasta ainda nao confirmou os tres arquivos necessarios.");
+            result["imported"] = true; result["copiedCount"] = changes.Count; result["backupDirectory"] = backup; result["preservedOriginals"] = true;
+            return result;
+        }
+        catch (Exception error)
+        {
+            var failures = new List<string>();
+            foreach (var e in committed.AsEnumerable().Reverse())
+            {
+                try { string dest = Path.Combine(directory, e.Name); if (e.PreviousHash == null) File.Delete(dest); else File.Copy(Path.Combine(backup, e.Name), dest, true); }
+                catch { failures.Add(e.Name); }
+            }
+            if (failures.Count > 0) throw new IOException("Importacao interrompida. Confira o backup em " + backup + ". Restauracao pendente: " + string.Join(", ", failures.ToArray()), error);
+            throw;
+        }
+        finally { if (Directory.Exists(stage)) { try { Directory.Delete(stage, true); } catch { } } }
+    }
+}
+
+
+// Executado pelo helper instalado, depois que o CMD do pacote termina.
+public static class UpdatePackageCleanup
+{
+    private const string Version = "7.2.24";
+    private static readonly string[] Names = { "ATUALIZAR.cmd", "PACOTE_7.2.24.tag", "automation.js", "background.js", "content.js", "diagnostic.js", "manifest.json", "Positiva.ProtheusExcelHost.cs" };
+    private static string Full(string path) { return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+    private static bool Same(string a, string b) { return string.Equals(Full(a), Full(b), StringComparison.OrdinalIgnoreCase); }
+    private static string Hash(string path) { using (var f = File.OpenRead(path)) using (var sha = System.Security.Cryptography.SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(f)); }
+    public static bool Allowed(string directory, string root)
+    {
+        if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(root) || !Directory.Exists(directory)) return false;
+        string dir = Full(directory), project = Full(root);
+        var info = new DirectoryInfo(dir);
+        if (info.Parent == null || (info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+        if (new HashSet<string>(new string[] { "Downloads", "Desktop", "Documents", "Documentos", "Windows", "Program Files", "Temp" }, StringComparer.OrdinalIgnoreCase).Contains(info.Name)) return false;
+        if (Same(dir, project) || project.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return false;
+        foreach (string program in new string[] { Path.Combine(project, "extensao"), Path.Combine(project, "helper") })
+            if (Same(dir, program) || dir.StartsWith(Full(program) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return false;
+        var protectedPaths = new List<string> { Path.GetTempPath(), Environment.GetEnvironmentVariable("TMP"), Environment.GetEnvironmentVariable("SystemRoot"), Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetEnvironmentVariable("OneDrive") };
+        foreach (var kind in new Environment.SpecialFolder[] { Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.Desktop, Environment.SpecialFolder.CommonDocuments, Environment.SpecialFolder.Windows }) protectedPaths.Add(Environment.GetFolderPath(kind));
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(profile)) { protectedPaths.Add(Path.Combine(profile, "Downloads")); protectedPaths.Add(Path.Combine(profile, "Documents")); }
+        if (protectedPaths.Where(p => !string.IsNullOrEmpty(p)).Any(p => Same(dir, p))) return false;
+        if (Names.Any(n => !File.Exists(Path.Combine(dir, n)))) return false;
+        if (Names.Any(n => (File.GetAttributes(Path.Combine(dir, n)) & FileAttributes.ReparsePoint) != 0)) return false;
+        if (File.ReadAllText(Path.Combine(dir, "PACOTE_7.2.24.tag")).Trim() != "Pacote de atualizacao Protheus 7.2.24") return false;
+        var manifest = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(Path.Combine(dir, "manifest.json"))) as Dictionary<string, object>;
+        return manifest != null && manifest.ContainsKey("version") && string.Equals(Convert.ToString(manifest["version"]), Version, StringComparison.Ordinal);
+    }
+    private static bool DeleteOwned(string directory, DateTime created, Dictionary<string, string> hashes)
+    {
+        if (!Directory.Exists(directory)) return true;
+        var d = new DirectoryInfo(directory);
+        if (d.CreationTimeUtc != created || (d.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("A pasta de atualizacao mudou durante a limpeza.");
+        foreach (string name in Names)
+        {
+            string file = Path.Combine(directory, name);
+            if (!File.Exists(file)) continue;
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0 || Hash(file) != hashes[name]) throw new IOException("Arquivo alterado; limpeza preservou: " + name);
+            File.Delete(file);
+        }
+        if (Directory.GetFileSystemEntries(directory).Length != 0) throw new IOException("Arquivos do pacote removidos; outros arquivos na pasta foram preservados.");
+        Directory.Delete(directory, false); return true;
+    }
+    public static int Run(string directory, string root)
+    {
+        directory = Full(directory); root = Full(root);
+        string log = Path.Combine(root, "Ultima_Atualizacao.log");
+        try
+        {
+            Environment.CurrentDirectory = Path.GetTempPath();
+            if (!Allowed(directory, root)) throw new IOException("Pasta protegida ou pacote nao identificado; exclusao cancelada.");
+            DateTime created = Directory.GetCreationTimeUtc(directory);
+            var hashes = Names.ToDictionary(n => n, n => Hash(Path.Combine(directory, n)));
+            Thread.Sleep(2500); string error = "";
+            for (int attempt = 1; attempt <= 15; attempt++)
+            {
+                try { if (DeleteOwned(directory, created, hashes)) { File.WriteAllText(log, "Atualizacao " + Version + " concluida. Pasta extraida removida: " + directory); return 0; } }
+                catch (Exception ex) { error = ex.Message; }
+                Thread.Sleep(1000);
+            }
+            throw new IOException(error);
+        }
+        catch (Exception ex) { try { File.WriteAllText(log, "Atualizacao " + Version + ": " + ex.Message); } catch { } return 1; }
+    }
+    public static int SelfTest(string parent)
+    {
+        string project = Path.Combine(parent, "projeto"), folder = Path.Combine(parent, "pasta renomeada (2)"); Directory.CreateDirectory(project); Directory.CreateDirectory(folder);
+        foreach (string name in Names) File.WriteAllText(Path.Combine(folder, name), "teste");
+        File.WriteAllText(Path.Combine(folder, "manifest.json"), "{\"version\":\"7.2.24\"}");
+        File.WriteAllText(Path.Combine(folder, "PACOTE_7.2.24.tag"), "Pacote de atualizacao Protheus 7.2.24\n");
+        if (!Allowed(folder, project) || Allowed(project, project) || Allowed(parent, project)) throw new Exception("Protecao de pastas nao confirmada.");
+        var hashes = Names.ToDictionary(n => n, n => Hash(Path.Combine(folder, n))); DateTime created = Directory.GetCreationTimeUtc(folder);
+        string personal = Path.Combine(folder, "arquivo_pessoal.txt"); File.WriteAllText(personal, "preservar");
+        bool failed = false; try { DeleteOwned(folder, created, hashes); } catch (IOException) { failed = true; }
+        if (!failed || !File.Exists(personal)) throw new Exception("Arquivo pessoal nao preservado.");
+        File.Delete(personal); DeleteOwned(folder, created, hashes);
+        if (Directory.Exists(folder)) throw new Exception("Pasta renomeada nao foi removida.");
+        return 3;
     }
 }

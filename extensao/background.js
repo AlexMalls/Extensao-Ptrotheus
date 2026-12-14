@@ -1,8 +1,30 @@
 const PROTHEUS_URLS = Object.freeze(['https://erp.positiva.com.br/*', 'https://erp-corretora.positiva.com.br/*']);
 const DEBUGGER_VERSION = '1.3';
-const CONTENT_VERSION = '7.2.20';
+const CONTENT_VERSION = '7.2.24';
 const REASSERT_INTERVAL_MS = 10000;
 const protectionSessions = new Map();
+let issFilePickerBusy=false;
+async function handleIssFilesMessage(message,sender){
+  if(sender?.frameId!==0||!sender.tab?.id||!String(sender.url||'').startsWith('https://erp-corretora.positiva.com.br/'))throw Error('Origem invalida para preparar arquivos do ISS Corretora.');
+  const selecting=message.type==='pos-protheus-iss-files-select';
+  const period=String(message.period||'');
+  if(period&&!/^\d{4}(0[1-9]|1[0-2])$/.test(period))throw Error('Competencia invalida.');
+  if(issFilePickerBusy)throw Error('Uma selecao de arquivos do ISS ja esta em andamento.');
+  if(selecting){
+    const tab=await chrome.tabs.get(sender.tab.id),win=await chrome.windows.get(tab.windowId);
+    if(!tab.active||!win.focused)throw Error('Mantenha o Protheus em primeiro plano para selecionar os arquivos.');
+    if(issFilePickerBusy)throw Error('Uma selecao de arquivos do ISS ja esta em andamento.');
+    issFilePickerBusy=true;
+  }
+  try{
+    return await new Promise(resolve=>chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',
+      {action:selecting?'selectIssCorretoraFiles':'getIssCorretoraPreparation',environment:'COR',period},result=>{
+        const error=chrome.runtime.lastError;
+        resolve(error?{ok:false,error:error.message}:result||{ok:false,error:'Helper sem resposta.'});
+      }));
+  }finally{if(selecting)issFilePickerBusy=false;}
+}
+
 const cancelledRoutineTokens=new Map(),routineWork=new Map();
 function validRoutineToken(token){return typeof token==='string'&&/^[a-f0-9-]{36}$/i.test(token);}
 function assertRoutineLive(tabId,token){if(token!=null&&(!validRoutineToken(token)||cancelledRoutineTokens.get(tabId)?.has(token)))throw Error('ROTINA_CANCELADA: nenhuma nova acao enviada.');}
@@ -1230,6 +1252,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     })().then(sendResponse, (error) => sendResponse({ ok: false, error: normalizeError(error) }));
     return true;
+  }
+
+  if(message?.type==='pos-protheus-iss-files-select'||message?.type==='pos-protheus-iss-files-status'){
+    handleIssFilesMessage(message,sender).then(sendResponse,error=>sendResponse({ok:false,error:normalizeError(error)}));return true;
   }
 
   if (message && message.type === 'pos-protheus-iss-corretora-read') {

@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '7.2.20';
+  const EXTENSION_VERSION = '7.2.24';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -4859,7 +4859,7 @@
       Object.assign(heading.style,{fontSize:'18px',fontWeight:'700',color:'var(--pos-ui-text-183b4b, #183b4b)'});
       const subtitle=document.createElement('div');subtitle.textContent=date+' · '+receipts.length+' recebimento(s) · '+
         comparison.already.length+' já lançado(s) · '+comparison.pending.length+' pendente(s) · '+
-        comparison.review.length+' a conferir · '+comparison.pendingSettlement.length+' aguardando baixa';
+        comparison.review.length+' a conferir · baixa final somente dos novos';
       Object.assign(subtitle.style,{fontSize:'13px',color:'var(--pos-ui-text-52717d, #52717d)'});
       const scroller=document.createElement('div');Object.assign(scroller.style,{flex:'1',overflow:'auto',
         border:'1px solid var(--pos-ui-border-d8e5eb, #d8e5eb)',borderRadius:'9px'});
@@ -4873,7 +4873,7 @@
       thead.append(trHead);table.append(thead);const tbody=document.createElement('tbody');
       for(const entry of comparison.entries){
         const tr=document.createElement('tr');
-        const label=entry.status==='JA_LANCADO'?'JÁ BAIXADO':entry.status==='PENDENTE_BAIXA'?'PENDENTE BAIXA':entry.status==='CONFERIR'?'CONFERIR':'PENDENTE';
+        const label=entry.status==='JA_LANCADO'?'JÁ LANÇADO':entry.status==='PENDENTE_BAIXA'?'JÁ LANÇADO':entry.status==='CONFERIR'?'CONFERIR':'PENDENTE';
         const texts=[label,entry.date,entry.history,entry.cnpj,formatSantanderMoney(entry.valueCents),
           entry.existing?.title || entry.mutuoNumber || '—',entry.evidence || '—',String(entry.rowNumber)];
         texts.forEach((value,index)=>{const td=document.createElement('td');td.textContent=String(value);
@@ -4886,13 +4886,13 @@
       table.append(tbody);scroller.append(table);
       const note=document.createElement('div');note.textContent=comparison.review.length
         ? 'Valores iguais sem identificação segura ficam em CONFERIR, para impedir duplicidade.'
-        : 'Lançar recebimentos cria os títulos pendentes, confirma os dados, realiza baixa NORMAL no banco 033 e encerra a etapa.';
+        : 'Inclui os títulos novos e, ao final, realiza a baixa somente desses novos títulos. Os já existentes são pulados, sem verificar baixa.';
       Object.assign(note.style,{fontSize:'12px',color:'var(--pos-ui-text-617580, #617580)'});
       const actions=document.createElement('div');Object.assign(actions.style,{display:'flex',justifyContent:'flex-end',gap:'9px'});
       const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
-      const launch=document.createElement('button');launch.type='button';launch.textContent='Lançar recebimentos';
-      launch.disabled=comparison.pending.length+comparison.pendingSettlement.length===0;
-      if(launch.disabled)launch.title='Nenhum recebimento ou baixa pendente';
+      const launch=document.createElement('button');launch.type='button';launch.textContent=comparison.pending.length?'Lançar recebimentos':'Concluir';
+      launch.disabled=comparison.pending.length===0&&comparison.review.length>0;
+      if(launch.disabled)launch.title='Há recebimentos para conferir; nenhuma inclusão pendente';
       for(const button of [cancel,launch])Object.assign(button.style,{borderRadius:'8px',padding:'10px 20px',
         cursor:button.disabled?'not-allowed':'pointer',fontWeight:'700',fontSize:'12px'});
       Object.assign(cancel.style,{border:'1px solid var(--pos-ui-border-b5c8d1, #b5c8d1)',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-2b4d5d, #2b4d5d)'});
@@ -4903,7 +4903,7 @@
         if(signal)signal.removeEventListener('abort',abort);overlay.remove();resolve(result);};
       const abort=()=>finish('cancel');
       cancel.addEventListener('click',()=>finish('cancel'));
-      launch.addEventListener('click',()=>{if(!launch.disabled)finish('launch');});
+      launch.addEventListener('click',()=>{if(!launch.disabled)finish(comparison.pending.length?'launch':'complete');});
       if(signal){if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});}
     });
   }
@@ -4954,7 +4954,8 @@
         {already:compare.already.length,pending:compare.pending.length,
           pendingSettlement:compare.pendingSettlement.length,review:compare.review.length,protheusRows:compare.gridCount});
       if(protectedHere){await stopBackgroundProtection();protectedHere=false;}
-      const decision=await showSantanderCorReceivablesComparison(candidates,compare,date,signal);
+      let decision=await showSantanderCorReceivablesComparison(candidates,compare,date,signal);
+      if(decision==='launch'&&!compare.pending.length&&!compare.review.length)decision='complete';
       if(signal.aborted)throw api.makeAbortError();
       if(decision!=='launch'){
         if(!backgroundProtectionActive){await startBackgroundProtection();protectedHere=true;}
@@ -4964,9 +4965,9 @@
           signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,
           onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
         });
-        return {status:'cancelled',detail:'Contas a Receber: conferência encerrada; nenhuma inclusão realizada.'};
+        return {status:decision==='complete'?'completed':'cancelled',detail:decision==='complete'?'Contas a Receber: títulos já lançados; etapa concluída sem baixa.':'Contas a Receber: conferência encerrada; nenhuma inclusão realizada.'};
       }
-      if(!compare.pending.length&&!compare.pendingSettlement.length)
+      if(!compare.pending.length)
         throw new Error('Santander COR: Lançar recebimentos bloqueado porque não há pendentes.');
       if(!backgroundProtectionActive){await startBackgroundProtection();protectedHere=true;}
       if(api.readSantanderProtheusBaseDate(document)!==date)
@@ -4977,19 +4978,19 @@
       const signature=(arr)=>arr.map((x)=>x.identity+'|'+x.status+'|'+(x.mutuoNumber||'')+'|'+(x.existing?.title||'')).sort().join('::');
       if(signature(freshComparison.entries)!==signature(compare.entries))
         throw new Error('Santander COR: recebíveis mudaram após conferência; reinicie antes de incluir.');
-      const candidatesToSettle=freshComparison.entries.filter(entry=>['PENDENTE','PENDENTE_BAIXA'].includes(entry.status));
-      if(candidatesToSettle.length!==compare.pending.length+compare.pendingSettlement.length)
+      const candidatesToLaunch=freshComparison.pending;
+      if(candidatesToLaunch.length!==compare.pending.length)
         throw new Error('Santander COR: lista de mútuos mudou após conferência; operação bloqueada.');
       if(freshComparison.review.length)throw new Error('Santander COR: há mútuos com conflito para conferir; nenhuma inclusão iniciada.');
       const log=(category,message,data)=>diagnosticLogger.log(category,message,data);
       const results=[];let live=fresh;
-      for(const scheduled of candidatesToSettle){
+      for(const scheduled of candidatesToLaunch){
         if(signal.aborted)throw api.makeAbortError();
         const current=api.correlateSantanderCorMutuoReceipts(candidates,live,date,recModel);
         const first=current.entries.find(entry=>entry.identity===scheduled.identity);
         if(!first||current.review.length)throw new Error('Santander COR: identidade do mútuo mudou ou está em conflito; fila interrompida.');
-        if(first.status==='JA_LANCADO')continue;
-        if(!['PENDENTE','PENDENTE_BAIXA'].includes(first.status))throw new Error('Santander COR: situação do mútuo não permite lançar.');
+        if(['JA_LANCADO','PENDENTE_BAIXA'].includes(first.status))continue;
+        if(first.status!=='PENDENTE')throw new Error('Santander COR: situação do mútuo não permite lançar.');
         log('SANTANDER_RECEIVABLES_ITEM_START','Processando mútuo da fila, sem repetir anteriores.',
           {rowNumber:first.rowNumber,number:api.planSantanderReceivablesMutuoDraft(first,date,recModel).number,status:first.status});
         let includeResult=null,saveResult=null,closedResult=null;
@@ -5013,7 +5014,7 @@
           });
         }
         // A confirmação de ficha limpa não basta: o título precisa existir
-        // na grade com a identidade, tipo e valor exatos ANTES de tentar baixá-lo.
+        // na grade com a identidade, tipo e valor exatos antes de avançar.
         const planned=api.planSantanderReceivablesMutuoDraft(first,date,recModel);
         let recorded=null;
         for(let check=1;check<=12;check++){
@@ -5052,55 +5053,68 @@
         if(!recorded)
           throw new Error('Santander COR: título não apareceu na grade após Salvar; confira manualmente antes de repetir.');
         log('SANTANDER_RECEIVABLES_TITLE_CONFIRMED',
-          'Título novo encontrado e confirmado por número, tipo, valor e vencimento antes da baixa.',
+          'Inclusão confirmada por número, tipo, valor e vencimento; baixa reservada à etapa final.',
           {number:planned.number,date,valueCents:planned.valueCents});
-        let settled=null;
-        if(recorded.settlementDate===date){
-          settled={ok:true,alreadySettled:true};
-        }else{
-          setStatus('CONTAS A RECEBER COR — realizando baixa NORMAL no banco 033...');
-          settled=await api.settleSantanderReceivablesMutuo(document,first,date,recModel,{
-            signal,onTrustedClick:actions.click,onTrustedHover:actions.hover,
-            onTrustedText:actions.text,onTrustedKey:actions.key,onStatus:setStatus,onLog:log
-          });
-        }
-        // Não encerrar enquanto existir qualquer pendência, erro ou ficha aberta.
-        if(!settled||!settled.ok)
-          throw new Error('Santander COR: baixa não confirmada; ESC bloqueado por segurança.');
         const recheck=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
         if(signal.aborted)throw api.makeAbortError();
-        const verified=api.findSantanderReceivablesMutuoExactMatches(recheck,planned);
-        if(verified.length!==1||verified[0].settlementDate&&verified[0].settlementDate!==date)
-          throw new Error('Santander COR: título alterado após baixa; confira antes de continuar.');
-        if(verified[0].settlementDate!==date&&settled.dateUnverified!==true)
-          throw new Error('Santander COR: baixa não comprovada após atualização da grade.');
-        results.push({identity:first.identity,number:planned.number,includeResult,saveResult,closedResult,settled});
+        if(api.findSantanderReceivablesMutuoExactMatches(recheck,planned).length!==1)
+          throw new Error('Santander COR: inclusão não confirmada de forma única; confira antes de continuar.');
+        results.push({identity:first.identity,number:planned.number,includeResult,saveResult,closedResult,registered:true});
         live=recheck;
-        log('SANTANDER_RECEIVABLES_ITEM_COMPLETED','Mútuo concluído antes de avançar ao próximo.',
-          {rowNumber:first.rowNumber,number:planned.number,valueCents:planned.valueCents,completed:results.length,total:candidatesToSettle.length,dateUnverified:settled.dateUnverified===true});
+        log('SANTANDER_RECEIVABLES_ITEM_COMPLETED','Inclusão concluída; avançando ao próximo mútuo antes da etapa final de baixas.',
+          {rowNumber:first.rowNumber,number:planned.number,valueCents:planned.valueCents,completed:results.length,total:candidatesToLaunch.length,mode:'include-then-settle-new'});
       }
-      // Prova sem DT Baixa vale só para os títulos salvos nesta execução. A
-      // identidade de TODOS é relida antes de encerrar; não persistir como pago.
       const final=api.correlateSantanderCorMutuoReceipts(candidates,live,date,recModel);
-      const unresolved=final.pendingSettlement.filter(entry=>{
-        const plan=api.planSantanderReceivablesMutuoDraft(entry,date,recModel);
-        return !results.some(done=>done.identity===entry.identity&&done.number===plan.number&&done.settled.dateUnverified===true&&api.findSantanderReceivablesMutuoExactMatches(live,plan).length===1);
-      });
-      const savedWithoutDate=final.pendingSettlement.length>0&&unresolved.length===0;
-      if(final.pending.length||final.review.length||unresolved.length)
+      if(final.pending.length||final.review.length)
         throw new Error('Santander COR: ainda existem recebimentos a lançar ou conferir; rotina não encerrada.');
-      if(savedWithoutDate)log('SANTANDER_RECEIVABLES_FINAL_WITHOUT_DATE',
-        'Todos os títulos foram conferidos; Salvar baixa enviado uma vez por título sem DT Baixa disponível.',
-        {date,numbers:results.filter(x=>x.settled.dateUnverified).map(x=>x.number),unverified:true});
-      setStatus(savedWithoutDate?
-        'CONTAS A RECEBER COR — todos processados; DT Baixa não exibida. Saindo com ESC...':
-        'CONTAS A RECEBER COR — tudo registrado e baixado; saindo com ESC...');
+      log('SANTANDER_RECEIVABLES_FINAL_SETTLEMENT_PLAN','Inclusões concluídas; baixar somente os títulos criados nesta execução.',
+        {numbers:results.map(done=>done.number),existingSkipped:compare.already.length});
+      // Esta lista vem apenas das inclusões confirmadas acima. Não reconstruir
+      // pendências de baixa a partir dos títulos que já existiam no início.
+      for(const done of results){
+        if(signal.aborted)throw api.makeAbortError();
+        if(api.readSantanderProtheusBaseDate(document)!==date)
+          throw new Error('Santander COR: data-base mudou antes da baixa final; operação interrompida.');
+        const receipt=candidatesToLaunch.find(entry=>entry.identity===done.identity);
+        const planned=receipt&&api.planSantanderReceivablesMutuoDraft(receipt,date,recModel);
+        if(!planned||planned.number!==done.number)throw new Error('Santander COR: título não pertence às novas inclusões confirmadas.');
+        live=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
+        const matches=api.findSantanderReceivablesMutuoExactMatches(live,planned);
+        if(matches.length!==1)throw new Error('Santander COR: novo título não identificado de forma única para a baixa final.');
+        if(matches[0].settlementDate&&matches[0].settlementDate!==date)
+          throw new Error('Santander COR: novo título apresenta DT Baixa divergente; confira manualmente.');
+        setStatus('CONTAS A RECEBER COR — baixa final do novo título '+done.number+'...');
+        done.settled=matches[0].settlementDate===date?{ok:true,alreadySettled:true}:
+          await api.settleSantanderReceivablesMutuo(document,receipt,date,recModel,{
+            signal,onTrustedClick:actions.click,onTrustedHover:actions.hover,onTrustedText:actions.text,
+            onTrustedKey:actions.key,onStatus:setStatus,onLog:log
+          });
+        if(!done.settled?.ok)throw new Error('Santander COR: baixa final sem confirmação; não repetir Salvar.');
+        live=await api.collectSantanderReceivablesGridRecords(document,{signal,onTrustedClick:actions.click});
+        if(signal.aborted)throw api.makeAbortError();
+        const verified=api.findSantanderReceivablesMutuoExactMatches(live,planned);
+        if(verified.length!==1||verified[0].settlementDate&&verified[0].settlementDate!==date||!verified[0].settlementDate&&done.settled.dateUnverified!==true)
+          throw new Error('Santander COR: baixa final não confirmada; confira antes de continuar.');
+        log('SANTANDER_RECEIVABLES_NEW_TITLE_SETTLED','Novo título processado na baixa final; títulos antigos não foram alterados.',
+          {number:done.number,valueCents:planned.valueCents,dateUnverified:done.settled.dateUnverified===true});
+      }
+      // Revalidar todas as identidades após a última baixa, inclusive quando
+      // a grade omite DT Baixa. A prova de envio só vale nesta execução.
+      for(const done of results){
+        const receipt=candidatesToLaunch.find(entry=>entry.identity===done.identity);
+        const planned=api.planSantanderReceivablesMutuoDraft(receipt,date,recModel);
+        const matches=api.findSantanderReceivablesMutuoExactMatches(live,planned);
+        if(matches.length!==1||matches[0].settlementDate&&matches[0].settlementDate!==date||!matches[0].settlementDate&&done.settled?.dateUnverified!==true)
+          throw new Error('Santander COR: verificação final dos novos títulos divergente; confira o Protheus.');
+      }
+      const dateUnverified=results.some(done=>done.settled?.dateUnverified===true);
+      log('SANTANDER_RECEIVABLES_REGISTRATION_COMPLETE','Novos títulos incluídos e processados na baixa final; anteriores preservados.',
+        {registered:results.length,existingSkipped:compare.already.length,dateUnverified});
+      setStatus('CONTAS A RECEBER COR — novos títulos processados; encerrando...');
       await api.runSantanderReceivablesReturnHome(document,{
         signal,onTrustedClick:actions.click,onTrustedKey:actions.key,onStatus:setStatus,onLog:log
       });
-      return {status:'completed',detail:savedWithoutDate?
-        'Contas a Receber: mútuos processados em sequência; sem DT Baixa na grade (conferência manual recomendada).':
-        'Contas a Receber: mútuos incluídos e baixados em sequência; rotina encerrada.',results};
+      return {status:'completed',detail:dateUnverified?'Contas a Receber: novos títulos incluídos e Salvar baixa enviado; DT Baixa não exibida. Anteriores preservados.':'Contas a Receber: novos títulos incluídos e baixados na etapa final; anteriores preservados.',results};
     } finally {if(protectedHere)await stopBackgroundProtection();}
   }
 
@@ -5748,6 +5762,14 @@
     return null;
   }
 
+  function requestIssFilePreparation(select,period='') {
+    return new Promise((resolve,reject)=>chrome.runtime.sendMessage({type:select?'pos-protheus-iss-files-select':'pos-protheus-iss-files-status',period},response=>{
+      const error=chrome.runtime?.lastError;
+      if(error||response?.ok!==true){reject(new Error(error?.message||response?.error||'Não foi possível preparar os arquivos. Execute ATUALIZAR.cmd para atualizar o helper.'));return;}
+      resolve(response);
+    }));
+  }
+
   function showIssCorretoraRunOptions() {
     return new Promise((resolve) => {
       const existing = document.getElementById('positiva-iss-corretora-options-modal');
@@ -5765,7 +5787,7 @@
       card.setAttribute('aria-modal', 'true');
       card.setAttribute('aria-label', 'Opções do ISS');
       Object.assign(card.style, {
-        width: 'min(500px, 94vw)', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
+        width: 'min(720px, 94vw)', maxHeight:'94vh', overflowY:'auto', background: 'var(--pos-ui-bg-fff, #fff)', borderRadius: '12px',
         boxShadow: '0 22px 70px rgba(0,0,0,.32)', padding: '18px', boxSizing: 'border-box',
         fontFamily: 'Arial, sans-serif'
       });
@@ -5776,6 +5798,19 @@
       const subtitle = document.createElement('div');
       subtitle.textContent = 'Escolha as tabelas e, se desejar, execute a baixa dos títulos pendentes.';
       Object.assign(subtitle.style, { marginTop: '5px', marginBottom: '14px', fontSize: '12px', color: 'var(--pos-ui-text-617580, #617580)' });
+
+      const preparation=document.createElement('section');
+      Object.assign(preparation.style,{border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'9px',padding:'12px',marginBottom:'12px',fontSize:'12px',lineHeight:'1.5',color:'var(--pos-ui-text-203844, #203844)'});
+      const prepTitle=document.createElement('strong');prepTitle.textContent='Antes de começar';
+      const steps=document.createElement('ol');Object.assign(steps.style,{paddingLeft:'20px',margin:'6px 0'});
+      for(const text of ['Na Prefeitura de São Paulo, baixe a guia DAMSP paga do ISS da Corretora e os relatórios NFSe_E e NFSe em CSV (inscrição 58345965).','Use os três arquivos da mesma competência. Os CSVs precisam abranger o mês completo.','Clique abaixo e selecione juntos o PDF e os dois CSVs. A rotina organiza as cópias na pasta correta; os originais são preservados.']){const li=document.createElement('li');li.textContent=text;steps.appendChild(li);}
+      const destination=document.createElement('div');destination.textContent='Pasta de destino: consultando…';Object.assign(destination.style,{overflowWrap:'anywhere',fontSize:'11px',marginBottom:'8px'});
+      const periodLabel=document.createElement('label');periodLabel.textContent='Competência dos arquivos: ';
+      const periods=document.createElement('select');periods.setAttribute('aria-label','Competência dos arquivos do ISS');periodLabel.appendChild(periods);
+      const chooseFiles=document.createElement('button');chooseFiles.type='button';chooseFiles.textContent='Selecionar PDF e dois CSVs';Object.assign(chooseFiles.style,{padding:'8px 12px',margin:'8px 0',border:'1px solid #0079b8',borderRadius:'6px',background:'#0079b8',color:'#fff',cursor:'pointer',display:'block'});
+      const filesState=document.createElement('div');filesState.setAttribute('role','status');filesState.textContent='Conferindo os arquivos da pasta…';
+      preparation.append(prepTitle,steps,destination,periodLabel,chooseFiles,filesState);
+      let fileInfo=null,preparing=false;
 
       const createOption = (text) => {
         const label = document.createElement('label');
@@ -5822,6 +5857,7 @@
       const start = document.createElement('button');
       start.type = 'button';
       start.textContent = 'Iniciar';
+      start.disabled=true;
       for (const button of [cancel, start]) {
         Object.assign(button.style, {
           minWidth: '86px', height: '36px', padding: '0 14px', borderRadius: '8px',
@@ -5835,6 +5871,7 @@
 
       card.appendChild(title);
       card.appendChild(subtitle);
+      card.appendChild(preparation);
       card.appendChild(guideOption.label);
       card.appendChild(protheusOption.label);
       card.appendChild(settlementOption.label);
@@ -5851,16 +5888,43 @@
         if (backdrop.isConnected) backdrop.remove();
         resolve(value);
       };
-      cancel.addEventListener('click', () => finish(null));
-      start.addEventListener('click', () => finish({
+      cancel.addEventListener('click', () => {if(!preparing)finish(null);});
+      start.addEventListener('click', () => {if(preparing||!fileInfo?.ready)return;finish({
+        issPeriod:fileInfo.period,
         showGuideConference: guideOption.checkbox.checked === true,
         showProtheusRecords: protheusOption.checkbox.checked === true,
         settleAllRecords: settlementOption.checkbox.checked === true,
         pauseAtDueDate: pauseDateOption.checkbox.checked === true,
         startAfterFilter: afterFilterOption.checkbox.checked === true
-      }));
-      backdrop.addEventListener('click', (event) => { if (event.target === backdrop) finish(null); });
-      try { start.focus(); } catch (_) {}
+      });});
+      backdrop.addEventListener('click', (event) => { if (event.target === backdrop&&!preparing) finish(null); });
+      const syncPreparation=()=>{
+        chooseFiles.disabled=preparing;periods.disabled=preparing||!periods.children.length;cancel.disabled=preparing;
+        start.disabled=preparing||fileInfo?.ready!==true;start.style.opacity=start.disabled?'.55':'1';
+      };
+      const loadFiles=async(select=false,period='')=>{
+        if(preparing||finished)return;preparing=true;syncPreparation();
+        filesState.textContent=select?'Selecione a guia PDF e os dois CSVs na janela do Windows…':'Conferindo os arquivos…';
+        try{
+          const result=await requestIssFilePreparation(select,period);
+          if(finished)return;
+          if(result.cancelled){filesState.textContent=fileInfo?.ready?'Seleção cancelada. Os arquivos já preparados continuam disponíveis.':'Seleção cancelada. Selecione a guia e os dois CSVs para continuar.';return;}
+          fileInfo=result;destination.textContent='Pasta de destino: '+result.directory;
+          periods.replaceChildren();
+          for(const value of result.periods||[]){const option=document.createElement('option');option.value=value;option.textContent=value.slice(4)+'/'+value.slice(0,4);periods.appendChild(option);}
+          periods.value=result.period;
+          const missing=(result.files||[]).filter(f=>!f.ready).map(f=>f.type);
+          filesState.textContent=result.ready?(select?'Arquivos organizados. ':'')+'Pronto: guia PDF, NFSe_E e NFSe de '+result.period.slice(4)+'/'+result.period.slice(0,4)+'.'+(result.backupDirectory?' Versões anteriores guardadas em backup.':''):'Faltam arquivos válidos ou há duplicados: '+missing.join(', ')+'. Selecione os três arquivos da competência.';
+          diagnosticLogger.log('ISS_FILES_PREPARED','Preparação dos arquivos do ISS antes de iniciar a rotina.',{period:result.period,ready:result.ready,copiedCount:result.copiedCount||0});
+        }catch(error){
+          // Importação falha não autoriza iniciar com o estado anterior.
+          fileInfo=null;filesState.textContent=String(error.message||error);
+        }finally{preparing=false;if(!finished)syncPreparation();}
+      };
+      chooseFiles.addEventListener('click',()=>loadFiles(true));
+      periods.addEventListener('change',()=>loadFiles(false,periods.value));
+      loadFiles();
+      try { chooseFiles.focus(); } catch (_) {}
     });
   }
 
@@ -8033,7 +8097,7 @@
       setDebugStatus(searching);
       diagnosticLogger.log('STATUS', searching, runtimeState());
 
-      const rawSource = await readIssCorretoraPdf('');
+      const rawSource = await readIssCorretoraPdf(runOptions?.issPeriod||'');
       if (runningController.signal.aborted) throw api.makeAbortError();
       const competence = api.getIssCorretoraCompetenceFromFileName(rawSource.pdfName || '');
       if (rawSource.period && String(rawSource.period) !== competence.period) {
