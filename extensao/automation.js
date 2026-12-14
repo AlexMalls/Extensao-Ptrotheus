@@ -231,6 +231,11 @@
     }
     return fields;
   }
+  // Um rotulo de identificacao nunca e uma razao social, inclusive OCR com barras verticais.
+  function invoicePartyHeadingOnly(value) {
+    const n=String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    return !!n && /^(?:(?:nome|razao social|empresarial|completo|fantasia|prestador(?: de servicos)?|fornecedor|emitente|tomador(?: de servicos)?|adquirente|destinatario|remetente|cliente|beneficiario|recebedor|contratante|contratad[oa]|do|da|de)(?: |$))+$/.test(n);
+  }
   function extractInvoiceFields(source, model) {
     const companies = {
       '25006061000197': {environment:'ADM',name:'Positiva Administradora de Benefícios Ltda'},
@@ -245,7 +250,7 @@
     const warnings = new Set();
     const payableCandidates=new Set(), dateCandidates=new Set(), spGross=new Set(), spCharged=new Set();
     const evidence = new Set(); const reviewFields = {}; let spZeroRetentions=false, spRetentionRisk=false;
-    const add = (k,v)=>{if(v!==null&&v!==undefined&&v!=='')buckets[k].add(v);};
+    const add = (k,v)=>{if((k==='issuer'||k==='recipient')&&invoicePartyHeadingOnly(v))return;if(v!==null&&v!==undefined&&v!=='')buckets[k].add(v);};
     const money = s => {
       const t=String(s).replace(/^R\s*\$\s*/i,'').trim();
       if(!/^(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$|^(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}$/.test(t))return null;
@@ -255,7 +260,7 @@
     };
     const date = s=>{const m=/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/.exec(s);if(!m)return null;const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));return +m[3]>=1900&&d.getUTCFullYear()===+m[3]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[1]?`${m[1]}/${m[2]}/${m[3]}`:null;};
     const number = s=>/^[0-9]{1,20}$/.test(s)?s.replace(/^0+(?=\d)/,''):null;
-    const validName = s=>{const n=String(s||'').trim().replace(/\s+/g,' ');return !/^(?:nome(?:\s*\/\s*nome)?(?:\s+empresarial|\s+completo)?|nome\s*\/\s*razao social|razao social|empresarial)\s*[:.-]?$/i.test(fold(n))&&n.length>=3&&n.length<=180&&/[\p{L}]{2}/u.test(n)&&!/[\d]{4,}|@|R\$|:/.test(n)&&!/^\s*\//.test(n)&&! /^(?:cnpj|cpf|endereco|municipio|inscricao|telefone|email|e-mail|nome\s*\/|valor|data|nao identificado|[-–])/i.test(fold(n))?n:null;};
+    const validName = s=>{const n=String(s||'').trim().replace(/\s+/g,' ');return !invoicePartyHeadingOnly(n)&&!/^(?:nome(?:\s*\/\s*nome)?(?:\s+empresarial|\s+completo)?|nome\s*\/\s*razao social|razao social|empresarial)\s*[:.-]?$/i.test(fold(n))&&n.length>=3&&n.length<=180&&/[\p{L}]{2}/u.test(n)&&!/[\d]{4,}|@|R\$|:/.test(n)&&!/^\s*\//.test(n)&&! /^(?:cnpj|cpf|endereco|municipio|inscricao|telefone|email|e-mail|nome\s*\/|valor|data|nao identificado|[-–])/i.test(fold(n))?n:null;};
     const numLabel = /^(?:numero|n[º°o.]|nro\.?|num\.?)\s*(?:d[aoe]\s+)?(?:nfs\s*-?\s*e|nf\s*-?\s*e|nota(?: fiscal)?|recibo)\s*[:#-]?\s*(\d{1,20})?\s*$/;
     const numReverse = /^(?:nfs\s*-?\s*e|nf\s*-?\s*e|nota(?: fiscal)?|recibo)\s*(?:numero|n[º°o.]|nro\.?|num\.?)?\s*[:#-]?\s*(\d{1,20})\s*$/;
     const competenceLabel=/^(?:data (?:de |da )?)?competencia(?: d[aoe] (?:nfs\s*-?\s*e|nf\s*-?\s*e|nota(?: fiscal)?|servicos?))?\s*[:\-]?\s*(\d{2}[/-]\d{2}[/-]\d{4})?$/;
@@ -269,8 +274,8 @@
     const amountPattern = /R\s*\$\s*\d[\d.,]*/gi;
     const recipientLabel = /^(?:tomador(?:\s*\/\s*adquirente| (?:d[eo] )?servicos?)?|destinatario(?:\s*\/\s*remetente)?|adquirente|cliente|pagador|contratante)(?:\s*[:\-]|\s*$|\s+cnpj\b|\s+cpf\b)/;
     const issuerLabel = /^(?:prestador(?:\s*\/\s*fornecedor| (?:d[eo] )?servicos?)?|fornecedor|emitente(?:\s+da\s+nfs\s*-?\s*e)?|beneficiario|recebedor|contratad[oa])(?:\s*[:\-]|\s*$|\s+cnpj\b|\s+cpf\b)/;
-    const labelName = /^(?:nome\s*\/\s*(?:nome(?:\s+empresarial)?|razao\s+social)|nome(?:\s+empresarial|\s+completo)?|razao\s+social)(?=\s|[:\-]|$)\s*[:\-]?\s*(.*)$/;
-    const nameLabelOnly=s=>/^(?:nome(?:\s*\/\s*nome)?(?:\s+empresarial|\s+completo)?|nome\s*\/\s*razao social|razao social|empresarial)\s*[:\-]?$/i.test(fold(s));
+    const labelName = /^(?:nome\s*[/|]\s*(?:nome(?:\s+empresarial)?|razao\s+social|fornecedor|prestador(?: de servicos)?|emitente|tomador|adquirente|destinatario|cliente)|nome(?:\s+empresarial|\s+completo)?|razao\s+social)(?=\s|[:\-]|$)\s*[:\-]?\s*(.*)$/;
+    const nameLabelOnly=invoicePartyHeadingOnly;
     const nameAfterLabel=(line,match,next)=>{const inline=match[1]?String(line).slice(String(line).length-match[1].length).trim():'';return (!inline||nameLabelOnly(inline))?validName(next):validName(inline);};
     function roleBlock(lines, start, end, role) {
       const block=lines.slice(start,end), cnpjs=new Set(), partyNames=new Set();
@@ -328,7 +333,7 @@
         const scope=runs.filter(v=>v.y<r.y-2.5&&v.y>=(stop?stop.y+2.5:r.y-180));
         // Do not collect unrelated CNPJs from addresses, descriptions or payment instructions.
         for(const v of scope){
-          if(!namesOnly&&/^(?:cpf\s*\/\s*cnpj|cnpj\s*\/\s*cpf(?:\s*\/\s*nif)?|cnpj|cpf)\s*:/.test(v.n)){
+          if(!namesOnly&&/^(?:cpf\s*[/|]\s*cnpj|cnpj\s*[/|]\s*cpf(?:\s*[/|]\s*nif)?|cnpj|cpf)\s*(?::|$|\d)/.test(v.n)){
             const id=cn(v.text);put(role+'Cnpj',id||adjacent(v,scope,cn));
           }
           const n=labelName.exec(v.n);
@@ -593,6 +598,8 @@
     const historical=/\b(?:saldo\s+(?:anterior|acumulado|historico)|(?:valor|total|comissao|fatura|nota|pagamento)\s+(?:do\s+|da\s+|de\s+)?(?:mes\s+anterior|periodo\s+anterior|competencia\s+anterior|anterior(?:es)?|historico|acumulad[oa])|historico\s+de\s+(?:pagamentos|comissoes|faturas)|(?:valor|total)\s+(?:ja\s+pago|de\s+outra\s+nota))\b/gi;
     const fiscal=/\b(?:valor\s+(?:bruto|liquido|total|d[oa]s?\s+(?:servicos?|nota|comissao|operacao)|a\s+pagar)|total\s+(?:bruto|liquido|geral|d[oa]s?\s+(?:servicos?|nota|comissao))|comissao\s+bruta|base\s+de\s+calculo|retenc(?:ao|oes)|desconto|issqn|irrf|inss|cofins|csll|pis|ibs|cbs)\b/gi;
     const grossLabel=/^(?:valor\s+bruto|total\s+bruto|comissao\s+bruta)\b/;
+    const monetaryLabel=/^(?:valor\s+(?:bruto|liquido|total|d[oa]s?\s+(?:servicos?|nota|comissao|operacao)|a\s+pagar)|total\s+(?:bruto|liquido|geral|d[oa]s?\s+(?:servicos?|nota|comissao))|comissao\s+bruta|base\s+de\s+calculo)\b/;
+    const percentageToken=/(?<![\d.,])((?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})\s*[%％]/gu;
     const labels=line=>[...[[bank,'bank'],[identity,'identity'],[historical,'history'],[fiscal,'fiscal']].flatMap(([re,kind])=>[...line.matchAll(re)].map(m=>({kind,text:m[0],index:m.index,end:m.index+m[0].length})))].sort((a,b)=>a.index-b.index||b.end-a.end);
     const parse=t=>{const i=Math.max(t.lastIndexOf('.'),t.lastIndexOf(','));const n=Number(t.slice(0,i).replace(/[.,]/g,'')+t.slice(i+1));return Number.isSafeInteger(n)&&n>0?n:null;};
     for(const source of sources||[]){
@@ -601,6 +608,12 @@
       for(const page of source?.pages||[]){
         const text=String(page.text||'');if(text.length>=8000)partial=true;
         const native=page.method==='text';
+        const runs=(page.layout||[]).filter(r=>Array.isArray(r)&&r.length>=4&&r.slice(0,3).every(Number.isFinite)&&typeof r[3]==='string').sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
+        const rows=[];for(const r of runs){const last=rows[rows.length-1];if(last&&Math.abs(last.y-r[1])<=2.5)last.runs.push(r);else rows.push({y:r[1],runs:[r]});}
+        const layoutLines=rows.map(row=>norm(row.runs.sort((a,b)=>a[0]-b[0]).map(r=>r[3]).join(' ')));
+        // OCR pode separar o sinal % do numero ou perder o simbolo em uma das leituras.
+        const percentageValues=new Set();
+        for(const t of [text,layoutLines.join('\n')])for(const m of t.matchAll(percentageToken)){const n=parse(m[1]);if(n!=null)percentageValues.add(n);}
         function scan(lines,layout=false){
           let previous=null;
           for(const line of lines){
@@ -614,6 +627,16 @@
               if(/\d:\s*$/.test(before)||(/[-−–]\s*$/.test(before)&&!/[\d\p{L}]\s+[-−–]\s*$/u.test(before))||/\b(?:danf\s*se\s+)?v\s*$/i.test(before)||/^\s*%/.test(after)||/^\s*[-/]\d/.test(after))continue;
               if(tag?.kind==='history'){histories.add(n);excluded.add(n);continue;}
               if(tag?.kind==='bank'||tag?.kind==='identity'&&!currency){excluded.add(n);continue;}
+              // Percentuais e aliquotas nao sao dinheiro. Em OCR, um decimal isolado
+              // sem R$ e sem rotulo de valor inequívoco fica para conferencia manual.
+              if(!currency&&percentageValues.has(n))continue;
+              if(!native&&!currency){
+                const explicit=tag?.kind==='fiscal'&&monetaryLabel.test(tag.text)&&tags.length<=1&&
+                  !/\b(?:aliq(?:uota)?|percentual|reducao|reduc|taxa|cst|codigo)\b/.test(line)&&
+                  /^\s*[:=\-]?\s*$/.test(before.slice(tag.end<=m.index&&tags.includes(tag)?tag.end:0))&&
+                  !after.trim();
+                if(!explicit)continue;
+              }
               // Texto original é preferido à repetição isolada do mesmo dado no layout.
               if(layout&&excluded.has(n)&&!values.has(n))continue;
               if(tag?.kind==='fiscal'&&grossLabel.test(tag.text))explicitGross.add(n);
@@ -627,10 +650,8 @@
         scan(lines);
         // Usa o layout apenas como resgate quando o texto não contém valores aproveitáveis nesta página.
         // Evita que um código bancário isolado em uma célula volte à lista de candidatos.
-        if(!lines.some(line=>[...line.matchAll(token)].some(m=>values.has(parse(m[1]))))){
-          const runs=(page.layout||[]).filter(r=>Array.isArray(r)&&r.length>=4&&r.slice(0,3).every(Number.isFinite)&&typeof r[3]==='string').sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
-          const rows=[];for(const r of runs){const last=rows[rows.length-1];if(last&&Math.abs(last.y-r[1])<=2.5)last.runs.push(r);else rows.push({y:r[1],runs:[r]});}
-          scan(rows.map(row=>norm(row.runs.sort((a,b)=>a[0]-b[0]).map(r=>r[3]).join(' '))),true);
+        if(!native||!lines.some(line=>[...line.matchAll(token)].some(m=>values.has(parse(m[1]))))){
+          scan(layoutLines,true);
         }
       }
       const ordered=[...values.keys()].sort((a,b)=>b-a);if(!ordered.length)continue;
@@ -6918,12 +6939,32 @@
         };
       });
     };
+    // ISS: esperar apenas leituras transitórias; não repetir ações de gravação.
+    const adaptive=opts.issAdaptiveWait===true;
+    const assertNoIssAlert=()=>{
+      if(adaptive&&hasSantanderBankBlockingAlert(doc))throw Error('ISS: aviso do Protheus ativo; operação interrompida. Confira antes de repetir.');
+    };
+    const readReadyRows=async()=>{
+      if(!adaptive)return readRows();
+      assertNoIssAlert();
+      try { return readRows(); } catch(error) {
+        emitDiagnostic(opts.onLog,'ISS_GRID_READ_WAIT','Grade temporariamente indisponível; aguardando leitura.',{error:String(error.message||error)});
+        let rows=null;
+        await waitForCondition(()=>{
+          if(hasSantanderBankBlockingAlert(doc))return true;
+          try{rows=readRows();return true;}catch(_){return false;}
+        },5000,100,signal);
+        assertNoIssAlert();
+        if(rows===null)throw error;
+        return rows;
+      }
+    };
     const adapter = {
       locate: async (wanted) => {
         const seen = new Set();
         for (let page = 0; page < 500; page++) {
           throwIfAborted(signal);
-          const rows = readRows();
+          const rows = await readReadyRows();
           const hits = rows.filter((entry) => entry.record && entry.record.identity === wanted.identity);
           if (hits.length) {
             if (hits.length !== 1 || hits[0].record.titleValueCents !== wanted.titleValueCents)
@@ -6939,7 +6980,12 @@
           seen.add(fingerprint);
           const next = findIssGridNavigationButton(doc, 'pageDown');
           if (!next || !isIssControlReady(next) || !await trustedClick(next)) break;
-          const changed = await waitForCondition(() => getIssProtheusPageFingerprint(readIssProtheusGridPage(doc)) !== fingerprint, 3000, 80, signal);
+          const changed = await waitForCondition(() => {
+            if(adaptive&&hasSantanderBankBlockingAlert(doc))return true;
+            const pageRows=readIssProtheusGridPage(doc);
+            return (!adaptive||pageRows.length>0)&&getIssProtheusPageFingerprint(pageRows)!==fingerprint;
+          }, adaptive?5000:3000, 80, signal);
+          assertNoIssAlert();
           if (!changed) break;
         }
         throw new Error('ISS Corretora: título indicado como SIM não localizado na grade; nenhuma baixa efetuada.');
@@ -6961,7 +7007,20 @@
         });
       },
       configure: async () => {
-        const initial = readForm();
+        let initial = readForm();
+        if(adaptive){
+          assertNoIssAlert();
+          const incomplete=f=>!f||['prefix','title','installment','type','supplier'].some(k=>String(record[k]||'').trim()&&!String(f[k]||'').trim())||!Number.isSafeInteger(f.paymentValueCents)||f.paymentValueCents<=0;
+          if(incomplete(initial)){
+            emitDiagnostic(opts.onLog,'ISS_SETTLEMENT_FORM_WAIT','Formulário de baixa ainda incompleto; aguardando campos.',{identity:record.identity});
+            await waitForCondition(()=>{
+              if(hasSantanderBankBlockingAlert(doc))return true;
+              initial=readForm();return !incomplete(initial);
+            },5000,100,signal);
+            assertNoIssAlert();
+            initial=readForm();
+          }
+        }
         const adjustment = getSantanderCorSettlementAdjustment(record, opts);
         const originalRecord = adjustment ? { ...record, manualAdjustment: null } : record;
         const differences = getIssSettlementIdentityDifferences(originalRecord, initial, opts);
@@ -7059,25 +7118,37 @@
         return !!button && !!(await trustedClick(button)) && !!(await waitForCondition(() => !dialog(), 4000, 80, signal));
       },
       save: async () => {
+        assertNoIssAlert();
         const button = dialog() && unique(dialog(), 'wa-button', (node) => caption(node) === 'salvar', true);
         if (!button || !isIssControlReady(button)) return false;
-        const guard = armIssClickValidation(button, () => assertIssSettlementForm(record, readForm(), opts));
+        const guard = armIssClickValidation(button, () => {assertNoIssAlert();assertIssSettlementForm(record, readForm(), opts);});
         try { return !!(await trustedClick(button)) && !guard.error(); }
         finally { guard.release(); }
       },
       verify: async (_wanted, form) => {
         // A janela pode ficar no DOM marcada como blocked logo após Salvar.
         // Só leia a grade quando a janela realmente deixar de cobri-la.
-        const ready = await waitForStableCondition(() => isIssSettlementGridReady(doc), 12000, 100, 250, signal);
+        const ready = await waitForStableCondition(() => {
+          if(adaptive&&hasSantanderBankBlockingAlert(doc))return true;
+          if(!isIssSettlementGridReady(doc))return false;
+          if(!adaptive)return true;
+          // Janela fechada sozinha não prova que a grade terminou de atualizar.
+          try{readRows();return !!findIssProtheusGrid(doc);}catch(_){return false;}
+        }, adaptive?20000:12000, 100, 250, signal);
+        assertNoIssAlert();
         if (!ready) return false;
         const localConfirmed = await waitForCondition(() => {
+          if(adaptive&&hasSantanderBankBlockingAlert(doc))return true;
           try { return isIssSettlementConfirmed(record, readIssProtheusGridPage(doc), form.paymentDate); }
           catch (_) { return false; }
-        }, 4000, 100, signal);
+        }, adaptive?7000:4000, 100, signal);
+        assertNoIssAlert();
         if (localConfirmed) return true;
         // A grade pode saltar de página após Salvar: nesse caso percorra tudo
         // e exija encontrar exatamente o título baixado com a data esperada.
+        if(adaptive)emitDiagnostic(opts.onLog,'ISS_SETTLEMENT_VERIFY_GRID','Baixa enviada uma única vez; buscando confirmação na grade completa.',{identity:record.identity});
         const all = await collectIssProtheusGridRecords(doc, { signal, onTrustedClick: trustedClick });
+        assertNoIssAlert();
         return isIssSettlementConfirmed(record, all, form.paymentDate);
       }
     };
@@ -16146,6 +16217,7 @@
     classifyInvoicePdf,
     invoiceNeedsVisual,
     invoiceGrossAmount,
+    invoicePartyHeadingOnly,
     mergeInvoiceVisual,
     validateSantanderCorReport,
     validateSantanderAdmReport,

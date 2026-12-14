@@ -1,16 +1,22 @@
 # Extensao-Ptrotheus
 
-## Versão 7.2.24
+## Versão 7.2.29
 
-[Baixar atualização para Windows](atualizacoes/Atualizacao_Protheus_7.2.24.zip)
+[Baixar atualização 7.2.29 para Windows](atualizacoes/Atualizacao_Protheus_7.2.29.zip) — requer 7.2.28.
 
-Extraia o ZIP em uma pasta própria e execute **ATUALIZAR.cmd**. Depois recarregue a extensão em `edge://extensions` e reabra o Protheus.
+Para atualizar uma instalação 7.2.24, aplique os ZIPs em ordem: [7.2.25](atualizacoes/Atualizacao_Protheus_7.2.25.zip) → [7.2.26](atualizacoes/Atualizacao_Protheus_7.2.26.zip) → [7.2.27](atualizacoes/Atualizacao_Protheus_7.2.27.zip) → [7.2.28](atualizacoes/Atualizacao_Protheus_7.2.28.zip) → [7.2.29](atualizacoes/Atualizacao_Protheus_7.2.29.zip). Caso esteja em uma versão anterior, use primeiro a [7.2.24](atualizacoes/Atualizacao_Protheus_7.2.24.zip), conforme os requisitos do pacote.
 
-O atualizador faz backup da extensão e do helper, compila o componente no Windows, executa 11 verificações nativas em arquivos temporários e só então substitui a instalação. Se alguma etapa falhar, não continua a atualização. Mantém os três backups mais recentes e fecha o CMD após o sucesso.
+Extraia cada ZIP em uma pasta exclusiva com seu nome e execute **ATUALIZAR.cmd**. Os pacotes verificam a versão anterior, fazem backup e substituem os arquivos da extensão. Desde 7.2.27, a pasta extraída inteira é removida após sucesso, quando as verificações de segurança permitem. Não extraia sobre a instalação nem junto de arquivos que queira preservar. Recarregue a extensão em `edge://extensions` e reabra o Protheus após atualizar.
 
-O componente instalado remove a pasta extraída depois que o CMD termina. A identificação usa o marcador e a versão do pacote, inclusive quando a pasta foi renomeada. Pastas do Windows/projeto e arquivos alheios ao pacote são preservados; eventual impedimento fica em `Ultima_Atualizacao.log` na instalação.
+Destino: `%USERPROFILE%\Documents\Projetos TI\ProtheusAutomations`. O helper da 7.2.24 continua em uso; as versões 7.2.25–7.2.29 não exigem recompilação do helper.
 
-O destino da instalação continua `%USERPROFILE%\Documents\Projetos TI\ProtheusAutomations`. Execute o CMD para atualizar a extensão e o helper juntos. O registro do Native Messaging e seus caminhos são preservados. Não há executável novo pré-compilado no ZIP: usa o compilador .NET Framework do Windows.
+### Alterações 7.2.25–7.2.29
+
+- 7.2.25: aglutinação de pagamentos do Santander ADM por valores e quantidades exatos, sem reutilizar títulos; prévia expansível.
+- 7.2.26: confirmação e ajuste da data-base no ISS; três opções iniciais marcadas por padrão.
+- 7.2.27: esperas e releituras de ISS condicionadas à necessidade; limpeza da pasta exclusiva de atualização.
+- 7.2.28: rejeição de rótulos como nomes e de percentuais como valores; motivo de bloqueio na conferência fiscal.
+- 7.2.29: busca de fornecedores nas configurações com índice em memória, debounce e páginas de 40 registros.
 
 ### Funcionalidades e correções atuais
 
@@ -53,6 +59,6 @@ Na conciliação, o primeiro clique para abrir `+Pagar` aguarda um segundo adici
 
 Com Node.js instalado, execute `npm test` na raiz. Não há dependências para instalar.
 
-A suíte reúne 161 cenários locais simulados de datas, filtros, paginação e desempenho, cancelamento, gravação, escolha de pedidos, centro de custo e conferência visual. Não substitui a validação no Protheus. A compilação e os testes nativos de cópia, substituição, rollback e limpeza são executados pelo CMD no Windows antes de alterar a instalação.
+A suíte da versão 7.2.24 reúne 161 cenários locais simulados de datas, filtros, paginação e desempenho, cancelamento, gravação, escolha de pedidos, centro de custo e conferência visual. Não substitui a validação no Protheus. A compilação e os testes nativos de cópia, substituição, rollback e limpeza são executados pelo CMD no Windows antes de alterar a instalação.
 
-Os testes antigos `filter-selection.cjs`, `group-filters.cjs` e `header-date.cjs` dependiam das estruturas da versão 6.3.5 e foram substituídos por `filters.cjs` e `regression.cjs`. Permanecem disponíveis no histórico do Git. `performance.cjs` foi preservado e validado com o código atual.
+Os testes antigos `filter-selection.cjs`, `group-filters.cjs` e `header-date.cjs` dependiam das estruturas da versão 6.3.5 e foram substituídos por `filters.cjs` e `regression.cjs`. Permanecem disponíveis no histórico do Git. `performance.cjs` foi preservado.

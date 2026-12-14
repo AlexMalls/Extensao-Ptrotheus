@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '7.2.24';
+  const EXTENSION_VERSION = '7.2.29';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -4503,6 +4503,193 @@
     return Promise.resolve(fallback());
   }
 
+  // Previa informativa ADM: cada linha do extrato e cada pagamento conservam sua identidade.
+  // Nao altera modelos, filtros, listas de baixa nem o ERP.
+  function buildSantanderAdmPaymentGroups(bank, payments, limits={}) {
+    const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+    const sum=rows=>rows.reduce((n,r)=>n+r.valueCents,0);
+    const rows=payments.rows.slice();
+    const typeOf=row=>{
+      const t=normalize(row.paymentType);
+      if(/\bPIX\b/.test(t))return 'pix';
+      if(/\bTED\b/.test(t))return 'ted';
+      if(/TRIBUT|IMPOST|ARRECAD|CONCESSION|CONVENIO|DARF|\bGPS\b|\bDAM\b|\bDAS\b|\bFGTS\b|CONTA DE CONSUMO/.test(t))return 'tax';
+      if(/BOLETO|TITULO|COBRANCA|\bDDA\b/.test(t))return 'boleto';
+      if(/CREDITO EM CONTA|DEBITO EM CONTA|TRANSFERENCIA ENTRE CONTAS|\bDOC\b/.test(t))return 'credit';
+      return 'unknown';
+    };
+    const classify=history=>{
+      const t=normalize(history);
+      const tail=/\s+([DB])\s*-\s*(\d+)\s*$/.exec(t);
+      const base=tail?t.slice(0,tail.index).trim():t;
+      let kind='';
+      if(/^(?:PAGFOR PIX|PIX PGTO FORNEC|PGTO FORNECEDORES PIX)\b/.test(base))kind='pix';
+      else if(/^(?:TED PGTO FORNECEDORES|PGTO A FORNECEDORES TED|PGTO FORNECEDORES TED)\b/.test(base))kind='ted';
+      else if(/^(?:PGTO|PAGAMENTO) (?:A )?FORNEC(?:EDORES)?\s*[- ]\s*(?:TRIB|IMPOST|ARRECAD|CONCESSION)/.test(base))kind='tax';
+      else if(/^(?:PAGAMENTO DE TITULO|PGTO FORNEC TIT PROPRIOS|PGTO FORNECEDORES TIT PROPRIOS)\b/.test(base))kind='boleto';
+      else if(/^(?:PAGAMENTO A FORNECEDORES|PGTO A FORNECEDORES|PAGAMENTO FORNECEDORES|PGTO FORNECEDORES)$/.test(base))kind='generic';
+      if(!kind)return null;
+      const count=tail?Number(tail[2]):null;
+      return {kind,count:Number.isSafeInteger(count)&&count>0?count:null};
+    };
+    // Uma tarifa/movimento ja reconhecido nao pode entrar tambem como pagamento.
+    const modeled=new Set((bank.identified||[]).flatMap(r=>r.sourceRows||[r.rowNumber]));
+    const groups=[];
+    for(const row of bank.rows){
+      if(row.valueCents>=0||modeled.has(row.rowNumber))continue;
+      const c=classify(row.history);if(!c)continue;
+      groups.push({rowNumber:row.rowNumber,history:row.history,document:row.document,date:row.date,
+        targetCents:-row.valueCents,count:c.count,kind:c.kind,status:c.count?'pending':'no-count',payments:[]});
+    }
+    groups.sort((a,b)=>(a.count===1?0:1)-(b.count===1?0:1)||a.rowNumber-b.rowNumber);
+    const ids=new Set();let inputValid=bank.environment==='ADM'&&payments.environment==='ADM'&&bank.statementDate===payments.paymentDate;
+    for(const r of rows){if(!Number.isSafeInteger(r.rowNumber)||ids.has(r.rowNumber)||r.paymentDate!==bank.statementDate||!/^efetivado$/i.test(String(r.situation||'').trim())||!Number.isSafeInteger(r.valueCents)||r.valueCents<=0)inputValid=false;ids.add(r.rowNumber);}
+    const bankTotal=groups.reduce((s,g)=>s+g.targetCents,0),paymentTotal=sum(rows);
+    if(!Number.isSafeInteger(bankTotal)||!Number.isSafeInteger(paymentTotal)||paymentTotal!==payments.totalCents)inputValid=false;
+    let exhausted=false,steps=0,optionCount=0;
+    const clock=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now();
+    const deadline=clock()+Math.min(1200,Math.max(0,limits.ms??800));
+    const stepLimit=Math.min(1000000,Math.max(0,limits.steps??400000));
+    const maxOptions=Math.min(24000,Math.max(0,limits.options??12000));
+    const tick=()=>{if(++steps>stepLimit||((steps&63)===0&&clock()>deadline)){exhausted=true;throw Error('search-limit');}};
+    const types=rows.map(typeOf);
+    // O arquivo nao distingue banco do boleto/PIX. Essas submodalidades sao
+    // decididas exclusivamente por quantidade, valor e exclusividade global.
+    const compatible=(kind,type)=>kind==='generic'||type==='unknown'||kind===type||
+      (kind==='tax'&&type==='boleto');
+    const candidateSets=new Map();
+    const matches=new Map();
+    const finish=()=>{
+      const used=new Set();let matchedCents=0;
+      for(const g of groups){
+        if(g.status!=='matched')continue;
+        // Invariantes independentes do resolvedor; falha invalida tudo.
+        if(g.payments.length!==g.count||sum(g.payments)!==g.targetCents||g.payments.some(r=>used.has(r.rowNumber))){
+          for(const x of groups){x.payments=[];x.status='invalid';}
+          return {groups,unmatched:rows,bankTotal,paymentTotal,matchedCents:0,matchedCount:0,complete:false,exhausted:false,steps};
+        }
+        for(const r of g.payments)used.add(r.rowNumber);
+        matchedCents+=g.targetCents;
+      }
+      const unmatched=rows.filter(r=>!used.has(r.rowNumber));
+      return {groups,unmatched,bankTotal,paymentTotal,matchedCents,matchedCount:used.size,
+        complete:inputValid&&!exhausted&&groups.every(g=>g.status==='matched')&&unmatched.length===0&&bankTotal===paymentTotal,
+        exhausted,steps};
+    };
+    if(!inputValid){for(const g of groups)g.status='invalid';return finish();}
+    try{
+      if(rows.length>3000||groups.length>500){exhausted=true;throw Error('search-limit');}
+      // Enumeracao exata com poda por quantidade e limites de soma. Linhas de
+      // mesmo valor permanecem distintas; nenhuma e deduplicada pelo valor.
+      for(const [gi,g] of groups.entries()){
+        if(!g.count)continue;
+        tick();
+        const eligible=rows.map((r,i)=>i).filter(i=>compatible(g.kind,types[i])&&rows[i].valueCents<=g.targetCents)
+          .sort((a,b)=>rows[a].valueCents-rows[b].valueCents||rows[a].rowNumber-rows[b].rowNumber);
+        const n=eligible.length,k=g.count,target=g.targetCents,opts=[];
+        const add=indices=>{if(++optionCount>maxOptions){exhausted=true;throw Error('search-limit');}opts.push(indices.slice());};
+        if(k<=n){
+          const prefix=[0];for(const i of eligible)prefix.push(prefix[prefix.length-1]+rows[i].valueCents);
+          if(k===n){if(prefix[n]===target)add(eligible);}
+          else if(k===1){for(const i of eligible){tick();if(rows[i].valueCents===target)add([i]);}}
+          else if(k>180){exhausted=true;throw Error('search-limit');}
+          else {
+            const chosen=[];
+            const walk=(start,left,remaining)=>{
+              tick();
+              if(!left){if(!remaining)add(chosen);return;}
+              if(n-start<left||remaining<prefix[start+left]-prefix[start]||remaining>prefix[n]-prefix[n-left])return;
+              if(n-start===left){if(prefix[n]-prefix[start]===remaining)add(chosen.concat(eligible.slice(start)));return;}
+              for(let j=start;j<=n-left;j++){
+                const value=rows[eligible[j]].valueCents;
+                if(value>remaining)break;
+                if(left>1&&prefix[j+left]-prefix[j]>remaining)break;
+                chosen.push(eligible[j]);walk(j+1,left-1,remaining-value);chosen.pop();
+              }
+            };
+            walk(0,k,target);
+          }
+        }
+        if(!opts.length)g.status='no-match';else candidateSets.set(gi,opts);
+      }
+      // Componentes conectados por pagamentos candidatos. Componentes separados
+      // podem ser comprovados de modo independente, mesmo com diferencas no dia.
+      const parent=groups.map((_,i)=>i),owner=new Map();
+      const root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+      for(const [gi,opts] of candidateSets)for(const opt of opts)for(const pi of opt){
+        tick();if(owner.has(pi)){const a=root(gi),b=root(owner.get(pi));if(a!==b)parent[b]=a;}else owner.set(pi,gi);
+      }
+      const components=new Map();for(const gi of candidateSets.keys()){const r=root(gi);if(!components.has(r))components.set(r,[]);components.get(r).push(gi);}
+      for(const component of components.values()){
+        const order=component.slice().sort((a,b)=>candidateSets.get(a).length-candidateSets.get(b).length||groups[a].count-groups[b].count||a-b);
+        const used=new Set(),assigned=new Map(),vary=new Set();let first=null,solutionCount=0;
+        const solve=depth=>{
+          tick();
+          if(depth===order.length){
+            solutionCount++;
+            if(!first)first=new Map(assigned);
+            else for(const gi of order)if(first.get(gi)!==assigned.get(gi))vary.add(gi);
+            // Se todos os grupos com mais de uma opcao ja variaram, nao ha
+            // necessidade de enumerar as demais solucoes para prova de ambiguidade.
+            return order.every(gi=>candidateSets.get(gi).length===1||vary.has(gi));
+          }
+          const gi=order[depth];
+          for(const opt of candidateSets.get(gi)){
+            tick();if(opt.some(i=>used.has(i)))continue;
+            for(const i of opt)used.add(i);assigned.set(gi,opt);
+            const done=solve(depth+1);assigned.delete(gi);for(const i of opt)used.delete(i);
+            if(done)return true;
+          }
+          return false;
+        };
+        solve(0);
+        for(const gi of component){
+          const g=groups[gi];
+          if(!solutionCount)g.status='conflict';
+          else if(vary.has(gi))g.status='ambiguous';
+          else {g.status='matched';matches.set(gi,first.get(gi));}
+        }
+      }
+      for(const [gi,opt] of matches)groups[gi].payments=opt.map(i=>rows[i]).sort((a,b)=>a.rowNumber-b.rowNumber);
+    }catch(e){
+      // Uma busca incompleta nunca prova unicidade. Nao travar o navegador,
+      // nao inventar uma distribuicao e preservar todos os titulos para revisao.
+      for(const g of groups){g.payments=[];if(g.count)g.status=exhausted?'limit':'invalid';}
+    }
+    return finish();
+  }
+
+  function renderSantanderAdmPaymentGroups(target, report, payables, smallTable, captionNote) {
+    const result=buildSantanderAdmPaymentGroups(report,payables);
+    const money=formatSantanderMoney;
+    const bankCount=result.groups.reduce((n,g)=>n+(g.count||0),0);
+    captionNote(target,`${result.groups.length} débito(s) no extrato · ${bankCount} título(s) informado(s) · ${money(result.bankTotal)} | ${result.matchedCount}/${payables.rows.length} vinculados · ${money(result.matchedCents)} | Diferença extrato − pagamentos: ${money(result.bankTotal-result.paymentTotal)}`);
+    const info=document.createElement('div');
+    info.textContent=result.complete?'✓ Composição exata: quantidade e valor conferidos, sem reutilização.':result.exhausted?'Busca limitada por segurança. Títulos preservados para conferência.':'Conferência parcial: veja os débitos pendentes e os títulos sem vínculo.';
+    Object.assign(info.style,{fontWeight:'700',fontSize:'12px',padding:'6px 0',color:'var(--pos-ui-text-173847, #173847)'});target.append(info);
+    const labels={'matched':'Conferido','ambiguous':'Ambíguo: mais de uma composição','conflict':'Conflito: títulos concorrentes','no-match':'Sem composição exata','no-count':'Quantidade não informada','limit':'Busca não concluída','invalid':'Dados inconsistentes'};
+    const columns=['Excel','Beneficiário','Data','Tipo','Nº pagamento','Valor'];
+    const asRows=items=>items.map(r=>[r.rowNumber,r.beneficiary,r.paymentDate,r.paymentType||'—',r.paymentNumber||'—',money(r.valueCents)]);
+    const detail=(title,status,open=false)=>{
+      const d=document.createElement('details');d.open=open;
+      Object.assign(d.style,{border:'1px solid var(--pos-ui-border-dae7ec, #dae7ec)',borderRadius:'7px',margin:'5px 0',padding:'7px 9px',background:'var(--pos-ui-bg-f9fcfe, #f9fcfe)'});
+      const s=document.createElement('summary');s.textContent=title+' · '+status;
+      Object.assign(s.style,{cursor:'pointer',fontSize:'12px',fontWeight:'700',color:'var(--pos-ui-text-173847, #173847)',lineHeight:'1.55',overflowWrap:'anywhere'});
+      d.append(s);target.append(d);return d;
+    };
+    for(const g of result.groups){
+      const single=g.status==='matched'&&g.count===1?' · '+g.payments[0].beneficiary:'';
+      const d=detail(g.history+' · '+money(g.targetCents)+' · '+(g.count??'?')+' título(s)'+single,labels[g.status]||g.status);
+      captionNote(d,'Extrato: linha '+g.rowNumber+' · documento '+(g.document||'—')+' · '+g.date);
+      if(g.status==='matched')smallTable(d,columns,asRows(g.payments));
+      else captionNote(d,'Nenhum título foi atribuído a este débito sem comprovação exata e exclusiva.');
+    }
+    if(result.unmatched.length){const d=detail('Títulos sem vínculo · '+result.unmatched.length+' · '+money(result.unmatched.reduce((n,r)=>n+r.valueCents,0)),'Conferir',true);smallTable(d,columns,asRows(result.unmatched));}
+    if(!result.groups.length&&!result.unmatched.length)captionNote(target,'Nenhum débito de fornecedores ou pagamento efetivado na data.');
+    captionNote(target,'Agrupamento informativo; não altera as baixas. Tarifas, transferências modeladas e outros movimentos não entram no total de fornecedores.');
+    try{diagnosticLogger.log('SANTANDER_ADM_PAYMENT_GROUPS','Agrupamento informativo da prévia ADM.',{bankTotal:result.bankTotal,paymentTotal:result.paymentTotal,matchedCents:result.matchedCents,matchedCount:result.matchedCount,unmatchedRows:result.unmatched.map(r=>r.rowNumber),complete:result.complete,exhausted:result.exhausted,steps:result.steps,groups:result.groups.map(g=>({row:g.rowNumber,history:g.history,amount:g.targetCents,count:g.count,status:g.status,payments:g.payments.map(r=>r.rowNumber)}))});}catch(_){}
+  }
+
   function showSantanderBankPreview(report, signal, overview) {
     const isAdmin=report?.environment==='ADM';
     return new Promise((resolve) => {
@@ -4692,6 +4879,7 @@
             formatSantanderMoney(ov.payables.totalCents):'Arquivo de Pagamentos não encontrado');
         if(ov.skipPayables)captionNote(payableBox.section,'Contas a Pagar desativado nas opções iniciais.');
         else if(!ov.payables)captionNote(payableBox.section,'Sem arquivo de Pagamentos para a data selecionada.');
+        else if(isAdmin)renderSantanderAdmPaymentGroups(payableBox.section,report,ov.payables,smallTable,captionNote);
         else if(!payableRows.length)captionNote(payableBox.section,'Nenhum pagamento efetivado.');
         else smallTable(payableBox.section,['Excel','Beneficiário','Data','Valor'],payableRows.map(r=>[
           r.rowNumber,r.beneficiary,r.paymentDate,formatSantanderMoney(r.valueCents)]));
@@ -5770,6 +5958,52 @@
     }));
   }
 
+  // ISS: a competência dos arquivos e a data operacional são independentes.
+  function issBaseDateFromInput(value){
+    const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));
+    return m?api.parseSantanderProtheusBaseDate(m[3]+'/'+m[2]+'/'+m[1]):'';
+  }
+  async function prepareIssConfirmedBaseDate(wanted, options){
+    const {signal, onLog, startAfterFilter, filterRules, ...actions}=options;
+    const read=()=>api.readSantanderProtheusBaseDate(document);
+    const assertDate=async()=>{
+      api.throwIfAborted(signal);
+      const blocked=()=>!!api.findSantanderProtheusBaseDateDialog(document)||api.hasSantanderBankBlockingAlert(document);
+      let observed=read();
+      // Caminho rápido: não esperar quando a data já está confirmada.
+      // Recuperar apenas leituras temporariamente vazias, nunca divergências reais.
+      if(!observed&&!blocked()){
+        onLog('ISS_BASE_DATE_WAIT','Barra temporariamente ilegível; aguardando nova leitura.',{wanted});
+        await api.waitForCondition(()=>blocked()||!!read(),6000,120,signal);
+        observed=read();
+      }
+      if(observed!==wanted||blocked()){
+        onLog('ISS_BASE_DATE_BLOCKED','Data-base do ISS não confirmada.',{wanted,observed});
+        throw Error('ISS: data-base não confirmada. Esperada: '+wanted+'.');
+      }
+    };
+    if(!api.parseSantanderProtheusBaseDate(wanted))throw Error('ISS: confirme uma data-base válida antes de iniciar.');
+    api.throwIfAborted(signal);
+    if(api.findSantanderProtheusBaseDateDialog(document)||api.hasSantanderBankBlockingAlert(document))throw Error('ISS: feche os avisos e a janela de data-base antes de iniciar.');
+    api.assertIssGridUnblocked(document);
+    const ready=()=>api.getIssCorretoraAccountsPayableReadiness(document).ready;
+    if(startAfterFilter&&(!ready()||!api.findIssFilterBanner(document)||!api.isIssGridFilteredByRules(document,filterRules)))throw Error('ISS: o filtro já aplicado não foi confirmado. Confira a grade ou desmarque a opção.');
+    if(!await api.waitForStableCondition(()=>!!read(),6000,120,200,signal)) throw Error('ISS: não foi possível ler a data-base atual.');
+    const previous=read();
+    let rebuild=false;
+    if(previous!==wanted){
+      if(ready()){
+        await api.runSantanderPayablesReturnHome(document,{...actions,signal,onLog});
+        rebuild=!!startAfterFilter;
+      }
+      api.throwIfAborted(signal);
+      await api.ensureSantanderProtheusBaseDate(document,wanted,{...actions,signal,onLog,onStatus:message=>actions.onStatus(message.replace('SANTANDER COR','ISS CORRETORA'))});
+    }
+    await assertDate();
+    onLog('ISS_BASE_DATE_CONFIRMED','Data-base autorizada para o ISS.',{previous,wanted,changed:previous!==wanted,rebuildFilter:rebuild});
+    return {startAfterFilter:!!startAfterFilter&&!rebuild,assertDate};
+  }
+
   function showIssCorretoraRunOptions() {
     return new Promise((resolve) => {
       const existing = document.getElementById('positiva-iss-corretora-options-modal');
@@ -5810,6 +6044,17 @@
       const chooseFiles=document.createElement('button');chooseFiles.type='button';chooseFiles.textContent='Selecionar PDF e dois CSVs';Object.assign(chooseFiles.style,{padding:'8px 12px',margin:'8px 0',border:'1px solid #0079b8',borderRadius:'6px',background:'#0079b8',color:'#fff',cursor:'pointer',display:'block'});
       const filesState=document.createElement('div');filesState.setAttribute('role','status');filesState.textContent='Conferindo os arquivos da pasta…';
       preparation.append(prepTitle,steps,destination,periodLabel,chooseFiles,filesState);
+      const baseDateSection=document.createElement('section');
+      Object.assign(baseDateSection.style,{border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'9px',padding:'12px',marginBottom:'12px',fontSize:'12px',color:'var(--pos-ui-text-203844, #203844)'});
+      const baseDateLabel=document.createElement('label');
+      const detectedDate=api.readSantanderProtheusBaseDate(document);
+      baseDateLabel.textContent=detectedDate?'A data '+detectedDate+' do Protheus está correta?':'Data-base atual não identificada. Confira a data do Protheus.';
+      const baseDateInput=document.createElement('input');baseDateInput.type='date';baseDateInput.required=true;
+      baseDateInput.setAttribute('aria-label','Data-base do Protheus');
+      baseDateInput.value=detectedDate?detectedDate.split('/').reverse().join('-'):'';
+      Object.assign(baseDateInput.style,{display:'block',margin:'8px 0',padding:'6px 9px',borderRadius:'6px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',background:'var(--pos-ui-bg-fff, #fff)',color:'var(--pos-ui-text-203844, #203844)'});
+      const baseDateHint=document.createElement('div');baseDateHint.textContent='Para alterar, selecione outra data. A rotina confirma a data antes de operar; se houver filtro já aplicado, ele será recriado ao mudar a data.';
+      baseDateLabel.appendChild(baseDateInput);baseDateSection.append(baseDateLabel,baseDateHint);
       let fileInfo=null,preparing=false;
 
       const createOption = (text) => {
@@ -5835,7 +6080,9 @@
       const guideOption = createOption('Mostrar conferência da guia ISS');
       guideOption.checkbox.checked = true;
       const protheusOption = createOption('Mostrar registros encontrados no Protheus');
+      protheusOption.checkbox.checked = true;
       const settlementOption = createOption('Baixar em sequência todos os títulos SIM ainda pendentes (banco 033, motivo DÉBITO CC)');
+      settlementOption.checkbox.checked = true;
       const pauseDateOption = createOption('Pausar no Vencto Real para eu informar a data manualmente');
       const afterFilterOption = createOption('Começar após aplicação do filtro (filtro já aplicado no Protheus)');
 
@@ -5871,6 +6118,7 @@
 
       card.appendChild(title);
       card.appendChild(subtitle);
+      card.appendChild(baseDateSection);
       card.appendChild(preparation);
       card.appendChild(guideOption.label);
       card.appendChild(protheusOption.label);
@@ -5889,7 +6137,8 @@
         resolve(value);
       };
       cancel.addEventListener('click', () => {if(!preparing)finish(null);});
-      start.addEventListener('click', () => {if(preparing||!fileInfo?.ready)return;finish({
+      start.addEventListener('click', () => {const issBaseDate=issBaseDateFromInput(baseDateInput.value);if(preparing||!fileInfo?.ready||!issBaseDate)return;finish({
+        issBaseDate,
         issPeriod:fileInfo.period,
         showGuideConference: guideOption.checkbox.checked === true,
         showProtheusRecords: protheusOption.checkbox.checked === true,
@@ -5900,7 +6149,8 @@
       backdrop.addEventListener('click', (event) => { if (event.target === backdrop&&!preparing) finish(null); });
       const syncPreparation=()=>{
         chooseFiles.disabled=preparing;periods.disabled=preparing||!periods.children.length;cancel.disabled=preparing;
-        start.disabled=preparing||fileInfo?.ready!==true;start.style.opacity=start.disabled?'.55':'1';
+        start.disabled=preparing||fileInfo?.ready!==true||!issBaseDateFromInput(baseDateInput.value);start.style.opacity=start.disabled?'.55':'1';
+        baseDateInput.disabled=preparing;
       };
       const loadFiles=async(select=false,period='')=>{
         if(preparing||finished)return;preparing=true;syncPreparation();
@@ -5921,6 +6171,8 @@
           fileInfo=null;filesState.textContent=String(error.message||error);
         }finally{preparing=false;if(!finished)syncPreparation();}
       };
+      baseDateInput.addEventListener('input',syncPreparation);
+      baseDateInput.addEventListener('change',syncPreparation);
       chooseFiles.addEventListener('click',()=>loadFiles(true));
       periods.addEventListener('change',()=>loadFiles(false,periods.value));
       loadFiles();
@@ -6452,9 +6704,87 @@
   async function invoiceSupplierLoad(){const data=await chrome.storage.local.get(INVOICE_SUPPLIER_KEY);const raw=data[INVOICE_SUPPLIER_KEY]||{};return Object.fromEntries(Object.entries(raw).filter(([cnpj,m])=>invoiceSupplierCnpj(cnpj)===cnpj&&m&&invoiceSupplierByKey.has(m.key)&&typeof m.invoiceName==='string'));}
   function invoiceSupplierMatch(name,cnpj,correlations){const id=invoiceSupplierCnpj(cnpj);const saved=id&&correlations[id];if(saved&&invoiceSupplierByKey.has(saved.key))return {key:saved.key,reason:'Correlação por CNPJ',inferred:false};const n=invoiceSupplierFold(name);if(n.length<4)return {key:'',reason:'Selecione o fornecedor.',inferred:true};const exact=invoiceSupplierIndex.filter(s=>s.name===n).map(s=>s.supplier);if(exact.length===1)return {key:exact[0].key,reason:'Nome correspondente — confirme o cadastro.',inferred:true};if(exact.length>1)return {key:'',reason:'Mais de um cadastro com esse nome — escolha a loja.',inferred:true};const partial=invoiceSupplierIndex.filter(s=>{const k=s.name;return Math.min(k.length,n.length)>=20&&(n.startsWith(k)||k.startsWith(n));}).map(s=>s.supplier);if(partial.length===1)return {key:partial[0].key,reason:'Nome parcialmente correspondente — confira.',inferred:true};return {key:'',reason:partial.length?'Correspondência ambígua — escolha na lista.':'Nome não localizado — escolha na lista.',inferred:true};}
   async function invoiceSupplierSave(fields,previous){const cnpj=invoiceSupplierCnpj(fields.issuerCnpj),s=invoiceSupplierByKey.get(fields.supplierKey);if(!cnpj||!s||!invoiceSpeciesValid(fields.species)||!invoiceEntryTypeValid(fields.entryType)||!invoiceNatureValid(fields.nature)||!invoiceReviewDate(fields.dueDate))throw new Error('CNPJ, fornecedor ou espécie inválida.');const current=await invoiceSupplierLoad();if(current[cnpj]?.key!==previous?.[cnpj]?.key&&current[cnpj]?.key!==s.key)throw new Error('Correlação alterada em outra aba. Reabra a rotina para conferir.');current[cnpj]={key:s.key,invoiceName:fields.issuer.trim(),cnpj};const species=await invoiceSpeciesLoad();species[s.key]=fields.species;await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:current,[INVOICE_SPECIES_KEY]:species});const readback=await invoiceSupplierLoad();if(readback[cnpj]?.key!==s.key||readback[cnpj]?.invoiceName!==fields.issuer.trim()||(await invoiceSpeciesLoad())[s.key]!==fields.species)throw new Error('Não foi possível confirmar a gravação da correlação.');await invoiceEntryDefaultsSave(s.key,{entryType:fields.entryType,nature:fields.nature,paymentType:fields.paymentType||''});return s;}
-  async function showInvoiceSupplierSettings(){const {backdrop,card,subtitle}=invoiceModal('Configurações — fornecedores','Cadastro original do Protheus e correlações confirmadas neste navegador.');backdrop.id='positiva-invoice-supplier-settings';Object.assign(card.style,{width:'min(1250px,94vw)',height:'min(82vh,850px)',display:'flex',flexDirection:'column',overflow:'hidden'});const search=document.createElement('input');search.placeholder='Pesquisar código, nome, loja ou CNPJ';search.setAttribute('aria-label','Pesquisar fornecedores');Object.assign(search.style,{padding:'9px',border:'1px solid var(--pos-ui-border-bfcfd7, #bfcfd7)',borderRadius:'6px',marginBottom:'10px'});const wrap=document.createElement('div');Object.assign(wrap.style,{overflow:'auto',flex:'1',minHeight:'0',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px'});const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});const thead=table.createTHead(),h=thead.insertRow();for(const t of ['Número do fornecedor','Nome','Correlação','Espécie padrão','Tipo Entrada','Natureza','Tipo Pagto','Nota de comissão']){const cell=document.createElement('th');cell.textContent=t;Object.assign(cell.style,{position:'sticky',top:'0',background:'var(--pos-ui-bg-e8f1f5, #e8f1f5)',textAlign:'left',padding:'9px',zIndex:'1'});h.append(cell);}const body=table.createTBody();wrap.append(table);const close=invoiceButton('Fechar',false);close.style.alignSelf='flex-end';close.style.marginTop='10px';card.append(search,wrap,close);close.onclick=()=>backdrop.remove();let data={},species={},entryDefaults={},commissions={};try{data=await invoiceSupplierLoad();species=await invoiceSpeciesLoad();entryDefaults=await invoiceEntryDefaultsLoad();commissions=await invoiceCommissionLoad();}catch(e){subtitle.textContent='Falha ao ler correlações: '+String(e.message||e);}
-    function render(){const q=invoiceSupplierFold(search.value),digits=search.value.replace(/\D/g,'');const groups=new Map();for(const [cnpj,m] of Object.entries(data)){if(!groups.has(m.key))groups.set(m.key,[]);groups.get(m.key).push([cnpj,m]);}const fragment=document.createDocumentFragment();let count=0;for(const s of INVOICE_SUPPLIERS){const linked=groups.get(s.key)||[];if(q&&!invoiceSupplierFold(s.code+' '+s.store+' '+s.name+' '+linked.map(([id,m])=>id+' '+m.invoiceName).join(' ')).includes(q)&&!(digits.length>=5&&linked.some(([id])=>id.includes(digits))))continue;count++;const tr=document.createElement('tr');for(const t of [s.code+' · loja '+s.store,s.name]){const td=tr.insertCell();td.textContent=t;td.style.padding='7px 9px';td.style.borderBottom='1px solid var(--pos-ui-border-e5ebef, #e5ebef)';}const td=tr.insertCell();Object.assign(td.style,{padding:'7px 9px',borderBottom:'1px solid var(--pos-ui-border-e5ebef, #e5ebef)'});if(!linked.length)td.textContent='—';for(const [id,m] of linked){const row=document.createElement('div');row.textContent=m.invoiceName+' · '+id.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')+' ';const del=invoiceButton('Remover',false);Object.assign(del.style,{height:'24px',minWidth:'0',padding:'0 7px',fontSize:'10px'});del.onclick=async()=>{if(!window.confirm('Remover esta correlação?'))return;del.disabled=true;try{const latest=await invoiceSupplierLoad();if(latest[id]?.key!==s.key)throw new Error('Correlação alterada em outra aba.');delete latest[id];await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:latest});data=await invoiceSupplierLoad();render();}catch(e){subtitle.textContent=String(e.message||e);del.disabled=false;}};row.append(del);td.append(row);}const speciesCell=tr.insertCell();Object.assign(speciesCell.style,{padding:'7px 9px',borderBottom:'1px solid var(--pos-ui-border-e5ebef, #e5ebef)'});const select=document.createElement('select');select.setAttribute('aria-label','Espécie padrão '+s.code+' loja '+s.store);for(const [v,t] of [['','Sem padrão'],['REC','REC — Recibo'],['NFS','NFS — Nota']]){const o=document.createElement('option');o.value=v;o.textContent=t;if(!v)o.disabled=true;select.append(o);}select.value=species[s.key]||'';select.onchange=async()=>{select.disabled=true;try{await invoiceSpeciesSave(s.key,select.value);species=await invoiceSpeciesLoad();}catch(e){subtitle.textContent=String(e.message||e);select.value=species[s.key]||'';}finally{select.disabled=false;}};speciesCell.append(select);for(const [key,label,max,valid] of [['entryType','Tipo Entrada',3,invoiceEntryTypeValid],['nature','Natureza',10,invoiceNatureValid]]){const td=tr.insertCell();td.style.padding='7px 9px';td.style.borderBottom='1px solid var(--pos-ui-border-e5ebef, #e5ebef)';const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.maxLength=max;input.style.width=key==='entryType'?'64px':'100px';input.placeholder=key==='entryType'?'003':'Sem padrão';input.setAttribute('aria-label',label+' '+s.code+' loja '+s.store);input.value=entryDefaults[s.key]?.[key]||'';input.onchange=async()=>{const v=input.value.trim();if(v&&!valid(v)){subtitle.textContent='Código inválido: '+label;input.value=entryDefaults[s.key]?.[key]||'';return;}input.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{[key]:v});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);input.value=entryDefaults[s.key]?.[key]||'';}finally{input.disabled=false;}};td.append(input);}const paymentCell=tr.insertCell();paymentCell.style.cssText='padding:7px 9px;border-bottom:1px solid var(--pos-ui-border-e5ebef, #e5ebef)';const paymentSelect=invoicePaymentSelect(document.createElement('select'));paymentSelect.style.maxWidth='155px';paymentSelect.setAttribute('aria-label','Tipo Pagto '+s.code+' loja '+s.store);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';paymentSelect.onchange=async()=>{paymentSelect.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{paymentType:paymentSelect.value});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';}finally{paymentSelect.disabled=false;}};paymentCell.append(paymentSelect);const commissionCell=tr.insertCell();commissionCell.style.cssText='padding:7px 9px;border-bottom:1px solid var(--pos-ui-border-e5ebef, #e5ebef);text-align:center';const commission=document.createElement('input');commission.type='checkbox';commission.checked=commissions[s.key]===true;commission.setAttribute('aria-label','Nota de comissão '+s.code+' loja '+s.store);commission.style.accentColor='var(--pos-ui-accent-0079b8, #0079b8)';commission.onchange=async()=>{commission.disabled=true;paymentSelect.disabled=true;try{commissions=await invoiceCommissionSave(s.key,commission.checked);if(commission.checked){await invoiceEntryDefaultsSave(s.key,{paymentType:'01'});entryDefaults=await invoiceEntryDefaultsLoad();paymentSelect.value='01';}}catch(e){subtitle.textContent=String(e.message||e);commission.checked=commissions[s.key]===true;}finally{commission.disabled=false;paymentSelect.disabled=false;}};commissionCell.append(commission);fragment.append(tr);}body.replaceChildren(fragment);subtitle.textContent=count+' de '+INVOICE_SUPPLIERS.length+' cadastros · '+Object.keys(data).length+' correlações salvas localmente.';}
-    search.addEventListener('input',render);render();}
+  async function showInvoiceSupplierSettings(){const {backdrop,card,subtitle}=invoiceModal('Configurações — fornecedores','Cadastro original do Protheus e correlações confirmadas neste navegador.');backdrop.id='positiva-invoice-supplier-settings';Object.assign(card.style,{width:'min(1250px,94vw)',height:'min(82vh,850px)',display:'flex',flexDirection:'column',overflow:'hidden'});const search=document.createElement('input');search.placeholder='Pesquisar código, nome, loja ou CNPJ';search.setAttribute('aria-label','Pesquisar fornecedores');Object.assign(search.style,{padding:'9px',border:'1px solid var(--pos-ui-border-bfcfd7, #bfcfd7)',borderRadius:'6px',marginBottom:'10px'});const wrap=document.createElement('div');Object.assign(wrap.style,{overflow:'auto',flex:'1',minHeight:'0',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'8px'});const table=document.createElement('table');Object.assign(table.style,{width:'100%',borderCollapse:'collapse',fontSize:'12px'});const thead=table.createTHead(),h=thead.insertRow();for(const t of ['Número do fornecedor','Nome','Correlação','Espécie padrão','Tipo Entrada','Natureza','Tipo Pagto','Nota de comissão']){const cell=document.createElement('th');cell.textContent=t;Object.assign(cell.style,{position:'sticky',top:'0',background:'var(--pos-ui-bg-e8f1f5, #e8f1f5)',textAlign:'left',padding:'9px',zIndex:'1'});h.append(cell);}const body=table.createTBody();wrap.append(table);const close=invoiceButton('Fechar',false);close.style.alignSelf='flex-end';close.style.marginTop='10px';card.append(search,wrap,close);close.onclick=()=>backdrop.remove();let data={},species={},entryDefaults={},commissions={};try{data=await invoiceSupplierLoad();species=await invoiceSpeciesLoad();entryDefaults=await invoiceEntryDefaultsLoad();commissions=await invoiceCommissionLoad();}catch(e){subtitle.textContent='Falha ao ler correlações: '+String(e.message||e);search.disabled=true;return;}
+    // Indexação em memória: normaliza o cadastro uma vez por alteração das correlações.
+    const pageSize=40, searchDelay=180;
+    let page=0,indexedData=null,index=[],cachedQuery=null,cachedMatches=[];
+    let searchTimer=null,writePending=false,renderPending=false,composing=false;
+    const pager=document.createElement('div');
+    Object.assign(pager.style,{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',flexWrap:'wrap',paddingTop:'10px',flexShrink:'0'});
+    const pageInfo=document.createElement('span');pageInfo.style.fontSize='12px';pageInfo.setAttribute('role','status');pageInfo.setAttribute('aria-live','polite');
+    const pageActions=document.createElement('div');pageActions.style.cssText='display:flex;gap:8px;align-items:center';
+    const previous=invoiceButton('Anterior',false),next=invoiceButton('Próxima',false);
+    pageActions.append(previous,next);pager.append(pageInfo,pageActions);card.insertBefore(pager,close);
+    function refreshIndex(){
+      if(indexedData===data)return;
+      const groups=new Map();
+      for(const [cnpj,m] of Object.entries(data)){if(!groups.has(m.key))groups.set(m.key,[]);groups.get(m.key).push([cnpj,m]);}
+      index=INVOICE_SUPPLIERS.map(s=>{
+        const linked=groups.get(s.key)||[];
+        return {s,linked,search:invoiceSupplierFold(s.code+' loja '+s.store+' '+s.name+' '+linked.map(([id,m])=>id+' '+m.invoiceName).join(' ')),ids:linked.map(([id])=>id)};
+      });
+      indexedData=data;cachedQuery=null;cachedMatches=[];
+    }
+    function findMatches(){
+      refreshIndex();
+      const raw=search.value.trim(),q=invoiceSupplierFold(raw),digits=/^[\d.\/\-\s]+$/.test(raw)?raw.replace(/\D/g,''):'';
+      const key=JSON.stringify([q,digits]);
+      if(key===cachedQuery)return cachedMatches;
+      const tokens=q.split(' ').filter(Boolean);
+      cachedMatches=!q?index:index.filter(row=>tokens.every(t=>row.search.includes(t))||!!(digits&&digits.length>=5&&row.ids.some(id=>id.includes(digits))));
+      cachedQuery=key;return cachedMatches;
+    }
+    function updateBusy(){
+      const busy=writePending||searchTimer!==null||composing;
+      body.inert=busy;body.setAttribute('aria-busy',String(busy));
+      if(busy){previous.disabled=true;next.disabled=true;}
+      close.disabled=writePending;
+    }
+    function scheduleSearch(){
+      if(searchTimer!==null)clearTimeout(searchTimer);
+      page=0;searchTimer=setTimeout(()=>{searchTimer=null;render();},searchDelay);
+      pageInfo.textContent='Pesquisando…';updateBusy();
+    }
+    // Não recriar controles enquanto uma gravação local estiver em andamento.
+    // Os handlers existentes continuam responsáveis por validar e salvar os padrões.
+    function protectWrite(control,prop){
+      const action=control[prop];if(typeof action!=='function')return;
+      control[prop]=async function(event){
+        if(writePending||!backdrop.isConnected)return;
+        writePending=true;updateBusy();
+        try{await action.call(this,event);}finally{
+          writePending=false;updateBusy();
+          if(backdrop.isConnected){
+            if(renderPending&&searchTimer===null&&!composing)render();
+            else if(searchTimer===null&&!composing){previous.disabled=page===0;next.disabled=(page+1)*pageSize>=cachedMatches.length;}
+          }
+        }
+      };
+    }
+    previous.onclick=()=>{if(writePending||searchTimer!==null||composing||page===0)return;page--;render();};
+    next.onclick=()=>{if(writePending||searchTimer!==null||composing||(page+1)*pageSize>=cachedMatches.length)return;page++;render();};
+    close.onclick=()=>{if(writePending)return;if(searchTimer!==null)clearTimeout(searchTimer);searchTimer=null;backdrop.remove();};
+    function render(){
+      if(!backdrop.isConnected)return;
+      if(writePending||searchTimer!==null||composing){renderPending=true;return;}
+      renderPending=false;
+      const matches=findMatches(),count=matches.length;
+      const lastPage=Math.max(0,Math.ceil(count/pageSize)-1);page=Math.min(lastPage,Math.max(0,page));
+      const fragment=document.createDocumentFragment(),offset=page*pageSize;
+      for(const {s,linked} of matches.slice(offset,offset+pageSize)){const tr=document.createElement('tr');for(const t of [s.code+' · loja '+s.store,s.name]){const td=tr.insertCell();td.textContent=t;td.style.padding='7px 9px';td.style.borderBottom='1px solid var(--pos-ui-border-e5ebef, #e5ebef)';}const td=tr.insertCell();Object.assign(td.style,{padding:'7px 9px',borderBottom:'1px solid var(--pos-ui-border-e5ebef, #e5ebef)'});if(!linked.length)td.textContent='—';for(const [id,m] of linked){const row=document.createElement('div');row.textContent=m.invoiceName+' · '+id.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')+' ';const del=invoiceButton('Remover',false);Object.assign(del.style,{height:'24px',minWidth:'0',padding:'0 7px',fontSize:'10px'});del.onclick=async()=>{if(!window.confirm('Remover esta correlação?'))return;del.disabled=true;try{const latest=await invoiceSupplierLoad();if(latest[id]?.key!==s.key)throw new Error('Correlação alterada em outra aba.');delete latest[id];await chrome.storage.local.set({[INVOICE_SUPPLIER_KEY]:latest});data=await invoiceSupplierLoad();render();}catch(e){subtitle.textContent=String(e.message||e);del.disabled=false;}};row.append(del);td.append(row);}const speciesCell=tr.insertCell();Object.assign(speciesCell.style,{padding:'7px 9px',borderBottom:'1px solid var(--pos-ui-border-e5ebef, #e5ebef)'});const select=document.createElement('select');select.setAttribute('aria-label','Espécie padrão '+s.code+' loja '+s.store);for(const [v,t] of [['','Sem padrão'],['REC','REC — Recibo'],['NFS','NFS — Nota']]){const o=document.createElement('option');o.value=v;o.textContent=t;if(!v)o.disabled=true;select.append(o);}select.value=species[s.key]||'';select.onchange=async()=>{select.disabled=true;try{await invoiceSpeciesSave(s.key,select.value);species=await invoiceSpeciesLoad();}catch(e){subtitle.textContent=String(e.message||e);select.value=species[s.key]||'';}finally{select.disabled=false;}};speciesCell.append(select);for(const [key,label,max,valid] of [['entryType','Tipo Entrada',3,invoiceEntryTypeValid],['nature','Natureza',10,invoiceNatureValid]]){const td=tr.insertCell();td.style.padding='7px 9px';td.style.borderBottom='1px solid var(--pos-ui-border-e5ebef, #e5ebef)';const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.maxLength=max;input.style.width=key==='entryType'?'64px':'100px';input.placeholder=key==='entryType'?'003':'Sem padrão';input.setAttribute('aria-label',label+' '+s.code+' loja '+s.store);input.value=entryDefaults[s.key]?.[key]||'';input.onchange=async()=>{const v=input.value.trim();if(v&&!valid(v)){subtitle.textContent='Código inválido: '+label;input.value=entryDefaults[s.key]?.[key]||'';return;}input.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{[key]:v});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);input.value=entryDefaults[s.key]?.[key]||'';}finally{input.disabled=false;}};td.append(input);}const paymentCell=tr.insertCell();paymentCell.style.cssText='padding:7px 9px;border-bottom:1px solid var(--pos-ui-border-e5ebef, #e5ebef)';const paymentSelect=invoicePaymentSelect(document.createElement('select'));paymentSelect.style.maxWidth='155px';paymentSelect.setAttribute('aria-label','Tipo Pagto '+s.code+' loja '+s.store);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';paymentSelect.onchange=async()=>{paymentSelect.disabled=true;try{await invoiceEntryDefaultsSave(s.key,{paymentType:paymentSelect.value});entryDefaults=await invoiceEntryDefaultsLoad();}catch(e){subtitle.textContent=String(e.message||e);paymentSelect.value=entryDefaults[s.key]?.paymentType||'';}finally{paymentSelect.disabled=false;}};paymentCell.append(paymentSelect);const commissionCell=tr.insertCell();commissionCell.style.cssText='padding:7px 9px;border-bottom:1px solid var(--pos-ui-border-e5ebef, #e5ebef);text-align:center';const commission=document.createElement('input');commission.type='checkbox';commission.checked=commissions[s.key]===true;commission.setAttribute('aria-label','Nota de comissão '+s.code+' loja '+s.store);commission.style.accentColor='var(--pos-ui-accent-0079b8, #0079b8)';commission.onchange=async()=>{commission.disabled=true;paymentSelect.disabled=true;try{commissions=await invoiceCommissionSave(s.key,commission.checked);if(commission.checked){await invoiceEntryDefaultsSave(s.key,{paymentType:'01'});entryDefaults=await invoiceEntryDefaultsLoad();paymentSelect.value='01';}}catch(e){subtitle.textContent=String(e.message||e);commission.checked=commissions[s.key]===true;}finally{commission.disabled=false;paymentSelect.disabled=false;}};commissionCell.append(commission);
+      for(const control of tr.querySelectorAll('input,select,button')){protectWrite(control,'onchange');protectWrite(control,'onclick');}
+      fragment.append(tr);}
+      if(!count){const tr=document.createElement('tr'),td=tr.insertCell();td.colSpan=8;td.textContent='Nenhum fornecedor encontrado.';td.style.padding='16px';fragment.append(tr);}
+      body.replaceChildren(fragment);wrap.scrollTop=0;
+      subtitle.textContent=count+' de '+INVOICE_SUPPLIERS.length+' cadastros · '+Object.keys(data).length+' correlações salvas localmente.';
+      pageInfo.textContent=count?'Exibindo '+(offset+1)+'–'+Math.min(offset+pageSize,count)+' de '+count+' · Página '+(page+1)+'/'+(lastPage+1):'0 resultados';
+      updateBusy();previous.disabled=page===0;next.disabled=page>=lastPage;
+    }
+    search.addEventListener('compositionstart',()=>{composing=true;if(searchTimer!==null)clearTimeout(searchTimer);searchTimer=null;updateBusy();});
+    search.addEventListener('compositionend',()=>{composing=false;scheduleSearch();});
+    search.addEventListener('input',event=>{if(!composing&&!event.isComposing)scheduleSearch();});
+    search.addEventListener('keydown',event=>{if(event.key==='Enter'&&!composing&&!event.isComposing){event.preventDefault();if(searchTimer!==null)clearTimeout(searchTimer);searchTimer=null;page=0;render();}});
+    render();}
 
   const invoiceCompanyCode=()=>protheusEnvironment==='administradora'?'ADM':protheusEnvironment==='corretora'?'COR':'';
   const invoiceCompanyName=()=>invoiceCompanyCode()==='ADM'?'Administradora':invoiceCompanyCode()==='COR'?'Corretora':'';
@@ -6646,7 +6976,7 @@
   function invoiceReceiptNumber(date) {
     const valid=invoiceReviewDate(date);return valid?valid.slice(6)+valid.slice(3,5)+valid.slice(0,2):'';
   }
-  function invoiceNameIsLabel(v){return /^(?:nome(?: nome)?(?: empresarial| completo)?|nome razao social|razao social|empresarial)$/.test(invoiceSupplierFold(v).toLowerCase());}
+  function invoiceNameIsLabel(v){return api.invoicePartyHeadingOnly(v);}
   function invoiceReviewValidate(values,sourceFields) {
     const errors={};const cnpj=v=>String(v||'').replace(/[.\/\-\s]/g,'');
     if(values.species==='REC'){if(!invoiceReceiptNumber(values.issueDate)||values.number!==invoiceReceiptNumber(values.issueDate))errors.number='REC: número deve corresponder à emissão (AAAAMMDD).';}
@@ -7314,7 +7644,8 @@
     prev.addEventListener('click',()=>{if(current>0)loadPage(current-1);});next.addEventListener('click',()=>{if(current+1<analysis.pageCount)loadPage(current+1);});minus.addEventListener('click',()=>zoomAt(zoom-.25));plus.addEventListener('click',()=>zoomAt(zoom+.25));fit.addEventListener('click',()=>{endDrag();zoom=1;updateZoom();view.scrollLeft=0;view.scrollTop=0;});
     const ack=el('input');ack.type='checkbox';ack.style.accentColor='var(--pos-ui-accent-0079b8, #0079b8)';const ackLabel=el('label',null,{display:'flex',alignItems:'center',gap:'7px',fontSize:'12px',color:'var(--pos-ui-text-304650, #304650)',marginRight:'auto'});ackLabel.append(ack,document.createTextNode('Conferi todos os dados com o PDF original.'));
     const confirm=invoiceButton(options.batchTotal?String(options.batchIndex).padStart(2,'0')+'/'+String(options.batchTotal).padStart(2,'0')+' Confirmar':'Confirmar e consultar pedidos',true);const validation=el('div',null,{fontSize:'11px',color:'var(--pos-ui-text-986014, #986014)',marginTop:'6px',minHeight:'14px'});form.append(validation);
-    Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'10px',flexShrink:'0',alignItems:'center',flexWrap:'wrap',marginTop:'12px'});controls.prepend(ackLabel);controls.append(confirm);
+    const blockingNote=el('div',null,{display:'none',flexBasis:'100%',padding:'8px 10px',boxSizing:'border-box',border:'1px solid var(--pos-ui-border-d8a54f, #d8a54f)',background:'var(--pos-ui-bg-fff4df, #fff4df)',color:'var(--pos-ui-text-80510b, #80510b)',fontSize:'12px',fontWeight:'700',borderRadius:'7px'});blockingNote.setAttribute('role','status');let lastBlock='';
+    Object.assign(controls.style,{display:'flex',justifyContent:'flex-end',gap:'10px',flexShrink:'0',alignItems:'center',flexWrap:'wrap',marginTop:'12px'});controls.prepend(blockingNote,ackLabel);controls.append(confirm);
     function validate(){
       syncReceiptNumber();
       const values=Object.fromEntries(Object.entries(inputMap).map(([k,v])=>[k,v.value.trim()]));const result=invoiceReviewValidate(values,f);
@@ -7346,6 +7677,9 @@
       ackLabel.title=result.requiresAck?'Obrigatório: há dados para conferir.':'Desativado: nenhum dado exige conferência adicional.';
       supplierSelect.setAttribute('aria-invalid',chosen?'false':'true');
       validation.textContent=commissionBusy?'Atualizando a preferência e o valor…':commissionError?commissionError:!result.valid?(wrongCompany||result.errors.environment||result.datePolicy.error||'Preencha/corrija todos os campos obrigatórios.'):!previewReady?'A visualização do PDF precisa estar disponível.':result.requiresAck&&!ack.checked?'Confirme a conferência com o documento.':'Dados prontos para confirmação.';
+      const blocked=wrongCompany||result.errors.environment||(!result.valid?Object.entries(result.errors).map(([k,v])=>(rowMap[k]?.label?.textContent|| (k==='supplierKey'?'Fornecedor':'Conferência'))+': '+v).join(' | '):'');
+      blockingNote.textContent=blocked?(wrongCompany?'Empresa incorreta: '+wrongCompany+' Abra a rotina no ambiente indicado na nota.':'Confirmação bloqueada: '+blocked):'';blockingNote.style.display=blocked?'block':'none';confirm.title=blocked||'';
+      if(blocked!==lastBlock){lastBlock=blocked;if(blocked)diagnosticLogger.log('NF_REVIEW_BLOCKED','Conferência bloqueada; nenhum lançamento autorizado.',{environment:invoiceCompanyCode(),wrongCompany:!!wrongCompany,fields:Object.keys(result.errors)});}
       invoiceButtonEnabled(confirm,result.valid&&previewReady&&(!result.requiresAck||ack.checked)&&!settled&&!saving&&!commissionBusy&&!reviewWork.pending());return result;
     }
     ack.addEventListener('change',validate);subtitle.textContent='Revise os dados e o fornecedor. Notas de comissão usam o bruto e seguem diretamente ao Documento de Entrada.';
@@ -8066,6 +8400,8 @@
 
   async function runIssCorretoraRoutine(item, routine, runOptions) {
     const displayOptions = api.getIssRunDisplayOptions(runOptions);
+    const issBaseDate=runOptions?.issBaseDate;
+    let dateGuard=null;
     const original = routine.label;
     let keepDebugOpenForRecorder = false;
     item.disabled = true;
@@ -8083,7 +8419,7 @@
       userAgent: String((window.navigator && window.navigator.userAgent) || ''),
       extra: {
         href: String((window.location && window.location.href) || ''), trigger: 'menu', routine: 'iss-corretora',
-        stage: 'pdf-identification', showGuideConference: displayOptions.showGuideConference,
+        stage: 'pdf-identification', issBaseDate, showGuideConference: displayOptions.showGuideConference,
         showProtheusRecords: displayOptions.showProtheusRecords,
         startAfterFilter: displayOptions.startAfterFilter,
         settleAllRecords: displayOptions.settleAllRecords,
@@ -8092,6 +8428,7 @@
     });
 
     try {
+      if(!api.parseSantanderProtheusBaseDate(issBaseDate))throw Error('ISS: confirme a data-base antes de iniciar.');
       const searching = 'ISS CORRETORA — procurando guia DAMSP...';
       item.textContent = searching;
       setDebugStatus(searching);
@@ -8170,7 +8507,13 @@
           { field: 'Natureza', operator: 'Igual a', value: '20505' },
           { field: 'Vencto Real', operator: 'Igual a', value: currentMonthDayTen, valueType: 'date' }
         ];
-        if (displayOptions.startAfterFilter) {
+        dateGuard=await prepareIssConfirmedBaseDate(issBaseDate,{
+          signal:runningController.signal,startAfterFilter:displayOptions.startAfterFilter,filterRules,
+          onTrustedClick:target=>sendTrustedClick(target,{issGuard:true}),onTrustedKey:sendTrustedKey,
+          onStatus:message=>{item.textContent=message;setDebugStatus(message);diagnosticLogger.log('STATUS',message,runtimeState());},
+          onLog:(category,message,data)=>diagnosticLogger.log(category,message,data)
+        });
+        if (dateGuard.startAfterFilter) {
           if (!api.getIssCorretoraAccountsPayableReadiness(document).ready ||
               !api.findIssFilterBanner(document) || !api.isIssGridFilteredByRules(document, filterRules)) {
             throw new Error('ISS Corretora: abra Contas a Pagar e aplique antes o filtro Natureza 20505 e Vencto Real ' + currentMonthDayTen + '.');
@@ -8192,6 +8535,7 @@
           });
           diagnosticLogger.log('ISS_CORRETORA_NAV_CLICKED', 'Clique de navegação em Funcoes Ctas a Pag concluído; a prontidão da tela será validada em seguida.', navigation);
 
+          await dateGuard.assertDate();
           const dynamicFilter = await api.runIssCorretoraDynamicFilter(document, {
             signal: runningController.signal,
             filterName: 'AUTO ISS ' + competence.period + ' ' + String(Date.now()).slice(-6),
@@ -8212,6 +8556,7 @@
           diagnosticLogger.log('ISS_CORRETORA_DYNAMIC_FILTER_READY', 'Filtro do ISS Corretora foi criado do zero pelo código e aplicado.', dynamicFilter);
         }
 
+        await dateGuard.assertDate();
         const collecting = 'ISS CORRETORA — coletando registros encontrados no Protheus...';
         item.textContent = collecting;
         setDebugStatus(collecting);
@@ -8220,7 +8565,8 @@
           signal: runningController.signal,
           onTrustedClick: (target) => sendTrustedClick(target, { issGuard: true })
         });
-        if (displayOptions.startAfterFilter) api.assertIssPreappliedFilter(protheusRecords, filterRules);
+        if (dateGuard.startAfterFilter) api.assertIssPreappliedFilter(protheusRecords, filterRules);
+        await dateGuard.assertDate();
         const protheusSummary = api.buildIssProtheusRecordsSummary(protheusRecords);
         const directReconciliation = api.reconcileIssMunicipalWithProtheus(csvAnalysis.records, protheusRecords);
         const subsetStatus = 'ISS CORRETORA — calculando a melhor combinação dos títulos restantes...';
@@ -8286,6 +8632,7 @@
 
       let batchResult = null;
       if (displayOptions.settleAllRecords) {
+        await dateGuard.assertDate();
         const grid = api.findIssProtheusGrid(document);
         const headers = grid && grid.shadowRoot && Array.from(grid.shadowRoot.querySelectorAll('thead th'));
         if (!headers || !headers.some((th) => String(th.innerText || th.textContent || '').trim().toLowerCase() === 'dt baixa'))
@@ -8301,6 +8648,7 @@
             signal: runningController.signal,
             confirm: (selection) => window.confirm(
               'CONFIRMAR BAIXA EM SEQUÊNCIA NO PROTHEUS?\n\n' +
+              'Data da baixa e débito: ' + issBaseDate + '\n' +
               'Pendentes: ' + selection.pending.length + ' título(s) SIM\n' +
               'Já baixados (serão pulados): ' + selection.alreadyPaid.length + '\n' +
               'Total pendente: R$ ' + (selection.totalCents / 100).toFixed(2).replace('.', ',') + '\n' +
@@ -8314,7 +8662,10 @@
               diagnosticLogger.log('ISS_SETTLEMENT_ITEM_START', status, { identity: record.identity, done, total });
             },
             settle: async (record) => {
+              await dateGuard.assertDate();
               const settled = await api.settleIssRecordInProtheus(document, record, {
+                expectedPaymentDate:issBaseDate,
+                issAdaptiveWait:true,
                 signal: runningController.signal,
                 onTrustedClick: (target) => sendTrustedClick(target, { issGuard: true }),
                 onTrustedHover: sendTrustedHover,
