@@ -2,6 +2,20 @@
 
 ## Versão 7.3.1
 
+### Instalação em outro computador (Windows)
+
+[Baixar instalador completo 7.3.1](instaladores/Instalador_Completo_Protheus_7.3.1.zip). Não exige versões anteriores.
+
+1. Extraia o ZIP inteiro e execute `Instalar.cmd`.
+2. No Edge, abra `edge://extensions/` e ative o modo de desenvolvedor.
+3. Em **Carregar sem compactação**, selecione a pasta `extensao` indicada pelo instalador.
+4. Copie o ID da extensão para o CMD e pressione Enter para vincular o helper.
+5. Reabra o Protheus e autorize a pasta `Logs` no painel de debug.
+
+O instalador não sobrescreve instalações existentes. Compila o helper no Windows e executa o teste nativo de importação do Plano Jorge. Adapta os caminhos de OneDrive e LOGs ao usuário do computador; para outro local do OneDrive, configure `OneDrivePositiva.txt` conforme o LEIA-ME incluído. Requer a pasta corporativa sincronizada e permissões de TI. Não transfere moldes e configurações locais de outro perfil.
+
+### Atualização de instalação existente
+
 [Baixar atualização 7.3.1 para Windows](atualizacoes/Atualizacao_Protheus_7.3.1.zip) — requer 7.2.29.
 
 Para atualizar uma instalação 7.2.24, aplique os ZIPs em ordem: [7.2.25](atualizacoes/Atualizacao_Protheus_7.2.25.zip) → [7.2.26](atualizacoes/Atualizacao_Protheus_7.2.26.zip) → [7.2.27](atualizacoes/Atualizacao_Protheus_7.2.27.zip) → [7.2.28](atualizacoes/Atualizacao_Protheus_7.2.28.zip) → [7.2.29](atualizacoes/Atualizacao_Protheus_7.2.29.zip) → [7.3.1](atualizacoes/Atualizacao_Protheus_7.3.1.zip). Caso esteja em uma versão anterior, use primeiro a [7.2.24](atualizacoes/Atualizacao_Protheus_7.2.24.zip), conforme os requisitos do pacote.
