@@ -1,7 +1,7 @@
 (() => {
   if (window.top !== window) return;
 
-  const EXTENSION_VERSION = '7.2.29';
+  const EXTENSION_VERSION = '7.3.1';
   const existingRuntime = window.__PosProtheusContentRuntime;
   const sameVersion = !!(existingRuntime && existingRuntime.initialized === true && existingRuntime.version === EXTENSION_VERSION);
   if (sameVersion) return; // same-version reinjection
@@ -2337,6 +2337,17 @@
     });
   }
 
+  // O PDF selecionado é validado antes de substituir o arquivo mensal.
+  async function jorgeFileRequest(type, period, pdfBase64) {
+    return new Promise((resolve,reject)=>{
+      chrome.runtime.sendMessage({type,period,...(pdfBase64?{pdfBase64}:{})},response=>{
+        const err=chrome.runtime.lastError;
+        if(err||!response?.ok)reject(Error(err?.message||response?.error||'Helper do Plano Jorge indisponível.'));
+        else resolve(response);
+      });
+    });
+  }
+
   async function readJorgePdf(period) {
     return await new Promise((resolve, reject) => {
       try {
@@ -2619,7 +2630,7 @@
       const shell=document.createElement('div');Object.assign(shell.style,{maxWidth:'96vw',display:'flex',flexDirection:'column'});backdrop.append(shell);shell.append(tabBar,card);
       const pickAttachments=()=>new Promise((resolve,reject)=>{try{chrome.runtime.sendMessage({type:'pos-protheus-reimbursement-pick',environment:env},result=>{const error=chrome.runtime.lastError;if(error||!result?.ok)reject(Error(error?.message||result?.error||'Seletor indisponível.'));else resolve(result);});}catch(e){reject(e);}}); 
       let activeTab='manual',ignoreAttachments=false;
-      const legacyStates={jorge:{showDataValidator:false,startAtApproval:false},soomar:{showDataValidator:false,startAtApproval:false}};
+      const legacyStates={jorge:{showDataValidator:false,startAtApproval:false,jorgeFile:null,jorgeFileError:false},soomar:{showDataValidator:false,startAtApproval:false}};
       const banner=()=>body.append(reimbursementText((ignoreAttachments?'Anexos ignorados. A rotina grava todos os reembolsos e prepara a aprovação.':'A rotina grava, abre os Anexos para envio manual e aguarda Continuar. Ao final, prepara a aprovação.'),{padding:'9px 11px',borderRadius:'7px',background:'var(--pos-ui-bg-eef6fb, #eef6fb)',fontSize:'12px',marginBottom:'14px'}));
       const showSetup=()=>{
         tabBar.style.display='none';card.style.maxHeight='88vh';
@@ -2632,16 +2643,48 @@
         for(const [id,label] of tabDefs){const tab=invoiceButton(label,activeTab===id);tab.id='positiva-reimbursement-tab-'+id;tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(activeTab===id));tab.setAttribute('aria-controls',settings.id);Object.assign(tab.style,{height:'auto',minHeight:'36px',padding:'9px',textAlign:'left',whiteSpace:'normal'});tab.addEventListener('click',()=>{if(!busy){activeTab=id;showSetup();}});tabs.append(tab);}
         if(activeTab!=='manual'){
           const tab=activeTab,state=legacyStates[tab];
+          const jorgePeriod=tab==='jorge'?api.getSoomarPeriodInfo(new Date()):null;
+          let chooseJorge=null,useExisting=null,jorgeStatus=null;
+          if(jorgePeriod){
+            const month=String(jorgePeriod.month).padStart(2,'0'),periodText=month+'/'+jorgePeriod.year;
+            const panel=document.createElement('div');Object.assign(panel.style,{padding:'12px',border:'1px solid var(--pos-ui-border-d8e1e6, #d8e1e6)',borderRadius:'9px',background:'var(--pos-ui-bg-f8fbfd, #f8fbfd)',marginBottom:'12px'});
+            panel.append(reimbursementText('PDF do Plano Jorge — '+periodText,{fontSize:'13px',fontWeight:'700'}),reimbursementText('Selecione o comprovante de pagamento do mês. A rotina valida o período e copia para Reembolso Plano jorge como '+month+'.pdf. O original é preservado.',{fontSize:'12px',margin:'7px 0 10px'}));
+            chooseJorge=invoiceButton('Selecionar PDF',true);useExisting=invoiceButton('Usar PDF da pasta',false);
+            const line=document.createElement('div');Object.assign(line.style,{display:'flex',gap:'8px',flexWrap:'wrap'});line.append(chooseJorge,useExisting);panel.append(line);
+            jorgeStatus=reimbursementText(state.jorgeFile?'Pronto: '+state.jorgeFile.pdfName+' · '+state.jorgeFile.paymentDate:state.jorgeFileError?'Selecione um PDF válido ou escolha usar o arquivo da pasta.':'Nenhum novo PDF selecionado. Se iniciar, será usado '+month+'.pdf da pasta habitual.',{fontSize:'12px',marginTop:'8px',overflowWrap:'anywhere'});jorgeStatus.setAttribute('role','status');panel.append(jorgeStatus);settings.append(panel);
+          }
           renderLegacyReimbursementOptions(settings,state,legacyDelay,value=>{legacyDelay=value;});
           const error=reimbursementError(settings),cancel=invoiceButton('Cancelar',false),start=invoiceButton('Iniciar',true);
+          if(jorgePeriod){
+            const refreshJorgeButtons=()=>{start.disabled=busy||state.jorgeFileError;chooseJorge.disabled=busy;useExisting.disabled=busy;cancel.disabled=busy;};
+            useExisting.onclick=()=>{if(busy||closed)return;state.jorgeFile=null;state.jorgeFileError=false;error.textContent='';jorgeStatus.textContent='Será usado o PDF do mês já existente na pasta habitual.';refreshJorgeButtons();};
+            chooseJorge.onclick=async()=>{
+              if(busy||closed||!invoiceEnvironmentConfirmed())return;
+              busy=true;refreshJorgeButtons();error.textContent='';jorgeStatus.textContent='Selecionando comprovante…';
+              try{
+                const selected=await jorgeFileRequest('pos-protheus-jorge-file-select',jorgePeriod.period);
+                if(closed||!backdrop.isConnected||!invoiceEnvironmentConfirmed())return;
+                if(selected.cancelled){jorgeStatus.textContent=state.jorgeFile?'Pronto: '+state.jorgeFile.pdfName+' · '+state.jorgeFile.paymentDate:state.jorgeFileError?'Selecione um PDF válido ou use o arquivo da pasta.':'Seleção cancelada. Nenhum arquivo alterado.';return;}
+                const extracted=api.extractJorgeReimbursementFromPdfBase64(selected.pdfBase64,jorgePeriod.period);
+                api.buildJorgeReimbursementPreview(extracted,new Date(jorgePeriod.year,jorgePeriod.month-1,1));
+                if(api.getSoomarPeriodInfo(new Date()).period!==jorgePeriod.period)throw Error('O mês mudou. Reabra a configuração.');
+                const imported=await jorgeFileRequest('pos-protheus-jorge-file-import',jorgePeriod.period,selected.pdfBase64);
+                if(imported.period!==jorgePeriod.period||imported.pdfName!==String(jorgePeriod.month).padStart(2,'0')+'.pdf'||!(/^[a-f0-9]{64}$/.test(imported.fingerprint||'')))throw Error('A cópia do PDF não foi confirmada.');
+                state.jorgeFile={period:imported.period,pdfName:imported.pdfName,fingerprint:imported.fingerprint,paymentDate:extracted.paymentDate};state.jorgeFileError=false;
+                jorgeStatus.textContent='Pronto: '+imported.pdfName+' · '+extracted.paymentDate+' · '+formatSoomarMoney(extracted.valueCents)+(imported.backupCreated?' · Arquivo anterior preservado em Backups.':'');
+              }catch(e){state.jorgeFileError=true;error.textContent=String(e.message||e);jorgeStatus.textContent='Importação não confirmada. Selecione novamente ou use o PDF da pasta.';}
+              finally{busy=false;refreshJorgeButtons();}
+            };
+            refreshJorgeButtons();
+          }
           cancel.addEventListener('click',()=>close());start.addEventListener('click',async()=>{
-            if(busy||closed||runningController||generalRecorderActive||!invoiceEnvironmentConfirmed())return;
-            busy=true;start.disabled=true;cancel.disabled=true;
+            if(busy||closed||runningController||generalRecorderActive||!invoiceEnvironmentConfirmed()||(jorgePeriod&&state.jorgeFileError))return;
+            busy=true;start.disabled=true;cancel.disabled=true;if(chooseJorge){chooseJorge.disabled=true;useExisting.disabled=true;}
             try {const ok=await saveSoomarStepDelayPreference(legacyDelay);if(!ok)throw Error('Não foi possível salvar o delay.');
               if(!backdrop.isConnected||runningController||generalRecorderActive||!invoiceEnvironmentConfirmed()){busy=false;close();return;}
               busy=false;close({tab,options:{...state,stepDelayMs:legacyDelay}});
             }catch(e){error.textContent=String(e.message||e);}
-            finally{busy=false;start.disabled=false;cancel.disabled=false;}
+            finally{busy=false;start.disabled=!!(jorgePeriod&&state.jorgeFileError);cancel.disabled=false;if(chooseJorge){chooseJorge.disabled=false;useExisting.disabled=false;}}
           });reimbursementActions(settings,[cancel,start]);return;
         }
         settings.append(reimbursementText((ignoreAttachments?'Anexos ignorados. A rotina grava todos os reembolsos e prepara a aprovação.':'A rotina grava, abre os Anexos para envio manual e aguarda Continuar. Ao final, prepara a aprovação.'),{padding:'9px 11px',borderRadius:'7px',background:'var(--pos-ui-bg-eef6fb, #eef6fb)',fontSize:'12px',marginBottom:'14px'}));
@@ -3176,8 +3219,10 @@
       setDebugStatus(status);
       diagnosticLogger.log('STATUS', status, runtimeState());
 
+      if(runOptions.jorgeFile&&runOptions.jorgeFile.period!==periodInfo.period)throw Error('O mês mudou após a seleção do PDF. Reabra a configuração.');
       const rawSource = await readJorgePdf(periodInfo.period);
       if (runningController.signal.aborted) throw api.makeAbortError();
+      if(runOptions.jorgeFile&&rawSource.fingerprint!==runOptions.jorgeFile.fingerprint)throw Error('O PDF selecionado foi alterado na pasta. Selecione novamente antes de lançar.');
       diagnosticLogger.log('JORGE_SOURCE_READY', 'PDF mensal do Reembolso Plano Jorge lido diretamente do arquivo.', {
         pdfName: rawSource.pdfName || '', pdfPath: rawSource.pdfPath || '', bytesBase64: String(rawSource.pdfBase64 || '').length
       });

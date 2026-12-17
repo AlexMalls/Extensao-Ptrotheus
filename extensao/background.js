@@ -1,6 +1,6 @@
 const PROTHEUS_URLS = Object.freeze(['https://erp.positiva.com.br/*', 'https://erp-corretora.positiva.com.br/*']);
 const DEBUGGER_VERSION = '1.3';
-const CONTENT_VERSION = '7.2.29';
+const CONTENT_VERSION = '7.3.1';
 const REASSERT_INTERVAL_MS = 10000;
 const protectionSessions = new Map();
 let issFilePickerBusy=false;
@@ -23,6 +23,24 @@ async function handleIssFilesMessage(message,sender){
         resolve(error?{ok:false,error:error.message}:result||{ok:false,error:'Helper sem resposta.'});
       }));
   }finally{if(selecting)issFilePickerBusy=false;}
+}
+
+// Seleção e importação somente no frame principal da Corretora.
+let jorgeFileBusy=false;
+async function handleJorgeFileMessage(message,sender){
+  if(sender?.frameId!==0||!sender.tab?.id||!String(sender.url||'').startsWith('https://erp-corretora.positiva.com.br/'))throw Error('Origem inválida para preparar o Plano Jorge.');
+  const period=String(message.period||'');
+  if(!/^\d{4}(0[1-9]|1[0-2])$/.test(period))throw Error('Competência inválida.');
+  const selecting=message.type==='pos-protheus-jorge-file-select';
+  if(jorgeFileBusy||issFilePickerBusy)throw Error('Já existe uma seleção de arquivo em andamento.');
+  jorgeFileBusy=true;
+  try{
+    const tab=await chrome.tabs.get(sender.tab.id),win=await chrome.windows.get(tab.windowId);
+    if(!tab.active||!win.focused)throw Error('Mantenha o Protheus em primeiro plano.');
+    const payload={action:selecting?'selectJorgeReimbursementPdf':'importJorgeReimbursementPdf',environment:'COR',period};
+    if(!selecting){if(typeof message.pdfBase64!=='string'||message.pdfBase64.length>960000||!message.pdfBase64)throw Error('PDF inválido ou acima do limite de 700 KB.');payload.pdfBase64=message.pdfBase64;}
+    return await new Promise(resolve=>chrome.runtime.sendNativeMessage('com.positiva.protheus_excel',payload,response=>{const error=chrome.runtime.lastError;resolve(error?{ok:false,error:error.message}:response||{ok:false,error:'Helper sem resposta.'});}));
+  }finally{jorgeFileBusy=false;}
 }
 
 const cancelledRoutineTokens=new Map(),routineWork=new Map();
@@ -1252,6 +1270,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     })().then(sendResponse, (error) => sendResponse({ ok: false, error: normalizeError(error) }));
     return true;
+  }
+
+  if(message?.type==='pos-protheus-jorge-file-select'||message?.type==='pos-protheus-jorge-file-import'){
+    handleJorgeFileMessage(message,sender).then(sendResponse,error=>sendResponse({ok:false,error:normalizeError(error)}));return true;
   }
 
   if(message?.type==='pos-protheus-iss-files-select'||message?.type==='pos-protheus-iss-files-status'){

@@ -58,6 +58,7 @@ public static class PositivaProtheusExcelHost
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args != null && args.Length == 1 && args[0] == "--self-test-jorge-import") return TestJorgeImport();
         if (args != null && args.Length == 3 && args[0] == "--cleanup-update") return UpdatePackageCleanup.Run(args[1], args[2]);
         try
         {
@@ -132,6 +133,8 @@ public static class PositivaProtheusExcelHost
             return SaveMonthlyStatementPrintPreview(request);
         if (string.Equals(action, "readSoomarExpenses", StringComparison.OrdinalIgnoreCase))
             return ReadSoomarExpenses(request);
+        if (string.Equals(action, "selectJorgeReimbursementPdf", StringComparison.OrdinalIgnoreCase)) return SelectJorgeReimbursementPdf(request);
+        if (string.Equals(action, "importJorgeReimbursementPdf", StringComparison.OrdinalIgnoreCase)) return ImportJorgeReimbursementPdf(request);
         if (string.Equals(action, "readJorgeReimbursementPdf", StringComparison.OrdinalIgnoreCase))
             return ReadJorgeReimbursementPdf(request);
         if (string.Equals(action, "readIssCorretoraPdf", StringComparison.OrdinalIgnoreCase))
@@ -916,6 +919,97 @@ public static class PositivaProtheusExcelHost
         throw new InvalidOperationException("O PDF não foi confirmado na pasta após salvar. Confira: " + target.Path);
     }
 
+    // O retorno nativo deve caber no limite de 1 MiB do Edge.
+    private const int JorgePdfLimit = 700 * 1024;
+    private static string JorgeImportPeriod(Dictionary<string, object> request)
+    {
+        string period = GetString(request, "period");
+        if (GetString(request, "environment") != "COR" || !Regex.IsMatch(period, @"\A\d{4}(0[1-9]|1[0-2])\z"))
+            throw new InvalidOperationException("Ambiente ou competencia do Plano Jorge invalido.");
+        return period;
+    }
+    private static string JorgePdfFingerprint(byte[] bytes)
+    {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+    }
+    private static void ValidateJorgePdfBytes(byte[] bytes)
+    {
+        if (bytes == null || bytes.Length < 5 || bytes.Length > JorgePdfLimit || Encoding.ASCII.GetString(bytes, 0, 5) != "%PDF-")
+            throw new InvalidDataException("Selecione um PDF valido de ate 700 KB.");
+    }
+    private static Dictionary<string, object> SelectJorgeReimbursementPdf(Dictionary<string, object> request)
+    {
+        JorgeImportPeriod(request);
+        using (var picker = new System.Windows.Forms.OpenFileDialog())
+        {
+            picker.Title = "Selecione o comprovante PDF do Plano Jorge";
+            picker.Filter = "PDF (*.pdf)|*.pdf";
+            picker.Multiselect = false; picker.CheckFileExists = true; picker.CheckPathExists = true; picker.RestoreDirectory = true;
+            IntPtr owner = GetForegroundWindow();
+            var result = owner == IntPtr.Zero ? picker.ShowDialog() : picker.ShowDialog(new InvoicePickerOwner(owner));
+            if (result != System.Windows.Forms.DialogResult.OK) return new Dictionary<string, object> { { "ok", true }, { "cancelled", true } };
+            var info = new FileInfo(picker.FileName);
+            if (!string.Equals(info.Extension, ".pdf", StringComparison.OrdinalIgnoreCase) || info.Length > JorgePdfLimit) throw new InvalidDataException("Selecione um PDF de ate 700 KB.");
+            byte[] bytes = File.ReadAllBytes(info.FullName);
+            ValidateJorgePdfBytes(bytes);
+            return new Dictionary<string, object> { { "ok", true }, { "pdfBase64", Convert.ToBase64String(bytes) } };
+        }
+    }
+    private static Dictionary<string, object> ImportJorgeReimbursementPdf(Dictionary<string, object> request)
+    {
+        string period = JorgeImportPeriod(request);
+        string encoded = GetString(request, "pdfBase64");
+        if (encoded.Length > 960000) throw new InvalidDataException("PDF acima do limite permitido.");
+        return StoreJorgePdf(DefaultJorgeDirectory, period, Convert.FromBase64String(encoded));
+    }
+    private static Dictionary<string, object> StoreJorgePdf(string directory, string period, byte[] bytes)
+    {
+        ValidateJorgePdfBytes(bytes);
+        if (!Regex.IsMatch(period, @"\A\d{4}(0[1-9]|1[0-2])\z")) throw new InvalidDataException("Competencia invalida.");
+        Directory.CreateDirectory(directory);
+        string name = period.Substring(4, 2) + ".pdf", dest = Path.Combine(directory, name), fingerprint = JorgePdfFingerprint(bytes);
+        string temp = Path.Combine(directory, ".jorge-" + Guid.NewGuid().ToString("N") + ".tmp");
+        bool backupCreated = false;
+        if (File.Exists(dest) && JorgePdfFingerprint(File.ReadAllBytes(dest)) == fingerprint)
+            return new Dictionary<string, object> { { "ok", true }, { "period", period }, { "pdfName", name }, { "fingerprint", fingerprint }, { "backupCreated", false } };
+        try
+        {
+            File.WriteAllBytes(temp, bytes);
+            if (JorgePdfFingerprint(File.ReadAllBytes(temp)) != fingerprint) throw new IOException("Copia temporaria nao confirmada.");
+            if (File.Exists(dest))
+            {
+                string backups = Path.Combine(directory, "Backups"); Directory.CreateDirectory(backups);
+                string backup = Path.Combine(backups, period + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N") + ".pdf");
+                File.Replace(temp, dest, backup); backupCreated = true;
+            }
+            else File.Move(temp, dest);
+            if (JorgePdfFingerprint(File.ReadAllBytes(dest)) != fingerprint) throw new IOException("Copia final nao confirmada.");
+            return new Dictionary<string, object> { { "ok", true }, { "period", period }, { "pdfName", name }, { "fingerprint", fingerprint }, { "backupCreated", backupCreated } };
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+    private static int TestJorgeImport()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "PositivaJorgeTest-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            byte[] a = Encoding.ASCII.GetBytes("%PDF-1.4\nTest A"), b = Encoding.ASCII.GetBytes("%PDF-1.4\nTest B");
+            var first = StoreJorgePdf(root, "202612", a);
+            if ((bool)first["backupCreated"] || !File.ReadAllBytes(Path.Combine(root,"12.pdf")).SequenceEqual(a)) return 1;
+            var same = StoreJorgePdf(root, "202612", a);
+            if ((bool)same["backupCreated"]) return 1;
+            var replaced = StoreJorgePdf(root, "202612", b);
+            if (!(bool)replaced["backupCreated"] || !File.ReadAllBytes(Path.Combine(root,"12.pdf")).SequenceEqual(b)) return 1;
+            if (!File.ReadAllBytes(Directory.GetFiles(Path.Combine(root,"Backups"),"*.pdf").Single()).SequenceEqual(a)) return 1;
+            try { StoreJorgePdf(root, "202612", new byte[]{1,2,3}); return 1; } catch (InvalidDataException) { }
+            try { StoreJorgePdf(root, "202613", a); return 1; } catch (InvalidDataException) { }
+            return File.ReadAllBytes(Path.Combine(root,"12.pdf")).SequenceEqual(b) ? 0 : 1;
+        }
+        catch { return 1; }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
     private static Dictionary<string, object> ReadJorgeReimbursementPdf(Dictionary<string, object> request)
     {
         string period = GetString(request, "period").Trim();
@@ -942,6 +1036,7 @@ public static class PositivaProtheusExcelHost
             { "pdfPath", pdfPath },
             { "pdfName", fileName },
             { "pdfBase64", Convert.ToBase64String(bytes) },
+            { "fingerprint", JorgePdfFingerprint(bytes) },
             { "reader", "direct-bytes" }
         };
     }

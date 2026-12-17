@@ -1,14 +1,19 @@
 # Extensao-Ptrotheus
 
-## Versão 7.2.29
+## Versão 7.3.1
 
-[Baixar atualização 7.2.29 para Windows](atualizacoes/Atualizacao_Protheus_7.2.29.zip) — requer 7.2.28.
+[Baixar atualização 7.3.1 para Windows](atualizacoes/Atualizacao_Protheus_7.3.1.zip) — requer 7.2.29.
 
-Para atualizar uma instalação 7.2.24, aplique os ZIPs em ordem: [7.2.25](atualizacoes/Atualizacao_Protheus_7.2.25.zip) → [7.2.26](atualizacoes/Atualizacao_Protheus_7.2.26.zip) → [7.2.27](atualizacoes/Atualizacao_Protheus_7.2.27.zip) → [7.2.28](atualizacoes/Atualizacao_Protheus_7.2.28.zip) → [7.2.29](atualizacoes/Atualizacao_Protheus_7.2.29.zip). Caso esteja em uma versão anterior, use primeiro a [7.2.24](atualizacoes/Atualizacao_Protheus_7.2.24.zip), conforme os requisitos do pacote.
+Para atualizar uma instalação 7.2.24, aplique os ZIPs em ordem: [7.2.25](atualizacoes/Atualizacao_Protheus_7.2.25.zip) → [7.2.26](atualizacoes/Atualizacao_Protheus_7.2.26.zip) → [7.2.27](atualizacoes/Atualizacao_Protheus_7.2.27.zip) → [7.2.28](atualizacoes/Atualizacao_Protheus_7.2.28.zip) → [7.2.29](atualizacoes/Atualizacao_Protheus_7.2.29.zip) → [7.3.1](atualizacoes/Atualizacao_Protheus_7.3.1.zip). Caso esteja em uma versão anterior, use primeiro a [7.2.24](atualizacoes/Atualizacao_Protheus_7.2.24.zip), conforme os requisitos do pacote.
 
 Extraia cada ZIP em uma pasta exclusiva com seu nome e execute **ATUALIZAR.cmd**. Os pacotes verificam a versão anterior, fazem backup e substituem os arquivos da extensão. Desde 7.2.27, a pasta extraída inteira é removida após sucesso, quando as verificações de segurança permitem. Não extraia sobre a instalação nem junto de arquivos que queira preservar. Recarregue a extensão em `edge://extensions` e reabra o Protheus após atualizar.
 
 Destino: `%USERPROFILE%\Documents\Projetos TI\ProtheusAutomations`. O helper da 7.2.24 continua em uso; as versões 7.2.25–7.2.29 não exigem recompilação do helper.
+
+### Alteração 7.3.1
+
+- Plano Jorge Geraldo: seletor de PDF, conferência do período e cópia para a pasta de destino, com backup da versão anterior. O original é preservado. Limite de 700 KB por PDF.
+- [Atualização 7.3.1 corrigida](atualizacoes/Atualizacao_Protheus_7.3.1.zip) — requer 7.2.29. O atualizador compila o helper e executa o teste nativo de importação antes de substituir os arquivos.
 
 ### Alterações 7.2.25–7.2.29
 
